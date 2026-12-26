@@ -1,0 +1,371 @@
+package studio.flow;
+import static studio.flow.Icons.*;
+import java.util.*;
+import studio.flow.Library.Song;
+
+/** Single scene graph for device and off-device visual tests. All controls stay in display order. */
+final class Studio {
+    final Library lib;
+    static final int WHITE=0xfffcfcff,SECOND=0xffacafbb,BLUE=0xff93c6ff,ROSE=0xffff6280;
+    static final String[] TABS={"首页","搜索","资料库","设备"};
+    static final int[] SKY={0xff213964,0xff541224,0xff283b31,0xff2e2f39};
+    static final int[] GLOW={0xff89b4ff,0xfffa685c,0xffa2daac,0xffc9c6df};
+    static int artIndex(Song s){return s.art<0?Math.abs(s.name.hashCode()%4):s.art;}
+    static class Hit {
+        final float x,y,w,h;
+        final String key,label;
+        Hit(float X,float Y,float W,float H,String k,String l){x=X;y=Y;w=W;h=H;key=k;label=l;}
+        boolean has(float a,float b){return a>=x&&a<x+w&&b>=y&&b<y+h;}
+    }
+    final ArrayList<Hit> hits=new ArrayList<>();
+    int tab,index,filter,position,length;
+    boolean playing,player;
+    String query="",sheet="",status="";
+    final Set<Integer> selected=new LinkedHashSet<>();
+    float w,h,scroll,maxScroll,top,nav,mini,coverH,coverW,deckY,drag,seekY,sheetY,sheetScroll,sheetMax,lower,upper;
+    Brush g;
+    Studio(Library l){lib=l;}
+    void hit(float x,float y,float width,float height,String key,String label){
+        float yy=Math.max(y,upper),hh=Math.min(y+height,lower)-yy;
+        if(hh>0)hits.add(new Hit(x,yy,width,hh,key,label));
+    }
+    String at(float x,float y){
+        for(int i=hits.size()-1;i>=0;i--)if(hits.get(i).has(x,y))return hits.get(i).key;
+        return "";
+    }
+    void left(String t,float x,float mid,float size,boolean bold,int c,float width){g.text(t,x,mid,size,bold,c,0,width);}
+    void center(String t,float x,float mid,float size,boolean bold,int c,float width){g.text(t,x,mid,size,bold,c,1,width);}
+    void icon(String s,float cx,float cy,float sz,float line,int color){g.path(s,cx-sz/2,cy-sz/2,sz,line,color);}
+    void glass(float x,float y,float a,float b,float r,int light,int dark){
+        g.gradient(x,y,a,b,r,light,dark);g.edge(x+.5f,y+.5f,a-1,b-1,r-.5f,1,0x35ffffff);
+        g.fill(x+r,y,a-2*r,1,0.5f,0x16ffffff);
+    }
+    void round(float cx,float cy,float d){glass(cx-d/2,cy-d/2,d,d,d/2,0x25ffffff,0x10ffffff);}
+    void wave(float x,float y,int col){
+        int[] lengths={9,20,28,16,9};
+        for(int i=0;i<5;i++)g.fill(x+i*5.8f,y-lengths[i]*.5f,3.6f,lengths[i],2,col);
+    }
+    void draw(Brush b,float width,float height,float head,float foot){
+        w=width;h=height;top=head;g=b;hits.clear();upper=0;lower=h;
+        nav=h-foot-71;mini=nav-69;
+        if(index>=lib.deck.size())index=0;
+        int palette=artIndex(lib.songs.get(lib.deck.get(index)));
+        g.fill(0,0,w,h,0,0xff08090d);
+        g.gradient(0,0,w,h*.57f,0,tab==0?SKY[palette]:0xff1a2333,0xff08090d);
+        if(tab==0)g.glow(w*.17f,top+182,w*.71f,0x28aabfff);
+        if(player)full();
+        else{
+            g.save();lower=mini-3;g.clip(0,0,w,lower,0);
+            switch(tab){case 0:home();break; case 1:case 2:browse();break;case 3:devices();break;}
+            g.restore();upper=0;lower=h;
+            g.gradient(0,mini-30,w,30,0,0x0008090d,0xff08090d);
+            dock(foot);
+        }
+        if(!sheet.isEmpty())panel();
+        if(!status.isEmpty()){
+            float y=sheet.isEmpty()?mini-51:top+5;
+            glass(28,y,w-56,42,21,0xff394659,0xff1a2030);center(status,w/2,y+21,13,true,WHITE,w-72);
+        }
+    }
+    void header(String name,boolean main){
+        float y=top+29;
+        if(main){wave(22,y+1,BLUE);left("流音",58,y,29,true,WHITE,110);}
+        else left(name,21,y,30,true,WHITE,w-120);
+        if(tab!=3){
+            round(w-42,y,41);icon(PLUS,w-42,y,21,2.2f,WHITE);
+            hit(w-67,y-24,50,48,main?"custom":"import",main?"管理首页卡片":"添加音乐");
+        }
+        if(main){
+            round(w-94,y,41);icon(LIST,w-94,y,20,2,WHITE);
+            hit(w-118,y-24,48,48,"queue","播放队列");
+        }
+    }
+    void home(){
+        header("",true);
+        deckY=top+74;
+        coverW=w-78;
+        coverH=Math.min(coverW*1.01f,Math.max(243,(mini-deckY)*.541f));
+        float t=deckY-scroll;
+        g.save();upper=top+58;g.clip(0,upper,w,mini-upper,0);
+        int n=lib.deck.size();
+        float k=Math.max(-1,Math.min(1,drag)),delta=Math.max(0,k);
+        for(int layer=Math.min(n-1,3);layer>=0;layer--){
+            int id=lib.deck.get((index+layer)%n);
+            float level=layer==0?0:layer-delta;
+            if(level>2.9f)continue;
+            if(level>2)level=2;
+            float out=layer==0?delta:0;
+            drawCard(id,t,level,out,layer==0||layer==1&&k>0);
+        }
+        if(k<0&&n>1)drawCard(lib.deck.get((index+n-1)%n),t,0,1+k,true);
+        hit(18,t,w-31,coverH,"deck","打开推荐卡片");
+        if(n>1)hit(25+coverW,t+14,w-coverW-27,coverH-28,"nextCard","下一张卡片");
+        float dotsY=t+coverH+19;
+        int count=Math.min(n,8),dotId=Math.min(count-1,index),start=Math.max(0,index-count+1);
+        float cX=(w-12*(count-1)-20)/2;
+        for(int i=0;i<count;i++){
+            float size=i==dotId?20:5.5f;
+            g.fill(cX,dotsY-2.75f,size,5.5f,3,i==dotId?WHITE:0x55ffffff);
+            hit(cX-3,dotsY-14,size+6,28,"card:"+((start+i)%n),"查看第 "+(start+i+1)+" 张卡片");
+            cX+=size+6.5f;
+        }
+        float y=dotsY+39;
+        left("换个心情",21,y,22,true,WHITE,w-100);
+        icon(RIGHT,120,y+1,14,2.4f,SECOND);hit(12,y-20,128,40,"all","所有音乐");
+        icon(SHUFFLE,w-34,y,21,2,BLUE);hit(w-57,y-20,45,41,"mix","随机播放");
+        float unit=Math.min((w-51)*.552f,Math.max(160,mini-30-(y+28+scroll)));
+        float wide=(w-51)*.53f;
+        y+=28;
+        int featured=lib.deck.get(index);
+        int first=featured<4?(featured+1)%4:1;
+        tile(21,y,wide,unit,first,true);
+        tile(31+wide,y,w-52-wide,(unit-10)/2,(first+1)%4,false);
+        tile(31+wide,y+(unit+10)/2,w-52-wide,(unit-10)/2,(first+2)%4,false);
+        y+=unit+37;
+        if(lib.history.size()>0){
+            left("最近播放",21,y,22,true,WHITE,w-40);y+=22;
+            for(int i=0;i<Math.min(5,lib.history.size());i++){row(lib.history.get(i),y,"history",false);y+=66;}
+        }
+        maxScroll=Math.max(0,y+scroll-mini+12);
+        g.restore();upper=0;
+    }
+    void drawCard(int id,float y,float level,float out,boolean detail){
+        Song s=lib.songs.get(id);
+        float a=coverW-level*11,b=coverH-level*29;
+        float x=21+level*31-out*(w+25),v=y+level*14.5f;
+        g.save();g.rotate(level*2.4f-out*7,x+a/2,v+b/2);
+        int idx=artIndex(s);
+        g.fill(x+3,v+3,a+3,b+3,27,0x36000000);
+        g.art(s.art,x,v,a,b,26);
+        if(detail){
+            g.save();g.clip(x,v,a,b,26);
+            g.gradient(x,v+b*.46f,a,b*.54f,0,SKY[idx]&0x00ffffff,0xf0070b19);
+            g.gradient(x,v,a,66,0,0x26000000,0x00000000);g.restore();
+            glass(x+16,v+16,99,32,16,0x7031405b,0x67222c40);
+            icon(STAR,x+33,v+32,16,0,WHITE);left(s.demo()?Library.LABELS[id]:"我的单曲",x+47,v+32,13,true,WHITE,63);
+            left(s.name,x+21,v+b-59,28,true,WHITE,a-102);
+            left(s.artist+(s.demo()?"  ·  "+Library.MOODS[id]:""),x+22,v+b-27,13.5f,false,0xe8ffffff,a-98);
+            float px=x+a-45,py=v+b-46;
+            g.fill(px-25,py-25,50,50,25,0xf4ffffff);
+            icon(id==lib.current&&playing?PAUSE:PLAY,px+.5f,py,23,0,0xff121525);
+        }else g.fill(x,v,a,b,26,level>1?0x27000000:0x0e000000);
+        g.edge(x+.6f,v+.6f,a-1.2f,b-1.2f,26,1.2f,0x42ffffff);
+        g.restore();
+    }
+    void tile(float x,float y,float a,float b,int id,boolean big){
+        Song s=lib.songs.get(id);
+        g.art(id,x,y,a,b,18);
+        g.save();g.clip(x,y,a,b,18);g.gradient(x,y+b*.15f,a,b*.85f,0,0x00000000,0xc4090b12);g.restore();
+        g.edge(x+.5f,y+.5f,a-1,b-1,18,1,0x22ffffff);
+        left(s.name,x+14,y+b-(big?41:22),big?19:16,true,WHITE,a-27);
+        if(big)left(Library.MOODS[id],x+14,y+b-18,12.5f,false,0xddffffff,a-30);
+        hit(x,y,a,b,"tile:"+id,s.name);
+    }
+    void dock(float foot){
+        Song s=lib.now();
+        float y=mini+30;int palette=artIndex(s);
+        glass(13,mini,w-26,60,30,0xff343946,0xff1a1c24);
+        g.gradient(14,mini+1,w-28,58,29,(SKY[palette]&0xffffff)|0x60000000,0x001c2031);
+        g.art(s.art,23,y-21,42,42,13);
+        left(s.name,76,y-9,15,true,WHITE,w-208);
+        left(s.artist,76,y+11,12,false,0xc7ffffff,w-208);
+        hit(13,mini,w-26,60,"full","展开播放器");
+        for(int i=0;i<3;i++){
+            float cx=w-132+i*45;
+            icon(i==0?HEART:i==1?(playing?PAUSE:PLAY):NEXT,cx,y,i==0?22:24,i==0&&!s.liked?1.9f:0,i==0&&s.liked?ROSE:WHITE);
+            hit(cx-22,mini,44,60,new String[]{"like:"+lib.current,"toggle","next"}[i],new String[]{"喜欢","播放或暂停","下一首"}[i]);
+        }
+        glass(13,nav,w-26,65,33,0xff25272f,0xff14141a);
+        float span=(w-42)/4;
+        for(int i=0;i<4;i++){
+            float x=21+span*(i+.5f);
+            int c=tab==i?BLUE:0xffc1c3ce;
+            if(tab==i)glass(x-span/2,nav+6,span,53,27,0x2fadd5ff,0x1e7bb8ff);
+            String symbol=new String[]{HOME,FIND,LIB,DEVICE}[i];
+            icon(symbol,x,nav+23,22,i==0&&tab==0?0:i==2?2.6f:2,c);
+            center(TABS[i],x,nav+46,11.5f,true,c,span);
+            hit(x-span/2,nav,span,65,"tab:"+i,TABS[i]);
+        }
+    }
+    void row(int id,float y,String kind,boolean option){
+        float a=19;
+        if(y>lower||y+66<upper)return;
+        Song s=lib.songs.get(id);
+        boolean cur=id==lib.current&&playing;
+        g.art(s.art,a,y+8,50,50,12);
+        left(s.name,81,y+21,15.5f,true,cur?BLUE:WHITE,w-145);
+        String desc=(s.artist.isEmpty()?"未知歌手":s.artist)+"  ·  "+s.sources();
+        left(desc,81,y+45,12.5f,false,SECOND,w-137);
+        if(!s.playable()&&!option){
+            left("清单",w-53,y+33,12,false,SECOND,39);
+        }else if(option){
+            boolean active=kind.equals("choose")?lib.deck.contains(id):selected.contains(id);
+            int c=active?BLUE:SECOND;
+            g.edge(w-51,y+22,22,22,11,1.5f,c);
+            if(active)icon(CHECK,w-40,y+33,15,2.1f,BLUE);
+        }else icon(HEART,w-40,y+33,20,s.liked?0:1.8f,s.liked?ROSE:SECOND);
+        hit(a,y,w-31,66,kind+":"+id,s.name+" "+s.artist);
+        if(!option&&s.playable())hit(w-64,y,50,66,"like:"+id,"喜欢 "+s.name);
+    }
+    void button(float x,float y,float width,String label,String key,boolean active){
+        if(active)g.fill(x,y,width,46,23,BLUE);else glass(x,y,width,46,23,0x22ffffff,0x10ffffff);
+        center(label,x+width/2,y+23,14,true,active?0xff101b30:WHITE,width-14);
+        hit(x,y,width,46,key,label);
+    }
+    void browse(){
+        header(TABS[tab],false);
+        float y=top+67;
+        if(tab==1){
+            glass(19,y,w-38,48,23,0x20ffffff,0x10ffffff);
+            icon(FIND,43,y+24,20,1.9f,SECOND);
+            left(query.isEmpty()?"歌曲、歌手、专辑或平台":query,65,y+24,15,false,query.isEmpty()?SECOND:WHITE,w-116);
+            hit(19,y,w-38,48,"input","输入搜索内容");
+            if(!query.isEmpty()){icon(X,w-42,y+24,18,2,SECOND);hit(w-65,y,45,48,"clear","清空");}
+            y+=62;left(query.isEmpty()?"搜索已导入的清单和本地音乐":"搜索结果",22,y+11,13,false,SECOND,w-46);y+=34;
+        }else{
+            String[] f={"全部","喜欢","最近","本地"};
+            float unit=(w-38)/4;
+            glass(19,y,w-38,43,22,0x15ffffff,0x08ffffff);
+            for(int i=0;i<4;i++){
+                float x=19+i*unit;
+                if(filter==i)g.fill(x+3,y+3,unit-6,37,19,0x35adceff);
+                center(f[i],x+unit/2,y+21,14,true,i==filter?BLUE:SECOND,unit);
+                hit(x,y,unit,43,"filter:"+i,f[i]);
+            }
+            y+=61;
+        }
+        ArrayList<Integer> ids=lib.shown(tab==1?query:"",tab==1?0:filter);
+        upper=y;g.save();g.clip(0,y,w,Math.max(1,mini-y),0);
+        maxScroll=Math.max(0,66*ids.size()+y-mini+26);
+        float base=y-Math.min(scroll,maxScroll);
+        int begin=Math.max(0,(int)((y-base)/66));
+        for(int k=begin;k<ids.size()&&base+k*66<mini;k++)row(ids.get(k),base+k*66,"row",false);
+        if(ids.isEmpty()){
+            center(tab==1?"没有找到相关歌曲":"这里还没有歌曲",w/2,y+64,18,true,WHITE,w-50);
+            center(filter==1&&tab==2?"点爱心，把喜欢的歌收在一起":"点右上角加号，导入音乐或清单",w/2,y+100,14,false,SECOND,w-35);
+        }
+        g.restore();upper=0;
+    }
+    void devices(){
+        header("设备",false);
+        float y=top+73-scroll;upper=top+58;g.save();g.clip(0,upper,w,mini-upper,0);
+        glass(19,y,w-38,173,26,0x2c9abfff,0x11ffffff);
+        float x=w-111;
+        glass(x,y+27,68,118,15,0xffcee0ff,0xff576682);
+        g.fill(x+7,y+35,54,51,8,0xff1a2943);g.art(0,x+10,y+38,48,45,5);
+        g.fill(x+12,y+93,44,44,22,0xc5f8faff);g.fill(x+25,y+106,18,18,9,0xff848fa4);
+        left("随身听",39,y+42,24,true,WHITE,w-155);
+        left("用 OTG 连接播放器",39,y+78,14,false,SECOND,w-152);
+        left("选择设备上的音乐文件夹",39,y+101,14,false,SECOND,w-152);
+        left("仅复制本地 MP3",39,y+137,13,true,BLUE,w-160);
+        y+=198;
+        left("准备传输",21,y,20,true,WHITE,w-130);
+        ArrayList<Integer> items=lib.shown("",4);
+        if(!items.isEmpty()){
+            String action=selected.size()==items.size()?"取消全选":"全选";
+            center(action,w-50,y,14,true,BLUE,80);hit(w-97,y-22,90,44,"selectAll",action);
+        }
+        y+=23;
+        if(items.isEmpty()){
+            left("还没有可传输的本地 MP3",22,y+19,14,false,SECOND,w-42);
+            button(19,y+57,w-38,"添加本地音乐","audio",true);
+            y+=109;
+        }else{
+            button(19,y,w-38,"选择目标文件夹  ·  "+selected.size()+" 首","transfer",!selected.isEmpty());
+            y+=58;
+            for(int id:items){row(id,y,"select",true);y+=66;}
+        }
+        maxScroll=Math.max(0,y+scroll-mini+40);
+        g.restore();upper=0;
+    }
+    void full(){
+        Song s=lib.now();
+        int tone=artIndex(s);
+        int color=SKY[tone];
+        g.gradient(0,0,w,h,0,color,0xff0c0c14);
+        g.gradient(0,0,w,h*.48f,0,0x26cbd8ff,0x00ffffff);
+        int[] tint={0x8ef7a2a5,0xcaec6354,0xb6daa866,0x93c5c0d6};
+        g.glow(w*.07f,h*.28f,w*.88f,tint[tone]);
+        g.glow(w*.9f,h*.46f,w*.91f,0x79000000|(GLOW[tone]&0xffffff));
+        float header=top+28;
+        icon(DOWN,36,header,23,2.5f,WHITE);
+        hit(7,header-25,58,54,"back","收起");
+        center("正在播放",w/2,header,15,true,WHITE,w-130);
+        round(w-39,header,37);icon(MORE,w-39,header,18,4,WHITE);
+        hit(w-68,header-24,60,48,"quality","音频信息与设置");
+        float available=nav+60-top;
+        float a=Math.max(72,Math.min(w-66,available-419)),x=(w-a)/2,y=top+72;
+        g.fill(x+3,y+9,a-6,a,27,0x19000000);g.art(s.art,x,y,a,a,24);
+        g.edge(x+.5f,y+.5f,a-1,a-1,24,1,0x40ffffff);
+        float gap=Math.max(0,available-a-419);
+        y+=a+42+gap*.29f;
+        left(s.name,31,y,25,true,WHITE,w-116);left(s.artist,32,y+31,16,false,0xcdffffff,w-104);
+        round(w-52,y+13,44);icon(HEART,w-52,y+13,23,s.liked?0:1.9f,s.liked?ROSE:WHITE);
+        hit(w-79,y-15,54,56,"like:"+lib.current,"喜欢");
+        Library.FileRef f=s.files.get(Math.min(lib.activeFile,s.files.size()-1));
+        String tier=f.tier();
+        String detail=(tier.isEmpty()?"":tier+"   ·   ")+(s.demo()?"流音原声":"本地音频");
+        center(detail,w/2,y+67+gap*.06f,12,true,0xcfffffff,w-44);
+        hit(w/2-78,y+47,156,36,"quality","音质偏好");
+        seekY=y+101+gap*.14f;
+        float p=Math.max(0,Math.min(1,position/(float)Math.max(1,length)));
+        g.fill(32,seekY-2,w-64,4,2,0x36ffffff);g.fill(32,seekY-2,p*(w-64),4,2,WHITE);
+        g.fill(27+p*(w-64),seekY-5,10,10,5,WHITE);
+        left(Library.clock(position),32,seekY+21,12,false,0xc6ffffff,70);
+        g.text(Library.clock(length),w-32,seekY+21,12,false,0xc6ffffff,2,70);
+        hit(16,seekY-18,w-32,38,"seek","播放进度");
+        y=seekY+83+gap*.16f;
+        float dx=(w-64)*.31f;
+        g.fill(w/2-36,y-36,72,72,36,WHITE);
+        icon(playing?PAUSE:PLAY,w/2+(playing?0:2),y,36,0,0xff121420);
+        icon(PREV,w/2-dx,y,34,0,WHITE);icon(NEXT,w/2+dx,y,34,0,WHITE);
+        for(int i=-1;i<=1;i++)hit(w/2+dx*i-34,y-36,68,72,i==0?"toggle":i==1?"next":"prev",i==0?"播放或暂停":i==1?"下一首":"上一首");
+        y=nav+31;
+        glass(36,y-26,w-72,52,26,0x22ffffff,0x0bffffff);
+        icon(lib.mode==2?SHUFFLE:REPEAT,71,y,22,2,lib.mode==0?WHITE:BLUE);
+        if(lib.mode==1)center("1",71,y,9,true,BLUE,10);
+        icon(LIST,w-71,y,21,2,WHITE);
+        center(s.demo()?"内置试听":"本地播放",w/2,y,14,true,WHITE,w-212);
+        hit(36,y-26,74,52,"mode","播放模式");hit(w-110,y-26,74,52,"queue","播放队列");
+        hit(112,y-26,w-224,52,"quality","当前音源");
+    }
+    void panel(){
+        hits.clear();lower=h;
+        g.fill(0,0,w,h,0,0x92000008);
+        boolean custom=sheet.equals("custom"),queue=sheet.equals("queue"),quality=sheet.equals("quality");
+        ArrayList<Integer> items=new ArrayList<>();
+        if(custom){for(int i=0;i<lib.songs.size();i++)if(lib.songs.get(i).playable())items.add(i);}
+        if(queue)items.addAll(lib.queue);
+        float foot=h-nav-71;
+        sheetY=Math.max(top+36,h-foot-(quality?348:queue||custom?150+66*items.size():330));
+        hit(0,0,w,sheetY,"dismiss","关闭");
+        float y=sheetY;
+        glass(0,y,w,h-y+33,30,0xff242934,0xff111218);
+        g.fill(w/2-19,y+11,38,4,2,0x55ffffff);
+        left(custom?"首页卡片":queue?"播放队列":quality?"音质偏好":"添加到资料库",23,y+48,22,true,WHITE,w-95);
+        round(w-40,y+47,34);icon(X,w-40,y+47,16,2,WHITE);
+        hit(w-66,y+22,52,50,"dismiss","关闭");
+        y+=85;
+        if(custom||queue){
+            left(custom?"勾选要显示的歌曲，至少保留一张":items.size()+" 首可播放歌曲",23,y,13,false,SECOND,w-46);
+            y+=18;upper=y;lower=h-foot-10;sheetMax=Math.max(0,y+items.size()*66-lower);
+            g.save();g.clip(0,y,w,lower-y,0);y-=Math.min(sheetMax,sheetScroll);
+            int start=Math.max(0,(int)((upper-y)/66));
+            for(int i=start;i<items.size()&&y+66*i<lower;i++)row(items.get(i),y+66*i,custom?"choose":"queued",custom);
+            g.restore();upper=0;lower=h;
+        }else if(quality){
+            Library.FileRef f=lib.now().files.get(lib.activeFile);
+            left("当前  ·  "+f.details(),22,y,13,false,SECOND,w-44);
+            String[] tiers={"HD","无损","Hi-Res"};
+            for(int i=0;i<3;i++){
+                y+=54;button(22,y-22,w-44,tiers[i],"tier:"+(i+1),lib.prefer==i+1);
+            }
+            left("下次播放优先选用已有版本，缺少时保留实际音质。",23,y+56,12,false,SECOND,w-44);
+        }else{
+            button(20,y,w-40,"本地音频   ·   可多选","audio",true);
+            button(20,y+59,w-40,"导入网易云歌单 CSV","netease",false);
+            button(20,y+118,w-40,"导入 QQ 音乐清单 CSV","qq",false);
+            left("清单只含曲目信息，匹配本地文件后可播放。",23,y+198,13,false,SECOND,w-46);
+        }
+    }
+}

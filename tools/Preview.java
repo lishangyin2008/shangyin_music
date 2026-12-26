@@ -1,0 +1,99 @@
+package studio.flow;
+import java.awt.*;
+import java.awt.geom.*;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
+import java.io.*;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+
+/** Headless design proof. Uses Studio, not a screenshot of a device. */
+public final class Preview extends Brush {
+    Graphics2D g;
+    static BufferedImage covers;
+    ArrayDeque<Graphics2D> stack=new ArrayDeque<>();
+    HashMap<String,Path2D.Float> paths=new HashMap<>();
+    static String fontName=System.getProperty("flow.font","Noto Sans CJK SC");
+    Preview(Graphics2D graph){
+        g=graph;
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+    }
+    void save(){stack.push(g);g=(Graphics2D)g.create();}
+    void restore(){g.dispose();g=stack.pop();}
+    void rotate(float d,float x,float y){g.rotate(Math.toRadians(d),x,y);}
+    Shape box(float x,float y,float w,float h,float r){return new RoundRectangle2D.Float(x,y,w,h,r*2,r*2);}
+    void clip(float x,float y,float w,float h,float r){g.clip(box(x,y,w,h,r));}
+    void glow(float x,float y,float r,int c){
+        g.setPaint(new RadialGradientPaint(x,y,r,new float[]{0,1},new Color[]{new Color(c,true),new Color(c&0xffffff,true)}));
+        g.fill(new Ellipse2D.Float(x-r,y-r,r*2,r*2));
+    }
+    void fill(float x,float y,float w,float h,float r,int c){g.setColor(new Color(c,true));g.fill(box(x,y,w,h,r));}
+    void edge(float x,float y,float w,float h,float r,float t,int c){
+        g.setColor(new Color(c,true));g.setStroke(new BasicStroke(t));g.draw(box(x,y,w,h,r));
+    }
+    void gradient(float x,float y,float w,float h,float r,int a,int b){
+        g.setPaint(new GradientPaint(x,y,new Color(a,true),x,y+h,new Color(b,true)));g.fill(box(x,y,w,h,r));
+    }
+    void art(int i,float x,float y,float w,float h,float r){
+        if(i<0){gradient(x,y,w,h,r,0xff39548d,0xff202245);path(Icons.MUSIC,x+w*.31f,y+h*.31f,w*.38f,2,-1);return;}
+        save();clip(x,y,w,h,r);
+        double k=covers.getWidth()*.5, scale=Math.max(w,h)/(k-6);
+        g.translate(x+w/2,y+h/2);g.scale(scale,scale);g.translate(-k*(i%2+.5),-k*(i/2+.5));
+        g.drawImage(covers,0,0,null);restore();
+    }
+    void path(String d,float x,float y,float size,float t,int c){
+        Path2D.Float p=paths.get(d);
+        if(p==null){
+            final Path2D.Float shape=new Path2D.Float();
+            Brush.trace(d,new Pen(){
+                public void move(float x,float y){shape.moveTo(x,y);}
+                public void line(float x,float y){shape.lineTo(x,y);}
+                public void cubic(float a,float b,float c,float d,float e,float f){shape.curveTo(a,b,c,d,e,f);}
+                public void close(){shape.closePath();}
+            });
+            paths.put(d,shape);p=shape;
+        }
+        save();g.translate(x,y);g.scale(size/24,size/24);g.setColor(new Color(c,true));
+        if(t==0)g.fill(p);else{g.setStroke(new BasicStroke(t*24/size,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));g.draw(p);}
+        restore();
+    }
+    void text(String s,float x,float y,float size,boolean bold,int c,int align,float width){
+        Font font=new Font(fontName,bold?Font.BOLD:Font.PLAIN,12).deriveFont(size);
+        g.setFont(font);g.setColor(new Color(c,true));
+        FontMetrics m=g.getFontMetrics();
+        if(m.stringWidth(s)>width){
+            while(s.length()>0&&m.stringWidth(s+"…")>width)s=s.substring(0,s.length()-1);
+            s+="…";
+        }
+        g.drawString(s,x-m.stringWidth(s)*align/2f,y+(m.getAscent()-m.getDescent())/2f);
+    }
+    static BufferedImage screen(Studio ui,int width,int h,int scale) {
+        BufferedImage img=new BufferedImage(width*scale,h*scale,BufferedImage.TYPE_INT_RGB);
+        Preview brush=new Preview(img.createGraphics());
+        brush.g.scale(scale,scale);
+        ui.draw(brush,width,h,26,14);
+        brush.g.dispose();return img;
+    }
+    public static void main(String[] args)throws Exception{
+        covers=ImageIO.read(new File("app/src/main/assets/covers.png"));
+        Library lib=new Library();
+        Studio ui=new Studio(lib);ui.length=32000;
+        int sc=args.length>0?Integer.parseInt(args[0]):2;
+        File out=new File("docs/ui");out.mkdirs();
+        for(String key:new String[]{"home","playing","cards","library","device","search","quality","next"}){
+            ui.sheet="";ui.player=false;ui.tab=0;
+            if(!key.equals("home")){ui.playing=true;ui.position=11000;lib.now().liked=true;}
+            if(key.equals("playing"))ui.player=true;
+            if(key.equals("cards"))ui.sheet="custom";
+            if(key.equals("library"))ui.tab=2;
+            if(key.equals("device"))ui.tab=3;
+            if(key.equals("search"))ui.tab=1;
+            if(key.equals("quality")){ui.player=true;ui.sheet="quality";}
+            if(key.equals("next"))ui.index=1;
+            BufferedImage img=screen(ui,412,892,sc);
+            ImageIO.write(img,"png",new File(out,key+".png"));
+        }
+    }
+}
