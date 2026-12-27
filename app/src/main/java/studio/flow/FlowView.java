@@ -46,15 +46,17 @@ final class FlowView extends View {
     private int settlePendingDelta;
     private boolean settlingCard;
 
-    private final Runnable longPressTask=()->{
-        if(gesture==0&&"deck".equals(key)&&!ui.player&&ui.sheet.isEmpty()&&ui.tab==0){
-            longPressed=true;
-            ui.cardLifted=true;
-            cardScaleSpring.configure(Spring.STIFF_CARD,Spring.DAMP_CARD);
-            cardScaleSpring.setTarget(1.038f);
-            cardLiftSpring.setTarget(-6f);
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            ensureAnimating();
+    private final Runnable longPressTask=new Runnable(){
+        @Override public void run(){
+            if(gesture==0&&"deck".equals(key)&&!ui.player&&ui.sheet.isEmpty()&&ui.tab==0){
+                longPressed=true;
+                ui.cardLifted=true;
+                cardScaleSpring.configure(Spring.STIFF_CARD,Spring.DAMP_CARD);
+                cardScaleSpring.setTarget(1.038f);
+                cardLiftSpring.setTarget(-6f);
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                ensureAnimating();
+            }
         }
     };
 
