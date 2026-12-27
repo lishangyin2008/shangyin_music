@@ -56,6 +56,7 @@ allowed = {
     "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
     "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
     "android.permission.INTERNET",
+    "android.permission.MODIFY_AUDIO_SETTINGS",
     "android.permission.POST_NOTIFICATIONS",
 }
 used = set(re.findall(r"uses-permission: name='([^']+)'", meta))

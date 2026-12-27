@@ -29,21 +29,23 @@ final class LyricStage {
     boolean dragging() { return dragging; }
 
     /** 拖拽/浏览同步歌词时，返回中心指示线所指的目标歌词行时间戳；未浏览返回 -1。 */
+    private int offsetMs,fontStep;
+    private boolean translation;
     int targetTimeMs() {
         if (!browsing() || sheet == null || !sheet.synced || rows.length == 0) return -1;
-        return sheet.lines.get(targetIndex()).timeMs;
+        return Math.max(0,sheet.lines.get(targetIndex()).timeMs-offsetMs);
     }
 
     int targetIndex() {
         if (rows.length == 0) return 0;
         float wanted = scroll.value + rows[0].center;
-        int best = 0;
-        float bestDist = Math.abs(rows[0].center - wanted);
-        for (int i = 1; i < rows.length; i++) {
-            float d = Math.abs(rows[i].center - wanted);
-            if (d < bestDist) { bestDist = d; best = i; }
+        int low=0,high=rows.length-1;
+        while(low<high){
+            int mid=(low+high)>>>1;
+            if(wanted>(rows[mid].center+rows[mid+1].center)*.5f)low=mid+1;
+            else high=mid;
         }
-        return best;
+        return low;
     }
 
     void follow() { hold = velocity = 0; dragging = false; }
@@ -83,7 +85,8 @@ final class LyricStage {
 
     private void layout(Studio u, float w) {
         sheet = u.lyricsSheet; width = w; reset = true; follow();
-        font = clamp(w * .085f, 23, u.w > u.h ? 26 : 32);
+        fontStep=u.fontStep;translation=u.translation;
+        font = clamp(w * .085f, 23, u.w > u.h ? 26 : 32)+(fontStep-1)*3;
         pitch = font * 1.32f;
         rows = new Row[sheet.lines.size()];
         float pos = 0;
@@ -92,7 +95,7 @@ final class LyricStage {
             Row r = rows[i] = new Row();
             r.start = pos;
             r.primary = wrap(u.g, line.text, font, true);
-            r.translation = wrap(u.g, line.trans, 16, false);
+            r.translation = wrap(u.g, translation?line.trans:"", 16, false);
             r.height = Math.max(pitch, r.primary.size() * pitch) + r.translation.size() * 23 + 24;
             r.center = pos + r.height / 2;
             pos += r.height;
@@ -107,17 +110,18 @@ final class LyricStage {
     void draw(Studio u, float x, float y, float w, float height, boolean zen) {
         Brush g = u.g;
         top = y; bottom = y + height;
-        if (sheet != u.lyricsSheet || width != w) layout(u, w);
+        offsetMs=u.lyricOffset;
+        if (sheet != u.lyricsSheet || width != w || fontStep!=u.fontStep || translation!=u.translation) layout(u, w);
         if (rows.length == 0) {
-            u.center("暂无歌词", (x + w / 2), y + height * .43f, 23, true, 0xeaffffff, w);
-            if (!zen) {
+            u.center(u.lyricsLoading?"正在加载歌词…":"暂无歌词", (x + w / 2), y + height * .43f, 23, true, 0xeaffffff, w);
+            if (!zen&&!u.lyricsLoading) {
                 u.glass((x + w / 2) - 65, y + height * .43f + 28, 130, 42, 21, Theme.SURFACE_GLASS_TOP, Theme.SURFACE_GLASS_BOT, false);
                 u.center("导入本地歌词", (x + w / 2), y + height * .43f + 49, 14, true, 0xffffffff, 124);
                 u.hit((x + w / 2) - 72, y + height * .43f + 24, 144, 52, "importLyrics", "导入歌词");
             }
             return;
         }
-        int active = sheet.synced ? sheet.indexAt(u.position) : -1;
+        int active = sheet.synced ? sheet.indexAt(u.position+offsetMs) : -1;
         int idx = Math.max(0, active);
         float target = rows[idx].center - rows[0].center;
         if (sheet.synced && !browsing()) scroll.setTarget(target);
@@ -132,7 +136,7 @@ final class LyricStage {
         float base = guideY - scroll.value - rows[0].center;
         boolean showGuide = browsing() && sheet.synced;
         int guideIdx = showGuide ? targetIndex() : -1;
-        int guideMs = showGuide ? sheet.lines.get(guideIdx).timeMs : -1;
+        int guideMs = showGuide ? targetTimeMs() : -1;
         int acc = u.accent();
 
         // 淡淡的水平虚线指示线（位于歌词目标行中心轴，让跳转落点清晰可读）
@@ -168,7 +172,7 @@ final class LyricStage {
             float scale = sheet.synced ? (.916f + .084f * Math.max(near, guideNear * .78f)) : .89f;
             float ty = cy - row.height / 2 + 12;
             boolean word = i == active && line.marks != null;
-            float cursor = word ? line.cursor(u.position, i + 1 < rows.length ? sheet.lines.get(i + 1).timeMs : u.length) : 0;
+            float cursor = word ? line.cursor(u.position+offsetMs, i + 1 < rows.length ? sheet.lines.get(i + 1).timeMs : u.length) : 0;
             g.save();
             g.scale(scale, scale, x, cy);
             float textMaxW = showGuide ? w - 72 : w + 1;
@@ -191,7 +195,7 @@ final class LyricStage {
             g.restore();
             if (sheet.synced && !zen) {
                 float a = Math.max(y, cy - row.height / 2), b = Math.min(bottom, cy + row.height / 2);
-                if (b > a) u.hit(x - 10, a, w + 20, b - a, "lyric:" + line.timeMs, "跳到 " + Library.clock(line.timeMs));
+                if (b > a) u.hit(x - 10, a, w + 20, b - a, "lyric:" + Math.max(0,line.timeMs-offsetMs), "跳到 " + Library.clock(line.timeMs));
             }
         }
         g.restore();
