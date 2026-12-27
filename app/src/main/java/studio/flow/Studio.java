@@ -294,10 +294,10 @@ final class Studio {
         float cX=(w-totalDotsW)/2f;
         for(int i=0;i<count;i++){
             int targetCard=(start+i)%n;
-            float dist=Math.min(Math.abs(pos-Math.floor(pos)-((targetCard-base+n)%n)),
-                                Math.abs(((targetCard-base+n)%n)-(pos-Math.floor(pos))));
+            float dist;
             if(n>1&&targetCard==wrapIndex(base,n))dist=frac;
             else if(n>1&&targetCard==wrapIndex(base+1,n))dist=1f-frac;
+            else if(n==1)dist=0f;
             else dist=1f;
             float active=Spring.clamp(1f-dist,0f,1f);
             float size=Spring.lerp(5.5f,20f,active);
