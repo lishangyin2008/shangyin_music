@@ -1,8 +1,34 @@
 # 验证报告
 
-最新：Flow-0.3.1.apk（**ShangyinMusic**，`versionCode 8`，2026-12-27，GitHub Actions 云编译 Run `52061865807`）。0.3.0 / 0.2.2 / 0.2.1 / 0.2.0 / 0.1.2 历史验证保留在下文。
+最新：Flow-0.3.2.apk（**ShangyinMusic**，`versionCode 9`，2026-12-27，GitHub Actions 云编译 Run `52063857344`）。0.3.1 / 0.3.0 / 0.2.2 / 0.2.1 / 0.2.0 / 0.1.2 历史验证保留在下文。
 
-## 0.3.1 云编译与验证
+## 0.3.2 紧急修复与验证
+
+| 检查 | 结果 |
+| --- | --- |
+| 真机缺陷反馈 | 用户在真机安装 `0.3.1` 后反馈两张截图：① 首页向右滑卡松手后，前一张卡片《月落之前》冻结在左缘压住《海风来信》；② 全屏页左滑切歌至《去山野》播到 `0:03` 后，封面仍冻结在右侧约 40% 偏移位置 |
+| 根因定位 | `FlowView.java` 的 `stepSprings()` 通过 `gesture != 1` / `!= 2` / `!= 4` / `!= 5`（以及 `syncTargets()` 的 `gesture != 1`）在拖动期间暂停对应弹簧，**但 `ACTION_UP` 和 `ACTION_CANCEL` 从未将 `gesture` 重置为 `0`**，导致松手后弹簧被永久跳过、画面死卡在抬手位置（含 `animateTrackSwitch` 预设的 `±0.62f` 起点）；同时 `pressedKey` 清理条件误写为 `gesture != 0` |
+| 修复方案 | 引入显式 `touchDown` 状态；在 `ACTION_UP` 派发任何动作前及 `ACTION_CANCEL` / `onDetachedFromWindow` 中立即清空 `touchDown = false; gesture = 0; seeking = false;`；仅当 `touchDown && gesture == N` 时才暂挂对应弹簧；修正 `pressedKey` 在 `!touchDown && pressSpring.settled()` 时清理 |
+| 构建与源码 | `main` `cdaf329` + 分支 `feat/0.3.2-fix-gesture-freeze`（`792f897`）；GitHub Actions `ubuntu-latest`（Run `52063857344`），Temurin JDK 21、Android SDK 35 |
+| APK | 8,471,904 字节（`8.1 MiB`），应用名 `ShangyinMusic`，包名 `studio.flow.music`，`versionCode 9`，`versionName 0.3.2`，`minSdk 28`，`targetSdk 35`，零新增权限；`apksigner`、`zipalign -c 4`、`check-apk.sh` 全绿通过 |
+| 自动化测试 | `FlowTest` 报告 **392 个断言通过**（较 0.3.1 新增 2 项：反向切卡 `-0.22→-1.0` 与切歌 `trackSlide` `0.62→0.0` 在 `0.40s` 内精确收敛） |
+| 未验证 | 0.3.2 尚未在用户 Galaxy S23 Ultra 上复测；真机连滑手感、WebView 官方扫码/手机号登录、双平台在线播放与自动换源、Keystore 加密记住凭证及 OTG 复制仍待实测 |
+
+**Flow-0.3.2.apk SHA-256**
+
+~~~
+35049e0500f5335fdfc4b31717718263805462c6b2e6fb9b7461d471a01c5333
+~~~
+
+**0.3.2 云编译临时签名证书 SHA-256**
+
+~~~
+f0678cdbb357e868c883acb932757af4db694d76589fe55e8a7ace75dd6fd56f
+~~~
+
+该证书由云端临时生成，与旧版不同，不能直接覆盖安装；全新安装不受影响。如需固定签名持续覆盖升级，请在仓库 Secrets 配置 `FLOW_KEYSTORE_BASE64`、`FLOW_KEYSTORE_PASS`、`FLOW_KEY_ALIAS`、`FLOW_KEY_PASS`。
+
+## 0.3.1 历史验证
 
 | 检查 | 结果 |
 | --- | --- |

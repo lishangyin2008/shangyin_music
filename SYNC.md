@@ -1,6 +1,6 @@
 # 同步与接手记录
 
-更新于 2026-12-27　·　Android 0.3.1（ShangyinMusic）　·　主分支 main
+更新于 2026-12-27　·　Android 0.3.2（ShangyinMusic）　·　主分支 main
 
 **接手入口**　[工程交接](docs/HANDOFF.md)　[验证报告](docs/QA.md)　[策划书](docs/PLAN.md)　[移植研究](docs/PORTING.md)　[清单样例](examples/README.md)　[素材与隐私](NOTICES.md)
 
@@ -8,8 +8,8 @@
 
 | 项目 | 现状 |
 | --- | --- |
-| 品牌与主包 | **ShangyinMusic**（原 Flow / 流音），猫耳耳机自适应图标；[从 README 下载](README.md) · Flow-0.3.1.apk，`studio.flow.music`，`versionCode 8`，Android 9 起，云编译临时测试签名 |
-| 动效与手感 | **0.3.1 无限循环齿轮棘轮切卡与切歌**：`Spring.gearStep` 统一轻拨阈值（卡片 ≥ 28dp 或 ≥ 180 dp/s，切歌 ≥ 26dp 或 ≥ 180 dp/s）、整数目标齿位锚定、`CLOCK_TICK` 触觉反馈、卡片飞出 ≥ 96% 直接跳过绘制（消除左侧残留）、`trackSlide` 残差归零；保留 0.3.0 去长按弹性滑卡、卡片式跃入展开与全按钮 Q 弹反馈 |
+| 品牌与主包 | **ShangyinMusic**（原 Flow / 流音），猫耳耳机自适应图标；[从 README 下载](README.md) · Flow-0.3.2.apk，`studio.flow.music`，`versionCode 9`，Android 9 起，云编译临时测试签名 |
+| 动效与手感 | **0.3.2 修复真机截图定位的手势锁死 Bug**：`FlowView` 的 `ACTION_UP`/`ACTION_CANCEL` 此前漏写 `gesture = 0;`（且 `pressedKey` 清理条件写反），导致松手后 `deckPosSpring`、`trackSlideSpring`、`playerSpring`、`sheetSpring`、`overscrollSpring` 被永久跳过而冻结在半路。已改用显式 `touchDown` 状态并在动作派发前立刻释放手势；保留 0.3.1 无限循环齿轮棘轮判定与零左侧残留剔除 |
 | 登录与账号 | **0.3.1 新增内置官方网页登录页 `LoginActivity`**（网易云扫码 / 手机号验证码登录，QQ 音乐 QQ / 微信扫码登录，支持桌面扫码版/移动版切换、Android 15 安全区避让与预测性返回），仅读取 `music.163.com` / `y.qq.com` / `u.y.qq.com` 登录 Cookie 交由 `AuthManager` 管理（默认仅内存、可选 Keystore AES/GCM 加密记住）；保留手动粘贴 Cookie 备用入口 |
 | 接口、搜索与歌单 | 独立 `QqMusic.java`、`Netease.provider()`、`UnifiedSearch` 并发双平台检索与 `TrackMatcher` 智能合并、自建歌单 CRUD（创建/重命名/删除/加歌/播放）与 `Playback` 自动音源切换（本地 → 网易云 → QQ） |
 | 双平台匹配 | 独立子包 `studio.flow.match.TrackMatcher`，支持多歌手分隔符、`feat.` 剥离、繁简对照、版本词强守卫、时长梯度分级与批量对账报告，已接入 `Library.add` 与 `Library.previewImport` |
@@ -33,10 +33,11 @@
 | [24fd9e6](https://github.com/lishangyin2008/shangyin_music/commit/24fd9e6) | **0.2.2** `Choreographer` 连续动画、6 档音质 × 5 种格式与自动 NCM 解密转码 |
 | `122088a` | **0.3.0** 更名 **ShangyinMusic** & 新猫耳耳机图标、去长按弹性滑卡、卡片式跃入展开、左滑换歌动画、全按钮弹性、`AuthManager`、双平台同时搜索、自建歌单与自动换源播放 |
 | `985c336` | **0.3.1** 内置官方网页登录页 `LoginActivity`（扫码 / 手机号验证码）、`Spring.gearStep` 无限循环齿轮棘轮切卡与切歌、零左侧残留修复与社区登录开源项目调研 |
+| `792f897` | **0.3.2** 紧急修复 `FlowView` 在 `ACTION_UP`/`ACTION_CANCEL` 未重置 `gesture` 导致的卡片/切歌封面冻结半路 Bug，并修正 `pressedKey` 清理条件 |
 
 ## 最近一次回归
 
-0.3.1 云编译验证（GitHub Actions Run `52061865807`）：`FlowTest` **390 项断言通过**（较 0.3.0 新增 14 项：`Spring.gearStep` 轻拨/轻弹/微抖动判定、齿轮弹簧 0.40s 收敛、`deckPos` 边界及 `out >= 0.96` 飞出、`trackSlide` 微小残差归零）；APK（8,471,904 字节）通过签名、对齐、权限白名单、自适应图标与未压缩 MP3 检查；已刷新 8 张预览图与 60 fps 动效视频并提取 `t=0.80/0.83/0.90/3.15/9.27/9.32` 关键帧目检，确认零左侧残留、回环衔接干净。**0.3.1 尚未在 Android 真机或模拟器安装运行**。
+0.3.2 云编译验证（GitHub Actions Run `52063857344`）：`FlowTest` **392 项断言通过**（新增双向齿轮切卡 `0.18→1.0` / `-0.22→-1.0` 与 `trackSlide` `0.62→0.0` 在 `0.40s` 内精确收敛断言）；APK（8,471,904 字节）通过签名、对齐、权限白名单、自适应图标与未压缩 MP3 检查。**0.3.2 待用户真机复测**（用户此前真机截图已确认 `0.3.1` 复现了卡片卡在左缘与切歌封面卡在右缘两个由同一根因引发的现象）。
 
 ## 当前优先级
 

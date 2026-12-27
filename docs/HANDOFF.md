@@ -1,6 +1,6 @@
 # 工程交接手册
 
-适用版本 0.3.1（ShangyinMusic）　·　Android　·　2026-12-27
+适用版本 0.3.2（ShangyinMusic）　·　Android　·　2026-12-27
 
 接手先看 [SYNC.md](../SYNC.md) 与 [验证报告](QA.md)，再看 [策划书](PLAN.md) 和 [音源移植研究](PORTING.md)。请在现有项目上迭代，保持用户已有的收藏与首页布局。
 
