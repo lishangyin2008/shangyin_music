@@ -473,10 +473,15 @@ public final class FlowTest {
         ui.downloadQueue.update(td.id,DownloadQueue.FAILED,0,"失败");
         Preview brush=new Preview(new java.awt.image.BufferedImage(412,892,1).createGraphics());
         try{
-            ui.sheet="settings";ui.renderSheet="settings";ui.sheetOpen=1f;
+            ui.sheet="settings";ui.renderSheet="settings";ui.sheetOpen=1f;ui.sheetScroll=0f;
             ui.draw(brush,412,892,26,14);
             HashSet<String> sKeys=new HashSet<>();
             for(Studio.Hit h:ui.hits)sKeys.add(h.key);
+            // 滚动到底部以核验下半区（资料库与备份）的命中区域
+            ui.sheetScroll=ui.sheetMax;
+            ui.draw(brush,412,892,26,14);
+            for(Studio.Hit h:ui.hits)sKeys.add(h.key);
+            ui.sheetScroll=0f;
             check(sKeys.contains("accent:0")&&sKeys.contains("accent:1")&&sKeys.contains("accent:2")
                 &&sKeys.contains("accounts")&&sKeys.contains("downloads")&&sKeys.contains("clearCache")
                 &&sKeys.contains("backupExport")&&sKeys.contains("backupImport"),"settings center exposes all sections");
