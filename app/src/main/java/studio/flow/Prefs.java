@@ -30,6 +30,7 @@ final class Prefs {
         globalSourceOrder = sp.getInt("globalSourceOrder", 0);
         defaultQualityKey = sp.getString("defaultQuality", "exhigh");
         defaultFormatKey = sp.getString("defaultFormat", "original");
+        NetworkGate.offline(globalSourceOrder==3);
         loadQueueJson(sp.getString("downloadQueue", ""));
     }
 
@@ -61,7 +62,7 @@ final class Prefs {
             JSONArray arr = new JSONArray();
             for (DownloadQueue.Task t : downloadQueue.snapshot()) {
                 arr.put(new JSONObject()
-                    .put("id", t.id)
+                    .put("id", t.id).put("uid",t.uid)
                     .put("trackId", t.trackId)
                     .put("title", t.title)
                     .put("artist", t.artist)
@@ -91,6 +92,7 @@ final class Prefs {
                     JSONObject o = arr.optJSONObject(i);
                     if (o == null) continue;
                     DownloadQueue.Task t = new DownloadQueue.Task(o.optString("id", ""));
+                    t.uid=o.optString("uid","");
                     t.trackId = o.optLong("trackId", 0);
                     t.title = o.optString("title", "未知歌曲");
                     t.artist = o.optString("artist", "");

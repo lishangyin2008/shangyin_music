@@ -8,6 +8,28 @@ import java.io.*;
 
 final class AndroidBrush extends Brush {
     Canvas cv;
+    private Frost frost;
+    @Override boolean beginBackdrop(float w,float h){
+        if(android.os.Build.VERSION.SDK_INT<31||!cv.isHardwareAccelerated())return false;
+        if(frost==null)frost=new Frost();
+        cv=frost.begin(cv,w,h);
+        return true;
+    }
+    @Override void endBackdrop(){if(android.os.Build.VERSION.SDK_INT>=31&&frost!=null)cv=frost.finish();}
+    // Record only the background with a logical-pixel surface. Text in the sheet stays sharp.
+    private static final class Frost {
+        private final RenderNode node=new RenderNode("Shangyin backdrop");
+        private Canvas parent;
+        Frost(){node.setRenderEffect(RenderEffect.createBlurEffect(14,14,Shader.TileMode.CLAMP));}
+        Canvas begin(Canvas canvas,float w,float h){
+            parent=canvas;node.setPosition(0,0,(int)Math.ceil(w),(int)Math.ceil(h));
+            return node.beginRecording();
+        }
+        Canvas finish(){
+            node.endRecording();Canvas canvas=parent;parent=null;
+            canvas.drawRenderNode(node);return canvas;
+        }
+    }
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     final TextPaint tp=new TextPaint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
     final HashMap<String,Path> cache=new HashMap<>();
@@ -87,24 +109,46 @@ final class AndroidBrush extends Brush {
         paint(-1,0);p.setShader(ramp(x,y,w,h,a,b));
         cv.drawRoundRect(x,y,x+w,y+h,r,r,p);
     }
+    private void drawBitmap(Bitmap b,float x,float y,float w,float h,float r){
+        float factor=Math.max(w/b.getWidth(),h/b.getHeight());
+        matrix.setScale(factor,factor);
+        matrix.postTranslate(x+(w-b.getWidth()*factor)/2,y+(h-b.getHeight()*factor)/2);
+        BitmapShader cached=shaderCache.get(b);
+        if(cached==null){cached=new BitmapShader(b,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);shaderCache.put(b,cached);}
+        cached.setLocalMatrix(matrix);
+        paint(-1,0);p.setShader(cached);
+        cv.drawRoundRect(x,y,x+w,y+h,r,r,p);
+    }
     void art(int id,float x,float y,float w,float h,float r){
         BitmapShader image=shader;
         if(id<0){
-            Bitmap b=Files.art.get(lib.songs.get(-id-1));
-            if(b==null){
-                gradient(x,y,w,h,r,0xff39548d,0xff202245);
-                float size=Math.min(w,h)*.36f;path(Icons.MUSIC,x+(w-size)/2,y+(h-size)/2,size,Math.max(1.6f,size/12),-1);return;
+            Library.Song song=lib.songs.get(-id-1);
+            Bitmap b=Files.art.get(song);
+            boolean large=Math.max(w,h)>=160f;
+            if((b==null||large&&b.getWidth()<350&&song.files.isEmpty())&&!song.coverUrl.isEmpty()){
+                Bitmap better=CoverLoader.peekOrLoad(song.coverUrl,large);
+                if(better!=null&&better!=b){b=better;Files.art.put(song,b);}
             }
-            float factor=Math.max(w/b.getWidth(),h/b.getHeight());
-            matrix.setScale(factor,factor);matrix.postTranslate(x+(w-b.getWidth()*factor)/2,y+(h-b.getHeight()*factor)/2);
-            BitmapShader cached=shaderCache.get(b);
-            if(cached==null){cached=new BitmapShader(b,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);shaderCache.put(b,cached);}
-            image=cached;
+            if(b==null){
+                CoverLoader.requestSongCover(song);
+                gradient(x,y,w,h,r,0xff2b3244,0xff151720);
+                float size=Math.min(w,h)*.36f;path(Icons.MUSIC,x+(w-size)/2,y+(h-size)/2,size,Math.max(1.6f,size/12),0xd8ffffff);return;
+            }
+            drawBitmap(b,x,y,w,h,r);return;
         }else{
             float half=covers.getWidth()/2f,k=Math.max(w,h)/(half-6f);
             matrix.setScale(k,k);matrix.postTranslate(x+w/2-k*half*(id%2+.5f),y+h/2-k*half*(id/2+.5f));
         }
         image.setLocalMatrix(matrix);paint(-1,0);p.setShader(image);cv.drawRoundRect(x,y,x+w,y+h,r,r,p);
+    }
+    @Override void remoteArt(String url,float x,float y,float w,float h,float r,int topCol,int botCol,String icon){
+        if(url!=null&&!url.isEmpty()){
+            Bitmap b=CoverLoader.peekOrLoad(url,Math.max(w,h)>=160f);
+            if(b!=null){drawBitmap(b,x,y,w,h,r);return;}
+        }
+        gradient(x,y,w,h,r,topCol,botCol);
+        float sz=Math.min(w,h)*.38f;
+        path(icon,x+(w-sz)/2,y+(h-sz)/2,sz,Math.max(1.5f,sz/11),0xd8ffffff);
     }
     void path(String d,float x,float y,float size,float t,int color){
         Path shape=cache.get(d);

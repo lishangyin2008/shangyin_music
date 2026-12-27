@@ -9,6 +9,7 @@ final class AudioRack {
     final SoundProfile profile=new SoundProfile();
     final SharedPreferences sp;
     private DynamicsProcessing processor;
+    boolean direct;
     String info="原声直通";
     AudioRack(Context app){
         sp=app.getSharedPreferences("sound-v1",0);
@@ -32,6 +33,7 @@ final class AudioRack {
     void detach(){if(processor!=null)try{processor.release();}catch(Exception ignored){}processor=null;}
     void bind(MediaPlayer mp){
         detach();
+        if(direct){info="直通请求中 · 已旁路音效";return;}
         if(!profile.eq&&!profile.autoLevel){info="原声直通";return;}
         if(mp==null){info="播放时启用";return;}
         try{
@@ -60,7 +62,7 @@ final class AudioRack {
         }catch(RuntimeException e){detach();info="设备不支持音效 · 保留原声";}
     }
     void volume(MediaPlayer p,float gain){
-        if(p!=null)try{p.setVolume(profile.channel(true)*gain,profile.channel(false)*gain);}catch(IllegalStateException ignored){}
+        if(p!=null)try{p.setVolume(direct?gain:profile.channel(true)*gain,direct?gain:profile.channel(false)*gain);}catch(IllegalStateException ignored){}
     }
     static String route(MediaPlayer player){
         try{

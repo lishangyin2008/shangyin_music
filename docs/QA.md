@@ -1,3 +1,38 @@
+# 0.8.2 验收记录
+
+2026-12-28 · 版本号 14 · 原发布证书 SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`。
+
+## 工作区实测
+
+- Java 8 源码和目标，SDK 35，D8 最低 API 28。桌面渲染通过 649 项断言，覆盖五个宽高组合。新增模拟 2181 首歌单首尾热区、点歌与菜单分离、离线删除、队列拖动入口、跨午夜累计和短试听过滤。此测试没有访问个人账号或计量网速。
+- 1 万条模拟曲目微基准，重复筛选中位 184 ns，改变检索条件中位 1.50 ms，已有 ID 查找中位 109 ns。仅限本次桌面 JVM 的方法计时，不能推导手机帧率。
+- 本地正式包通过证书、包名、版本、权限、对齐、资源及 README 检查。摘要及大小见 [同步记录](../SYNC.md)。
+
+## Android 9 与 S23 Ultra
+
+[候选分支 Actions 运行 52187546338](https://github.com/lishangyin2008/shangyin_music/actions/runs/52187546338) 的构建和升级两项通过。Android 9 模拟器使用 x86_64、412 × 892、160 dpi，在 0.8.0 正式包中收藏《海风来信》，用 `adb install -r` 覆盖为 0.8.2 正式包。
+
+- 首次安装时间和应用 UID 保持不变。检查初装、收藏、升级三张截图，迷你播放器心形区域的红色采样点数依次为 0、160、160。验证了这一首内置曲目的收藏状态。
+- 启动并播放《海风来信》，应用媒体会话报告 PLAYING，截图可见播放进度及「音质与菜单」，应用崩溃缓冲区无记录。模拟器没有音频输出，未测听感或平台内容。
+- 首轮冒烟测试曾误点底部导航，已按实际显示位置更正坐标并用三张截图自动核对。设置及日历的补充截图仅用于人工检查。
+
+S23 Ultra 待验收项目包括资料库和收藏保留、网易云完整可播率、QQ 喜欢及首页推荐、封面冷热加载与闪烁、歌词首显、断网缓存播放、暂停重试、2.2 秒沉浸、关闭回弹、系统 120 Hz 帧时间、USB DAC 实际输出及插拔。需要真实设备与平台账号。未把 CI 预览包当成正式包。
+
+---
+
+# 0.8.1 候选验收记录（`feat/v081`）
+
+2026-12-27　·　基线 [0.8.0](https://github.com/lishangyin2008/shangyin_music/commit/6f5877243756712be9ed9c7590f2b9979024f543)　·　版本号 13　·　分支 `feat/v081`
+
+- GitHub Actions Run `52093035987`（提交 `60fd1670c948ab56b81e8ada24cd99e7f34e773a`）构建并校验通过。
+- `bash tools/render.sh 2` 通过 **599 项断言**（新增关闭回弹曲线下冲与稳态收敛、负回弹底栏缓冲、播放菜单三项快捷入口、歌词拖拽目标时间指示线与「回到当前」、沉浸全屏歌词点击唤醒、412×892 听感面板 5 个开关完整可见无裁切回归）。
+- `tools/check-apk.sh` 通过：`package: name='studio.flow.music' versionCode='13' versionName='0.8.1'`，`minSdkVersion='28'`，`targetSdkVersion='35'`，APK 大小 `8,594,784` 字节，SHA-256 `5847eda6ecec6df057b26d6ffa9aa96225e28e10879295049b5b87fd978199b5`。
+- 签名说明：CI 未配置 `0.8.0` 正式私钥 Secrets，本次产物使用 `CN=Flow Preview` 临时测试签名（`b88ca8dc...`），**未覆盖** `main` 分支 `downloads/Flow-0.8.0.apk` 与 `README.md` 正式入口。
+- 视觉逐图审查完成（`home`、`playing`、`lyrics`、`lyrics-guide`、`lyrics-zen`、`quality`、`sound`、`online-action`、`playlists`、`settings`、`landscape`）：已消除封面下方纯黑硬边矩形及小封面下巴残留；弹层从初稿 70%/80% 调优至厚磨砂玻璃（`0xde/0xed`），消除背景文字重影并加大 `onlineAction` 分组间距。
+- 待真机验收：网易云在线播放（恢复 `User-Agent`/`Referer` + 快速单档解析 + `online_stream_` 本地缓冲回退）、自动封面加载（`CoverLoader` 内存/磁盘 LRU）、播放菜单一键离线缓存（`StreamCache`）、4.2 秒无操作沉浸全屏歌词切换手感、关闭播放页回弹手感、S23 Ultra 120 Hz 帧时间。
+
+---
+
 # 0.8.0 验收记录
 
 2026-12-27　·　基线 [0.5.0](https://github.com/lishangyin2008/shangyin_music/commit/2e4f9eabc9c1d1cd1c75d4fdb012a3c30dbfbd92)　·　发布版本 12

@@ -25,6 +25,24 @@ public final class Preview extends Brush {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
     }
 
+    private Graphics2D parent;
+    private BufferedImage background;
+    private int bw,bh;
+    @Override boolean beginBackdrop(float w,float h){
+        parent=g;bw=(int)w;bh=(int)h;
+        int cols=Math.max(1,bw/5),rows=Math.max(1,bh/5);
+        background=new BufferedImage(cols,rows,BufferedImage.TYPE_INT_RGB);
+        g=background.createGraphics();g.setRenderingHints(parent.getRenderingHints());
+        g.scale(cols/(double)bw,rows/(double)bh);return true;
+    }
+    @Override void endBackdrop(){
+        g.dispose();g=parent;parent=null;
+        float[] weights={1f/16,4f/16,6f/16,4f/16,1f/16};
+        java.awt.image.ConvolveOp horizontal=new java.awt.image.ConvolveOp(new java.awt.image.Kernel(5,1,weights),java.awt.image.ConvolveOp.EDGE_NO_OP,null);
+        java.awt.image.ConvolveOp vertical=new java.awt.image.ConvolveOp(new java.awt.image.Kernel(1,5,weights),java.awt.image.ConvolveOp.EDGE_NO_OP,null);
+        for(int i=0;i<3;i++)background=vertical.filter(horizontal.filter(background,null),null);
+        g.drawImage(background,0,0,bw,bh,null);background=null;
+    }
     void save() { stack.push(g); g = (Graphics2D) g.create(); }
     void saveAlpha(float x, float y, float w, float h, float alpha) {
         stack.push(g); g = (Graphics2D) g.create();
@@ -106,6 +124,16 @@ public final class Preview extends Brush {
         brush.g.dispose(); return img;
     }
 
+    static void sampleLibrary(Studio ui){
+        for(int i=0;i<35;i++){
+            ui.listening.days.put(java.time.LocalDate.now().minusDays(i).toEpochDay(),(long)((5+i*i*11+i*9)%135)*60000L);
+        }
+        ui.listening.revision++;
+        ui.sleeves.clear();
+        for(int i=0;i<4;i++){
+            ui.lib.songs.get(i).album=ui.lib.songs.get(i).name;ui.sleeves.add(i);
+        }
+    }
     public static void main(String[] args) throws Exception {
         covers = ImageIO.read(new File("app/src/main/assets/covers.png"));
         Library lib = new Library();
@@ -113,21 +141,27 @@ public final class Preview extends Brush {
         int sc = args.length > 0 ? Integer.parseInt(args[0]) : 2;
         File out = new File("docs/ui"); out.mkdirs();
 
-        String[] views = {"home", "playing", "lyrics", "cards", "library", "device", "search",
-            "quality", "next", "playlists", "online-action", "import", "settings", "downloads", "sound", "landscape"};
+        String[] views = {"home", "playing", "lyrics", "lyrics-guide", "lyrics-zen", "cards", "library", "device", "search",
+            "quality", "next", "playlists", "online-action", "import", "settings", "downloads", "sound", "landscape", "calendar", "playOptions", "records"};
         for (String key : views) {
             ui.sheet = ""; ui.renderSheet = ""; ui.sheetOpen = -1f; ui.player = false;
-            ui.tab = 0; ui.filter = 0; ui.lyricsOpen = false; ui.index = 0;
+            ui.tab = 0; ui.filter = 0; ui.lyricsOpen = false; ui.lyricMix = -1f; ui.lyricFocus = 0f; ui.index = 0;
+            ui.stage.jump();
             ui.neteaseBound = false; ui.qqBound = false; ui.accountActive = false;
             ui.neteaseCreated.clear(); ui.neteaseSubscribed.clear(); ui.qqPlaylists.clear();
             ui.onlineResults.clear(); ui.query = ""; ui.downloadQueue = new DownloadQueue();
             lib.playlists.clear();
 
             if (!key.equals("home")) { ui.playing = true; ui.position = 11000; lib.now().liked = true; }
+            if(ui.collection.handles(key)){
+                ui.sheet=key;ui.tab=2;
+                sampleLibrary(ui);
+            }
             if (key.equals("playing")) ui.player = true;
-            if (key.equals("lyrics")) {
-                ui.player = true; ui.lyricsOpen = true; ui.position = 11200;
-                ui.guide=true;ui.lyricsSheet=Lyrics.guide(0);ui.position=13900;
+            if (key.equals("lyrics") || key.equals("lyrics-guide") || key.equals("lyrics-zen")) {
+                ui.player = true; ui.lyricsOpen = true; ui.lyricMix = 1f;
+                ui.guide = true; ui.lyricsSheet = Lyrics.guide(0); ui.position = 13900;
+                if (key.equals("lyrics-zen")) ui.lyricFocus = 1f;
             }
             if(key.equals("landscape")){ui.player=true;ui.lyricsOpen=true;ui.lyricsSheet=Lyrics.guide(0);ui.guide=true;}
             if(key.equals("sound")){ui.player=true;ui.sheet="sound";ui.sound.choose(1);ui.output="机身扬声器";ui.effects="均衡器已启用";}
@@ -143,7 +177,7 @@ public final class Preview extends Brush {
             }
             if (key.equals("settings")) {
                 ui.sheet = "settings"; ui.neteaseBound = true; ui.accountActive = true;
-                ui.neteaseBadge = "已绑定 · 示例账号"; ui.cacheSizeText = "12.4 MB";
+                ui.neteaseBadge = "已绑定 · 示例账号"; ui.cacheSizeText = "12.4 MB"; ui.offlineCacheText = "8.6 MB";
             }
             if (key.equals("downloads")) {
                 ui.sheet = "downloads";
@@ -169,6 +203,12 @@ public final class Preview extends Brush {
                 ui.onlineStatus = "网易云 15 首 · QQ 音乐 12 首";
                 ui.pendingOnlineTrack = demo;
                 ui.sheet = "onlineAction"; ui.renderSheet = "onlineAction"; ui.sheetOpen = 1f;
+            }
+            if (key.equals("lyrics-guide")) {
+                // 先按静止态排版，再向下滚动模拟拖拽浏览歌词触发时间指示线与虚化目标进度条
+                screen(ui, 412, 892, sc);
+                ui.stage.move(ui.stage.offset(), -126f);
+                ui.stage.step(0.016f, false);
             }
             BufferedImage img = key.equals("landscape")?screen(ui,892,456,sc):screen(ui, 412, 892, sc);
             ImageIO.write(img, "png", new File(out, key + ".png"));

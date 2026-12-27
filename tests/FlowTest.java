@@ -362,14 +362,14 @@ public final class FlowTest {
             ui.pendingOnlineTrack=res.tracks.get(0);
             ui.sheet="onlineAction";ui.renderSheet="onlineAction";ui.sheetOpen=1f;
             ui.draw(brush,412,892,26,14);
-            boolean hasPlay=false,hasAdd=false,hasLike=false,hasDl=false;
+            boolean hasPlay=false,hasAdd=false,hasLike=false,hasCache=false;
             for(Studio.Hit h:ui.hits){
                 if(h.key.equals("oaPlay"))hasPlay=true;
                 if(h.key.equals("oaPlaylist"))hasAdd=true;
                 if(h.key.equals("oaLike"))hasLike=true;
-                if(h.key.equals("oaDownload"))hasDl=true;
+                if(h.key.equals("oaCache"))hasCache=true;
             }
-            check(hasPlay&&hasAdd&&hasLike&&hasDl,"onlineAction liquid glass sheet exposes all actions");
+            check(hasPlay&&hasAdd&&hasLike&&hasCache,"onlineAction liquid glass sheet exposes all actions");
 
             ui.sheet="pickPlaylist";ui.renderSheet="pickPlaylist";ui.draw(brush,412,892,26,14);
             boolean hasPick=false;
@@ -508,6 +508,91 @@ public final class FlowTest {
             check(ui.hits.stream().anyMatch(h->h.key.equals("importLyrics")),"lyric import empty state");
         }finally{b.g.dispose();}
     }
+    static void verifyV081(){
+        // 1. 关闭播放页轻微回弹曲线必须真实产生微幅下冲 (< 0) 并快速稳态归零
+        Spring closePlayer=Spring.fromResponse(1f,0.36f,0.72f,0.002f);
+        closePlayer.setTarget(0f);
+        float minVal=1f;
+        for(int i=0;i<60;i++){closePlayer.step(1f/60f);minVal=Math.min(minVal,closePlayer.value);}
+        check(minVal<-0.015f&&minVal>-0.08f&&Math.abs(closePlayer.value)<0.01f,"closing player bounces gently and settles: min="+minVal);
+
+        // 2. 负回弹值在 Studio 中安全传导至底栏且零崩溃，正值与全屏歌词模式渲染完整
+        Library lib=new Library();
+        Studio ui=new Studio(lib);ui.length=32000;ui.position=13500;ui.lyricsSheet=Lyrics.guide(0);ui.guide=true;
+        Preview b=new Preview(new java.awt.image.BufferedImage(412,892,1).createGraphics());
+        try{
+            ui.player=false;ui.playerOpen=-0.04f;
+            ui.draw(b,412,892,26,14);
+            check(ui.rawPlayer()<0f&&ui.resolvedPlayer()==0f,"close recoil preserved for dock cushioning");
+
+            // 3. 播放菜单提供一键缓存本曲 / 加入歌单 / 导入歌词
+            ui.player=true;ui.playerOpen=1f;ui.sheet="quality";ui.renderSheet="quality";ui.sheetOpen=1f;
+            ui.draw(b,412,892,26,14);
+            HashSet<String> qKeys=new HashSet<>();
+            for(Studio.Hit h:ui.hits)qKeys.add(h.key);
+            check(qKeys.contains("cacheCurrent")&&qKeys.contains("addCurrentPlaylist")&&qKeys.contains("importLyrics"),"player menu exposes cache, playlist and lyrics");
+
+            // 4. 歌词拖拽指示线返回目标时间戳，且沉浸全屏歌词提供唤醒热区
+            ui.sheet="";ui.renderSheet="";ui.lyricsOpen=true;ui.lyricMix=1f;ui.lyricFocus=0f;ui.stage.jump();
+            ui.draw(b,412,892,26,14);
+            check(ui.stage.targetTimeMs()==-1,"no guide line when following");
+            ui.stage.move(ui.stage.offset(),-126f);ui.stage.step(0.016f,false);
+            check(ui.stage.targetTimeMs()>=0,"guide line exposes target timestamp while browsing");
+            ui.draw(b,412,892,26,14);
+            check(ui.hits.stream().anyMatch(h->h.key.equals("follow")),"follow pill visible during lyric scrub");
+            ui.stage.follow();ui.lyricFocus=1f;
+            ui.draw(b,412,892,26,14);
+            check(ui.hits.stream().anyMatch(h->h.key.equals("wakeLyrics")),"fullscreen zen lyrics wakes on tap");
+
+            // 5. 听感面板 5 个开关底部全部可见（无裁切回归）
+            ui.lyricFocus=0f;ui.lyricsOpen=false;ui.sheet="sound";ui.renderSheet="sound";ui.sheetScroll=0f;
+            ui.draw(b,412,892,26,14);
+            check(ui.hits.stream().anyMatch(h->h.key.equals("audioMotion")),"reduce motion toggle visible without clipping on 412x892");
+        }finally{b.g.dispose();}
+    }
+    static void verifyV082(){
+        Listening time=new Listening();
+        java.time.LocalDate d=java.time.LocalDate.of(2026,12,28);
+        java.time.ZoneId zone=java.time.ZoneId.of("Asia/Shanghai");
+        long end=d.atStartOfDay(zone).toInstant().toEpochMilli()+45000;
+        time.add(end,105000,zone);
+        check(time.day(d)==45000&&time.day(d.minusDays(1))==60000,"split at local midnight");
+        check(time.range(d.minusDays(1),d)==105000,"inclusive listening days");
+        check(Listening.shade(0)==0&&Listening.shade(7200000)==5,"calendar range");
+        check(!QualityPlan.complete(45000,220000)&&!QualityPlan.complete(30000,120000),"preview is not a cache");
+        check(QualityPlan.complete(207000,210000),"allow small encoder drift");
+        DownloadQueue q=new DownloadQueue();DownloadQueue.Task task=new DownloadQueue.Task("ne:1:cache:hd");
+        q.enqueueCache(task);q.setPausedAll(true);q.pauseActiveOnStop();
+        check(q.find(task.id).state==DownloadQueue.QUEUED,"playlist pause independent of cache");
+        Library lib=new Library();Studio u=new Studio(lib);
+        RemotePlaylist list=new RemotePlaylist();
+        for(int i=0;i<2181;i++)list.tracks.add(OnlineTrack.netease(i+1,"测试 "+i,"艺人","专辑",160000,"",false));
+        list.trackCount=list.tracks.size();u.activeExtPlaylist=list;u.extTracksLoading=true;
+        Preview b=new Preview(new java.awt.image.BufferedImage(448,1000,1).createGraphics());
+        try{
+            for(int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}}){
+                int w=size[0],h=size[1];u.sheet="extPlaylist";u.sheetScroll=0;
+                u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("extTrack:0")),"first page playable while loading");
+                check(u.hits.stream().anyMatch(t->t.key.equals("moreextTrack:0")),"separate action menu");
+                u.sheetScroll=u.sheetMax;u.draw(b,w,h,26,14);
+                check(u.hits.size()<44&&u.hits.stream().anyMatch(t->t.key.equals("extTrack:2180")),"virtualized last row");
+                u.sheetScroll=0;u.sheet="playOptions";u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("usb")),"USB control");
+                u.sheetScroll=u.sheetMax;u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("offlineSongs")),"scrollable offline link");
+                u.sheetScroll=0;u.sheet="calendar";u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("month:-1")),"calendar paging");
+                u.sheet="records";u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("saveAlbum")),"collect album");
+                u.sheet="queue";u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("moveQueue:0")),"queue handle");
+                u.sheet="";u.tab=2;u.filter=4;u.offlineIds.clear();u.offlineIds.add(1);u.sizes.put(1,"2 MB");
+                u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("filter:4"))&&u.hits.stream().anyMatch(t->t.key.equals("removeOffline:1")),"cache tab and removal");
+            }
+        }finally{b.g.dispose();}
+    }
     public static void main(String[] args)throws Exception{
         verifyData();Preview.covers=ImageIO.read(new File("app/src/main/assets/covers.png"));
         verifyLinks();
@@ -517,6 +602,7 @@ public final class FlowTest {
         verifyUnifiedSearchAndPlaylists();
         verifyV050Modules();
         verifyV080();
+        verifyV081();verifyV082();
         for(int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}})verifyLayout(size[0],size[1]);
         verifyInsets(24,48);
         verifyInsets(36,16);

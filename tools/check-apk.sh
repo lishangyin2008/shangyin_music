@@ -16,7 +16,7 @@ test -n "$code" && test -n "$version" || { echo "Missing app version" >&2; exit 
 for mark in "name='studio.flow.music'" "versionCode='$code'" "versionName='$version'" "targetSdkVersion:'35'" "launchable-activity: name='studio.flow.Main'"; do
     grep -Fq "$mark" <<<"$meta" || { echo "Missing $mark" >&2; exit 1; }
 done
-if grep "uses-permission" <<<"$meta" | grep -Ev "name='android.permission.(FOREGROUND_SERVICE|FOREGROUND_SERVICE_MEDIA_PLAYBACK|FOREGROUND_SERVICE_DATA_SYNC|INTERNET|POST_NOTIFICATIONS)'"; then
+if grep "uses-permission" <<<"$meta" | grep -Ev "name='android.permission.(FOREGROUND_SERVICE|FOREGROUND_SERVICE_MEDIA_PLAYBACK|FOREGROUND_SERVICE_DATA_SYNC|MODIFY_AUDIO_SETTINGS|INTERNET|POST_NOTIFICATIONS)'"; then
     echo "Unexpected permission" >&2
     exit 1
 fi

@@ -2,6 +2,8 @@ package studio.flow;
 
 /** Both renderers use the same logical dp coordinates and the same hit regions. */
 abstract class Brush {
+    boolean beginBackdrop(float w,float h){return false;}
+    void endBackdrop(){}
     abstract void glow(float x,float y,float r,int c);
     abstract void fill(float x,float y,float w,float h,float r,int color);
     abstract void edge(float x,float y,float w,float h,float r,float thick,int color);
@@ -9,6 +11,12 @@ abstract class Brush {
     abstract void gradientDiag(float x,float y,float w,float h,float r,int topLeft,int bottomRight);
     abstract void edgeDiag(float x,float y,float w,float h,float r,float thick,int topLeft,int bottomRight);
     abstract void art(int cover,float x,float y,float w,float h,float r);
+    /** 可选异步网络封面绘制（未加载完成时回退到柔和渐变与音符占位）。 */
+    void remoteArt(String url,float x,float y,float w,float h,float r,int topCol,int botCol,String icon){
+        gradient(x,y,w,h,r,topCol,botCol);
+        float sz=Math.min(w,h)*.40f;
+        path(icon,x+(w-sz)/2,y+(h-sz)/2,sz,1.75f,0xd8ffffff);
+    }
     abstract void path(String d,float x,float y,float size,float stroke,int color);
     float measure(String s,float size,boolean bold){return s.length()*size;}
     abstract void text(String s,float x,float y,float size,boolean bold,int c,int align,float width);

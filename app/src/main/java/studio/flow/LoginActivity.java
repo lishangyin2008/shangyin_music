@@ -69,6 +69,10 @@ public final class LoginActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if(Prefs.get(this).globalSourceOrder==3){
+            android.widget.Toast.makeText(this,"仅本地模式下无法登录",android.widget.Toast.LENGTH_SHORT).show();
+            finish();return;
+        }
         String p = getIntent().getStringExtra(EXTRA_PLATFORM);
         platform = "QQ".equalsIgnoreCase(p) ? OnlineTrack.Platform.QQ : OnlineTrack.Platform.NETEASE;
         persist = getIntent().getBooleanExtra(EXTRA_PERSIST, false);

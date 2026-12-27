@@ -26,8 +26,15 @@ import studio.flow.provider.OnlineTrack;
 public final class Playback extends Service {
     static final String CHANNEL="flow-playback";
     static final int NOTE=10;
-    private static final ExecutorService ONLINE_POOL=Executors.newSingleThreadExecutor();
-
+    private final ExecutorService lyricWork=Executors.newFixedThreadPool(2);
+    final ExecutorService maintenance=Executors.newSingleThreadExecutor();
+    private Future<?> lyricJob;
+    private final Runnable coverNotify=this::refresh;
+    boolean usingCache,lyricsLoading,dead,scanning=true;
+    AudioDownloads downloads;
+    UsbOutput usb;
+    PlayLog log;
+    volatile long tempBytes;
     Library lib;
     Runnable changed;
     volatile String activeSourceLabel="";
@@ -46,7 +53,6 @@ public final class Playback extends Service {
     private AudioManager manager;
     private AudioFocusRequest focus;
     AudioAttributes attrs;
-    private static final String STREAM_UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     boolean ready,requested,playing,interrupted,hasFocus,foreground;
     int pendingSeek;
     private final Bitmap[] album=new Bitmap[4];
@@ -107,6 +113,18 @@ public final class Playback extends Service {
         IntentFilter filter=new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(unplug,filter,RECEIVER_NOT_EXPORTED);
         else registerReceiver(unplug,filter);
+        Prefs.get(this);
+        CoverLoader.init(this,coverNotify);usb=new UsbOutput(this);log=new PlayLog(this);
+        downloads=new AudioDownloads(this);
+        maintenance.execute(()->{
+            StreamCache.scan(this);tempBytes=cacheSizeBytes();
+            main.post(()->{
+                scanning=false;
+                if(dead)return;
+                if(requested&&player==null&&offline()&&lib.now().files.isEmpty())handoff.begin(false);
+                refresh();
+            });
+        });
         for(int i:lib.deck)if(i!=lib.current)fetchArt(i);
         trackMetadata(lib.current);
     }
@@ -114,51 +132,8 @@ public final class Playback extends Service {
         Song s=lib.now();
         activeSourceLabel=s.demo()?"内置试听":s.files.isEmpty()?(s.hasOnline()?"在线音源":"仅清单"):"本地播放";
     }
-    void fetchArt(int id){
-        if(id<0||id>=lib.songs.size())return;
-        Song s=lib.songs.get(id);
-        if(s.demo()||Files.art.get(s)!=null)return;
-        if(!s.files.isEmpty()){
-            String uri=s.files.get(0).uri;
-            Files.worker.execute(()->{Files.loadCover(this,s,uri);main.post(()->{if(changed!=null)changed.run();});});
-        }else if(offline())return;
-        else if((s.coverUrl!=null&&s.coverUrl.startsWith("https://"))||s.neteaseId>0){
-            final String knownUrl=s.coverUrl;
-            final long nid=s.neteaseId;
-            Files.worker.execute(()->{
-                HttpURLConnection conn=null;
-                try{
-                    if(offline())return;
-                    String url=knownUrl;
-                    if((url==null||!url.startsWith("https://"))&&nid>0){
-                        String cookie=AuthManager.get(Playback.this).cookie(OnlineTrack.Platform.NETEASE);
-                        url=Netease.fetchTrackCover(nid,cookie);
-                        if(url.startsWith("https://")){s.coverUrl=url;}
-                    }
-                    if(offline()||url==null||!url.startsWith("https://"))return;
-                    conn=(HttpURLConnection)new URL(url).openConnection();
-                    conn.setConnectTimeout(8000);conn.setReadTimeout(10000);
-                    conn.setInstanceFollowRedirects(true);
-                    conn.setRequestProperty("User-Agent",STREAM_UA);
-                    conn.setRequestProperty("Referer","https://music.163.com/");
-                    if(conn.getResponseCode()!=200)return;
-                    try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                        byte[] buf=new byte[8192];int n;
-                        while((n=in.read(buf))>0){out.write(buf,0,n);if(out.size()>4*1024*1024)return;}
-                        byte[] raw=out.toByteArray();
-                        BitmapFactory.Options op=new BitmapFactory.Options();op.inJustDecodeBounds=true;
-                        BitmapFactory.decodeByteArray(raw,0,raw.length,op);
-                        op.inJustDecodeBounds=false;op.inSampleSize=1;
-                        while(Math.max(op.outWidth,op.outHeight)/op.inSampleSize>640)op.inSampleSize*=2;
-                        Bitmap bm=BitmapFactory.decodeByteArray(raw,0,raw.length,op);
-                        if(bm!=null)Files.art.put(s,bm);
-                    }
-                    main.post(()->{if(changed!=null)changed.run();});
-                }catch(Exception ignored){}
-                finally{if(conn!=null)conn.disconnect();}
-            });
-        }
-    }
+    void fetchArt(int id){if(id>=0&&id<lib.songs.size())CoverLoader.requestSongCover(lib.songs.get(id));}
+    void tip(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
     boolean offline(){return Prefs.get(this).globalSourceOrder==3;}
     void refresh(){if(changed!=null)changed.run();}
     void store(){checkpoint(true);}
@@ -167,7 +142,7 @@ public final class Playback extends Service {
         CatalogDb.get(this).save(lib,structure);
     }
     private final Runnable heartbeat=new Runnable(){
-        public void run(){if(playing){checkpoint(false);main.postDelayed(this,10000);}}
+        public void run(){if(playing){log.sample(pos(),false);checkpoint(false);refresh();main.postDelayed(this,5000);}}
     };
     boolean isPlaying(){return playing||requested;}
     int duration(){
@@ -180,6 +155,7 @@ public final class Playback extends Service {
         return pendingSeek;
     }
     void seek(int ms){
+        if(playing)log.sample(pos(),true);
         pendingSeek=Math.min(Math.max(ms,0),duration());
         if(ready&&player!=null)try{seekUntil=SystemClock.uptimeMillis()+350;player.seekTo(pendingSeek,MediaPlayer.SEEK_CLOSEST);}catch(IllegalStateException ignored){}
         lib.resumeMs=pendingSeek;CatalogDb.get(this).save(lib,false);
@@ -211,7 +187,7 @@ public final class Playback extends Service {
         trackMetadata(id);
         promote();
         if(!getFocus()){pause();return;}
-        publish();handoff.begin(false);
+        publish();if(!(scanning&&offline()&&lib.now().files.isEmpty()))handoff.begin(false);
     }
     void trackMetadata(int id){
         updateDefaultSourceLabel();
@@ -222,7 +198,7 @@ public final class Playback extends Service {
         lib.prefer=Math.max(1,Math.min(3,tier));checkpoint(false);
         if(!lib.now().playable())return;
         if(offline()&&online){pendingSeek=pos();requested=isPlaying();handoff.cancel();releasePlayer();}
-        if(!ready&&!requested&&QualityPlan.options(lib,lib.now(),Prefs.get(this).globalSourceOrder).isEmpty()){
+        if(!ready&&!requested&&StreamCache.get(lib.now())==null&&QualityPlan.options(lib,lib.now(),Prefs.get(this).globalSourceOrder).isEmpty()){
             handoff.cancel();activeSourceLabel="未找到可用的本地文件";actualDetails="";refresh();return;
         }
         handoff.begin(ready&&player!=null);refresh();
@@ -247,27 +223,43 @@ public final class Playback extends Service {
             int i=lib.queue.indexOf(lib.current);
             for(int j=1;j<lib.queue.size();j++){
                 int id=lib.queue.get((i+j)%lib.queue.size());
-                if(lib.songs.get(id).playable()){startTrack(id,0);return;}
+                Song next=lib.songs.get(id);
+                if(next.playable()&&(!offline()||!next.files.isEmpty()||StreamCache.get(next)!=null)){
+                    main.post(()->{if(requested&&!dead&&player==null)startTrack(id,0);});
+                    return;
+                }
             }
         }
         actualDetails="";actualTier=0;
-        activeSourceLabel=offline()?"未找到可用的本地文件":"暂无可用音源";
-        pause();Toast.makeText(this,activeSourceLabel,Toast.LENGTH_SHORT).show();refresh();
+        String detail=handoff.lastError;
+        activeSourceLabel=offline()?"未找到可用的本地文件":(detail==null||detail.isEmpty()?"暂无可用音源":detail);
+        pause();Toast.makeText(this,activeSourceLabel,Toast.LENGTH_LONG).show();refresh();
     }
     void adopt(MediaPlayer mp,QualityPlan.Choice c,String label,String details,int tier,boolean hot,boolean gapless){
         MediaPlayer old=player;
         boolean run=isPlaying();
-        if(old!=null){old.setOnCompletionListener(null);old.release();}
+        usb.reset();
+        if(old!=null){if(playing)log.sample(pos(),true);old.setOnCompletionListener(null);old.release();}
         player=mp;seekUntil=0;ready=true;playing=false;requested=run;failed=0;
+        usb.observe(mp);usingCache=c.index==-100;
         online=c.provider!=0;lib.activeFile=Math.max(0,c.index);
         actualTier=tier;actualDetails=details;activeSourceLabel=label;
+        try{
+            for(MediaPlayer.TrackInfo t:mp.getTrackInfo()){
+                if(t.getTrackType()!=MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO||t.getFormat()==null)continue;
+                FileRef report=StreamCache.describe(t.getFormat(),"",0,0);
+                if(report.rate>0)actualDetails=report.details();
+                break;
+            }
+        }catch(RuntimeException ignored){}
         mp.setOnErrorListener((m,a,b)->{
             if(player==m){pendingSeek=pos();requested=isPlaying();handoff.cancel();releasePlayer();handoff.recover();}
             return true;
         });
-        mp.setOnSeekCompleteListener(m->{if(m==player){seekUntil=0;refresh();}});
+        mp.setOnSeekCompleteListener(m->{if(m==player){seekUntil=0;if(playing)log.start(pos());refresh();}});
         mp.setOnCompletionListener(m->{
             if(m!=player)return;
+            log.sample(duration(),true);
             if(lib.mode==1){seek(0);if(playing)startReady();return;}
             if(!handoff.takeNext())next(1);
         });
@@ -277,19 +269,70 @@ public final class Playback extends Service {
         else if(!gapless&&run&&rack.profile.fade)fadeIn(mp,0);
     }
     private void fadeIn(MediaPlayer mp,int step){
-        if(mp!=player||!playing)return;
+        if(mp!=player||!playing||rack.direct)return;
         rack.volume(mp,duck*(step/12f));
         if(step<12)main.postDelayed(()->fadeIn(mp,step+1),16);
     }
+    private final Object[] lyricLocks={new Object(),new Object(),new Object(),new Object(),new Object(),new Object(),new Object(),new Object()};
+    private Lyrics.Sheet lyricSheet(Song song){
+        String key=StreamCache.key(song);
+        if(key.isEmpty())return Lyrics.EMPTY;
+        synchronized(lyricLocks[key.hashCode()&7]){
+            Lyrics.Sheet result=Lyrics.getCached(key);
+            if(result!=null&&!result.isEmpty())return result;
+            File folder=StreamCache.get(song)==null?getCacheDir():getFilesDir();
+            android.util.AtomicFile file=new android.util.AtomicFile(new File(folder,"text_"+key+".lrcbin"));
+            try(DataInputStream in=new DataInputStream(file.openRead())){
+                int n=in.readInt();boolean synced=in.readBoolean();
+                if(n<=0||n>20000)throw new IOException();
+                ArrayList<Lyrics.Line> lines=new ArrayList<>(n);
+                for(int i=0;i<n;i++){
+                    Lyrics.Line line=new Lyrics.Line(in.readInt(),in.readUTF());line.trans=in.readUTF();lines.add(line);
+                }
+                result=new Lyrics.Sheet(lines,synced);Lyrics.putCached(key,result);return result;
+            }catch(Exception ignored){}
+            if(offline()||Thread.currentThread().isInterrupted())return Lyrics.EMPTY;
+            AuthManager auth=AuthManager.get(this);
+            result=song.neteaseId>0?Netease.fetchLyrics(song.neteaseId,auth.cookie(OnlineTrack.Platform.NETEASE)):Lyrics.EMPTY;
+            if(result.isEmpty()&&!song.qqMid.isEmpty()&&!offline()&&!Thread.currentThread().isInterrupted())
+                result=QqMusic.lyrics(song.qqMid,auth.cookie(OnlineTrack.Platform.QQ));
+            if(!result.isEmpty()){
+                Lyrics.putCached(key,result);
+                FileOutputStream raw=null;
+                try{
+                    raw=file.startWrite();
+                    DataOutputStream out=new DataOutputStream(new BufferedOutputStream(raw));
+                    out.writeInt(result.lines.size());out.writeBoolean(result.synced);
+                    for(Lyrics.Line l:result.lines){out.writeInt(l.timeMs);out.writeUTF(l.text);out.writeUTF(l.trans);}
+                    out.flush();file.finishWrite(raw);
+                }catch(Exception e){if(raw!=null)file.failWrite(raw);}
+            }
+            return result;
+        }
+    }
+    void prefetchLyrics(Song song){
+        if(dead||!song.lyricUri.isEmpty())return;
+        maintenance.execute(NetworkGate.scoped(()->{
+            synchronized(lyricLocks[StreamCache.key(song).hashCode()&7]){
+                String name="text_"+StreamCache.key(song)+".lrcbin";
+                File from=new File(getCacheDir(),name),to=new File(getFilesDir(),name);
+                if(!to.exists())from.renameTo(to);
+                if(!to.exists())lyricSheet(song);
+            }
+        }));
+    }
     void reloadLyrics(){
+        if(lyricJob!=null)lyricJob.cancel(true);
+        lyricsLoading=false;
         final int token=++playToken;final Song s=lib.now();
         activeLyrics=Lyrics.EMPTY;activeLyricsSongId=s.neteaseId;guide=false;
         final String uri=s.lyricUri;
         if(uri.isEmpty()&&s.demo()){
             activeLyrics=Lyrics.guide(s.art);guide=true;refresh();return;
         }
-        if(uri.isEmpty()&&(offline()||s.neteaseId<=0))return;
-        Files.worker.execute(()->{
+        if(uri.isEmpty()&&!s.hasOnline()){refresh();return;}
+        lyricsLoading=true;refresh();
+        lyricJob=lyricWork.submit(NetworkGate.scoped(()->{
             Lyrics.Sheet result=Lyrics.EMPTY;
             if(!uri.isEmpty()){
                 try(InputStream in=getContentResolver().openInputStream(Uri.parse(uri));ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -297,21 +340,28 @@ public final class Playback extends Service {
                     while((n=in.read(b))>0){if(out.size()+n>1048576)throw new IOException();out.write(b,0,n);}
                     result=Lyrics.parse(out.toString("UTF-8").replace("\ufeff",""));
                 }catch(Exception ignored){}
-            }else if(!offline())result=Netease.fetchLyrics(s.neteaseId,AuthManager.get(this).cookie(OnlineTrack.Platform.NETEASE));
+            }else try{result=lyricSheet(s);}catch(Exception ignored){}
             Lyrics.Sheet sheet=result;
             main.post(()->{
-                if(token!=playToken||lib.now()!=s)return;
+                if(token!=playToken||lib.now()!=s||dead)return;
+                lyricsLoading=false;
                 activeLyrics=sheet==null?Lyrics.EMPTY:sheet;
                 if(activeLyrics.isEmpty()&&!uri.isEmpty())Toast.makeText(this,"歌词未读到，请重新选择 UTF-8 文件",Toast.LENGTH_SHORT).show();
                 refresh();
             });
-        });
+        }));
     }
     long cacheSizeBytes(){
         long sum=0;
         File[] files=getCacheDir().listFiles();
         if(files!=null)for(File f:files)if(f.isFile()&&f.getName().startsWith("online_stream_"))sum+=f.length();
+        File covers=new File(getCacheDir(),"covers");
+        File[] cfiles=covers.listFiles();
+        if(cfiles!=null)for(File f:cfiles)if(f.isFile())sum+=f.length();
         return sum;
+    }
+    long offlineAudioBytes(){
+        return StreamCache.totalBytes(this);
     }
     int clearStreamCache(){
         int count=0;
@@ -321,8 +371,13 @@ public final class Playback extends Service {
                 if(f.isFile()&&f.getName().startsWith("online_stream_")&&f.delete())count++;
             }
         }
+        File covers=new File(getCacheDir(),"covers");
+        File[] cfiles=covers.listFiles();
+        if(cfiles!=null)for(File f:cfiles)if(f.isFile()&&f.delete())count++;
+        CoverLoader.clearFailed();
         return count;
     }
+    void cacheSong(Song s){downloads.start(s,DownloadOptions.Quality.values()[lib.prefer]);}
     private void promote(){
         session.setActive(true);
         if(!foreground){
@@ -343,22 +398,23 @@ public final class Playback extends Service {
                 Toast.makeText(this,"提示：当前媒体音量为 0，请按音量 + 键调大",Toast.LENGTH_SHORT).show();
             }
         }catch(RuntimeException e){pause();return;}
-        playing=true;requested=false;
+        playing=true;requested=false;log.start(pos());usb.apply(player);
         if(lib.history.isEmpty()||lib.history.get(0)!=lib.current)lib.remember(lib.current);
-        main.removeCallbacks(heartbeat);main.postDelayed(heartbeat,10000);
+        main.removeCallbacks(heartbeat);main.postDelayed(heartbeat,5000);
         checkpoint(false);publish();if(!switching)handoff.preload();
     }
     private void pauseInternal(boolean abandon){
         requested=false;interrupted=false;
         if(playing&&ready&&player!=null)try{player.pause();}catch(Exception ignored){}
-        playing=false;main.removeCallbacks(heartbeat);checkpoint(false);
-        if(ready&&!switching)handoff.cancel();
+        log.sample(pos(),true);playing=false;usb.reset();main.removeCallbacks(heartbeat);checkpoint(false);
+        handoff.cancel();
         if(hasFocus&&abandon){manager.abandonAudioFocusRequest(focus);hasFocus=false;}
         if(session.isActive())publish();
         if(foreground&&abandon){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
     void pause(){pauseInternal(true);}
     private void releasePlayer(){
+        log.sample(pos(),true);usb.reset();usingCache=false;
         main.removeCallbacks(heartbeat);seekUntil=0;
         ready=false;playing=false;
         MediaPlayer prior=player;player=null;if(prior!=null)try{prior.release();}catch(Exception ignored){}
@@ -405,7 +461,8 @@ public final class Playback extends Service {
         if(changed!=null)changed.run();
     }
     @Override public void onDestroy(){
-        changed=null;try{unregisterReceiver(unplug);}catch(IllegalArgumentException ignored){}
+        dead=true;changed=null;CoverLoader.detach(coverNotify);downloads.close();lyricWork.shutdownNow();maintenance.shutdownNow();
+        try{unregisterReceiver(unplug);}catch(IllegalArgumentException ignored){}
         if(hasFocus)manager.abandonAudioFocusRequest(focus);
         ++playToken;checkpoint(false);handoff.close();main.removeCallbacksAndMessages(null);releasePlayer();session.release();getSystemService(NotificationManager.class).cancel(NOTE);
         super.onDestroy();

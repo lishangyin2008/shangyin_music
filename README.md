@@ -1,19 +1,19 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.8.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.8.0.apk)
+## [下载安卓安装包 · Flow-0.8.2.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.8.2.apk)
 
-Android 9 及以上　·　8.2 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.8.0.apk)
-<!-- SHA-256 b85c33f022b457f62b414aba05a896907e637fa93daf4887c0c48b09efa1bc77 -->
+Android 9 及以上　·　8.2 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.8.2.apk)
+<!-- SHA-256 18870615a4f75051ee40a88b25beb430750cd87d9102cd2c749e13057d9eb09e -->
 <!-- flow-apk:end -->
 
-**第一次安装 0.8**　请先卸载旧测试版。应用保留原包名，签名已经更换，旧版应用内数据会清除。从 0.8 开始沿用同一把发布密钥，后续升版可直接覆盖。仓库为私有，请登录有权限的 GitHub 账号下载。
+**已装 0.8.0 正式版请直接覆盖安装，不要卸载。** 本版保持原包名和发布证书。若提示签名冲突，请先停下并检查原有安装包。在私有仓库下载需登录有权限的 GitHub 账号。
 
 <img src="docs/ui/app-icon.png" width="72" align="left" alt="商隐音乐">
 
-**商隐音乐 0.8.0**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
+**商隐音乐 0.8.2**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
 
-[查看 14 秒无声动效演示](docs/ui/motion.mp4)　·　[验收与性能](docs/QA.md)　·　[开发交接](docs/HANDOFF.md)　·　[路线图](docs/PLAN.md)　·　[同步记录](SYNC.md)
+[查看 16 秒无声动效演示](docs/ui/motion.mp4)　·　[验收与性能](docs/QA.md)　·　[开发交接](docs/HANDOFF.md)　·　[路线图](docs/PLAN.md)　·　[同步记录](SYNC.md)
 
 <p>
 <img src="docs/ui/home.png" width="24%" alt="卡片主页">
@@ -21,6 +21,22 @@ Android 9 及以上　·　8.2 MiB　·　正式签名版　·　[打开文件�
 <img src="docs/ui/lyrics.png" width="24%" alt="听音导览">
 <img src="docs/ui/sound.png" width="24%" alt="听感与输出">
 </p>
+
+## 0.8.2 这次改了什么
+
+- **点歌更快**　首次点在线歌曲可选音源，之后点歌名直接播放。右侧「…」照常打开操作面板。「设置 → 播放与歌词」可改回每次询问。大歌单分批出现，首批就能播，队列右侧可以拖动排序。
+- **首页推荐**　绑定账号并开启自动同步，或在资料库刷新歌单，尝试加载网易云每日推荐、QQ 猜你喜欢和平台歌单。QQ 的「我喜欢」有独立入口。依赖平台登录、授权和实际返回，未获取推荐时显示本地卡片。
+- **播放和歌词**　点击封面进入歌词，播放中静置 2.2 秒自动沉浸，轻点唤醒。支持调整等待时间、字号、翻译和单曲时间偏移。播放键去掉圆底。Android 12 及以上硬件加速画布使用模糊背景，旧系统保持文字对比度。
+- **离线和输出**　播放菜单可缓存获准的完整音频。「资料库 → 离线」可查看或移除。「播放与歌词」可调容量上限、申请 USB Bit-Perfect。仅 Android 14 及以上且设备支持时尝试，请先调低耳放音量。系统接受偏好也不保证独占硬件。
+- **听歌日历和黑胶架**　设置或首页下方可查本机日、周、月时长，颜色从暗灰到薄荷绿表示时长递增。新增统计从安装本版开始。播放菜单里收藏当前专辑，点资料库右上唱片图标翻看。按歌手和专辑名归组，只播放已收进本机资料库的歌曲。
+
+<p>
+<img src="docs/ui/records.png" width="31%" alt="黑胶唱片架">
+<img src="docs/ui/calendar.png" width="31%" alt="听歌日历示例">
+<img src="docs/ui/playOptions.png" width="31%" alt="播放与歌词设置">
+</p>
+
+预览图与动效使用桌面渲染和示例数据。实际性能、账号内容及 USB 路由以设备为准。
 
 ## 装好后试这几步
 

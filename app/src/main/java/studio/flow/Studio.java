@@ -53,8 +53,23 @@ final class Studio {
     int actualTier;
     String details="",output="等待音频输出",effects="原声直通";
     float seekStart=30,seekEnd;
-    float lyricMix=-1,spin=0,seekMix=0;
+    float lyricMix=-1,lyricFocus=0,spin=0,seekMix=0;
     float lyricAmount(){return lyricMix<0?(lyricsOpen?1:0):Spring.clamp(lyricMix,0,1);}
+    float lyricFocusAmount(){return Spring.clamp(lyricFocus,0,1);}
+    boolean currentCached,currentLocal,currentCaching;
+    Listening listening=new Listening();
+    final ArrayList<RemotePlaylist> feed=new ArrayList<>();
+    final ArrayList<Integer> offlineIds=new ArrayList<>(),sleeves=new ArrayList<>();
+    final HashMap<Integer,String> sizes=new HashMap<>();
+    final Set<String> albums=new HashSet<>();
+    final CollectionView collection=new CollectionView();
+    int lyricDelay=2200,fontStep=1,lyricOffset,queueRow;
+    long limit;
+    boolean directPlay=true,translation=true,lyricsLoading;
+    String usb="已关闭";
+    String offlineCacheText="0.0 MB";
+    interface CoverHook { void needSong(int index); }
+    CoverHook coverHook;
     Lyrics.Sheet lyricsSheet = Lyrics.EMPTY;
     DownloadQueue downloadQueue = new DownloadQueue();
     RemotePlaylist activeExtPlaylist;
@@ -73,6 +88,7 @@ final class Studio {
     float coverBreath = -1f;
     float trackSlide = 0f;
     int bgFrom = SKY[0], bgTo = SKY[0], glowFrom = GLOW[0], glowTo = GLOW[0];
+    boolean frosted,adaptiveTone;
     float bgMix = 1f, ambientPhase = 0f;
     float toastAlpha = -1f;
     String pressedKey = "";
@@ -87,11 +103,13 @@ final class Studio {
         return Theme.accentFor(accentMode, tone);
     }
 
-    float resolvedPlayer() { return playerOpen < 0f ? (player ? 1f : 0f) : Spring.clamp(playerOpen, 0f, 1.06f); }
+    /** playerOpen == -1f 为静止哨兵；关闭时的微幅负值用于驱动底栏回弹缓冲。 */
+    float rawPlayer() { return playerOpen <= -0.5f ? (player ? 1f : 0f) : Spring.clamp(playerOpen, -0.10f, 1.06f); }
+    float resolvedPlayer() { return Spring.clamp(rawPlayer(), 0f, 1.06f); }
     float resolvedSheet() { return sheetOpen < 0f ? (sheet.isEmpty() ? 0f : 1f) : Spring.clamp(sheetOpen, 0f, 1.06f); }
     String activeSheet() { return !sheet.isEmpty() ? sheet : renderSheet; }
     float resolvedTabPill() { return tabPill < 0f ? tab : Spring.clamp(tabPill, -0.2f, 3.2f); }
-    float resolvedFilterPill() { return filterPill < 0f ? filter : Spring.clamp(filterPill, -0.2f, 3.2f); }
+    float resolvedFilterPill() { return filterPill < 0f ? filter : Spring.clamp(filterPill, -0.2f, 4.2f); }
     float resolvedCoverBreath() { return coverBreath < 0f ? (playing ? 1f : 0.94f) : Spring.clamp(coverBreath, 0.84f, 1.06f); }
     float resolvedToastAlpha() { return toastAlpha < 0f ? (status.isEmpty() ? 0f : 1f) : Spring.clamp(toastAlpha, 0f, 1f); }
     float pressFactor(String key) { return !pressedKey.isEmpty() && pressedKey.equals(key) ? pressScale : 1f; }
@@ -116,27 +134,47 @@ final class Studio {
     void right(String t, float x, float mid, float size, boolean bold, int c, float width) { g.text(t, x, mid, size, bold, c, 2, width); }
     void icon(String s, float cx, float cy, float sz, float line, int color) { g.path(s, cx - sz / 2, cy - sz / 2, sz, line, color); }
 
-    /** 克制烟熏液态玻璃：极薄 0.65dp 细棱边，零浮夸塑料白光带。 */
+    /** 柔和环境色多层弥散阴影（避免纯黑硬边矩形块与小封面下巴残留）。 */
+    void softShadow(float x, float y, float a, float b, float r, int tint, float strength) {
+        if (a <= 1f || b <= 1f || strength <= 0.01f) return;
+        float sizeScale = Spring.clamp(Math.min(a, b) / 260f, 0.14f, 1.15f);
+        int base = Spring.lerpColor(0xff0b0d14, tint, 0.24f);
+        for (int i = 0; i < 4; i++) {
+            float k = i + 1;
+            float expand = k * 4.5f * sizeScale;
+            float drop = (2.2f + k * 2.8f) * sizeScale;
+            float alpha = (0.095f - i * 0.017f) * strength;
+            g.fill(x - expand * 0.35f, y + drop, a + expand * 0.70f, b + expand * 0.45f,
+                Math.min((a + expand * 0.70f) * 0.5f, r + expand * 0.5f), Spring.withAlpha(base, alpha));
+        }
+    }
+
+    /** 通透液态玻璃：低不透明度烟熏底 + 对角折射亮棱 + 冷雾底边反光。 */
     void glass(float x, float y, float a, float b, float r, int light, int dark) {
         glass(x, y, a, b, r, light, dark, false);
     }
     void glass(float x, float y, float a, float b, float r, int light, int dark, boolean elevated) {
         if (a <= 0 || b <= 0) return;
-        if (elevated) g.fill(x, y + 6f, a, b, r, 0x30000000);
+        if (elevated) {
+            float shR = Math.min(a, b) * 0.5f;
+            g.fill(x + 2f, y + 6f, a - 4f, b + 1f, Math.min(r, shR), 0x1e070910);
+            g.fill(x + 6f, y + 11f, a - 12f, b, Math.min(r, shR), 0x14070910);
+        }
         g.gradient(x, y, a, b, r, light, dark);
-        if(elevated&&b<120){
-            g.gradientDiag(x+1,y+1,a-2,b-2,r-1,0x1bffffff,0x0217aaff);
-            g.edgeDiag(x+1.5f,y+1.5f,a-3,b-3,r-1,.7f,0x06ffffff,0x37f2f7ff);
+        if (elevated && b < 130) {
+            // 顶部极淡液态反光膜（@野升设计 玻璃 UI 质感，不过曝、不发白）
+            g.gradientDiag(x + 0.8f, y + 0.8f, a - 1.6f, b - 1.6f, Math.max(0f, r - 0.8f), 0x19ffffff, 0x03bfe2ff);
+            g.edgeDiag(x + 1.1f, y + 1.1f, a - 2.2f, b - 2.2f, Math.max(0f, r - 1.1f), 0.75f, 0x26ffffff, 0x36dcecff);
         }
         g.edgeDiag(x + 0.35f, y + 0.35f, a - 0.7f, b - 0.7f, Math.max(0f, r - 0.35f),
-            0.85f, elevated ? Theme.HAIRLINE_TOP : 0x24ffffff, Theme.HAIRLINE_BOT);
+            0.80f, elevated ? Theme.HAIRLINE_TOP : 0x34ffffff, Theme.HAIRLINE_BOT);
     }
 
-    /** 安静中性磨砂选中胶囊（替代浮夸浅蓝玻璃块）。 */
+    /** 通透折射选中胶囊（玻璃镜片质感）。 */
     void liquidCapsule(float x, float y, float a, float b, float r) {
-        g.gradient(x, y, a, b, r, 0x46ffffff, 0x1fffffff);
+        g.gradient(x, y, a, b, r, 0x30ffffff, 0x07ffffff);
         g.edgeDiag(x + 0.35f, y + 0.35f, a - 0.7f, b - 0.7f, Math.max(0f, r - 0.35f),
-            0.65f, 0x7affffff, 0x22ffffff);
+            0.70f, 0x8cffffff, 0x26dcecff);
     }
 
     void hairline(float x, float y, float width) {
@@ -163,7 +201,7 @@ final class Studio {
             int b = artIndex(lib.songs.get(lib.deck.get(wrapIndex(base + 1, n))));
             return Spring.lerpColor(SKY[a], SKY[b], Spring.clamp(frac, 0f, 1f));
         }
-        return bgMix >= 0.995f ? SKY[fallbackTone] : Spring.lerpColor(bgFrom, bgTo, bgMix);
+        return bgMix >= 0.995f ? (adaptiveTone?bgTo:SKY[fallbackTone]) : Spring.lerpColor(bgFrom, bgTo, bgMix);
     }
 
     int blendedGlow(int fallbackTone) {
@@ -175,7 +213,7 @@ final class Studio {
             int b = artIndex(lib.songs.get(lib.deck.get(wrapIndex(base + 1, n))));
             return Spring.lerpColor(GLOW[a], GLOW[b], Spring.clamp(frac, 0f, 1f));
         }
-        return bgMix >= 0.995f ? GLOW[fallbackTone] : Spring.lerpColor(glowFrom, glowTo, bgMix);
+        return bgMix >= 0.995f ? (adaptiveTone?glowTo:GLOW[fallbackTone]) : Spring.lerpColor(glowFrom, glowTo, bgMix);
     }
 
     float fullCoverSize() {
@@ -191,7 +229,12 @@ final class Studio {
         int bgTop = tab == 0 ? blendedSky(tone) : Theme.BG_VOID;
         int bgGlow = blendedGlow(tone);
 
-        float pOpen=resolvedPlayer();
+        float sOpen=resolvedSheet();
+        String sName=activeSheet();
+        frosted=sOpen>.03f&&!sName.isEmpty()&&g.beginBackdrop(w,h);
+        float pRaw = rawPlayer();
+        float pOpen = Spring.clamp(pRaw, 0f, 1.06f);
+        float closeRecoil = pRaw < 0f ? Math.max(-0.08f, pRaw) : 0f;
         if(pOpen<.995f){
         g.gradient(0, 0, w, h, 0, Spring.lerpColor(Theme.BG_VOID, bgTop, 0.80f), Theme.BG_VOID);
         if (tab == 0) {
@@ -199,8 +242,7 @@ final class Studio {
         }
 
         }
-        float sOpen = resolvedSheet();
-        String sName = activeSheet();
+
 
         if (pOpen < 0.995f && w<=h) {
             float bgScale = 1f - Math.min(0.03f, pOpen * 0.03f);
@@ -209,7 +251,7 @@ final class Studio {
             if (tab == 0) home();
             else if (tab == 3) devices();
             else browse();
-            dock(foot, 1f - Spring.clamp(pOpen * 2.2f, 0f, 1f));
+            dock(foot, 1f - Spring.clamp(pOpen * 2.2f, 0f, 1f), closeRecoil);
             g.restore();
         }
         if(w>h){hits.clear();widePlayer();}
@@ -221,6 +263,7 @@ final class Studio {
                 drawMorphPlayer(pOpen);
             }
         }
+        if(frosted)g.endBackdrop();
         if (sOpen > 0.005f && !sName.isEmpty()) panel(sName, sOpen);
 
         float tAlpha = resolvedToastAlpha();
@@ -252,20 +295,24 @@ final class Studio {
         float cy = Spring.lerp(mini, 0f, pOpen);
         float cw = Spring.lerp(w - 28f, w, pOpen);
         float ch = Spring.lerp(60f, h, pOpen);
-        float cr = Spring.lerp(30f, 0f, cl);
+        float cr = Spring.lerp(26f, 0f, cl);
 
         g.save();
-        g.fill(cx, cy + 8f, cw, ch, cr, Spring.withAlpha(0xff000000, 0.50f * cl));
+        // 使用柔和环境色晕影，彻底消除展开瞬间封面下方与面板背面的纯黑硬块
+        softShadow(cx, cy, cw, ch, cr, Theme.COVER_GLOW[tone], 0.45f * cl * (1f - cl) * 4f);
         g.clip(cx, cy, cw, ch, cr);
-        int topCol = Spring.lerpColor(0xff1b1b20, Spring.lerpColor(Theme.BG_VOID, blendedSky(tone), 0.85f), cl);
-        int botCol = Spring.lerpColor(0xff0f0f13, Theme.BG_VOID, cl);
+        int topCol = Spring.lerpColor(0xcc1a1c24, Spring.lerpColor(Theme.BG_VOID, blendedSky(tone), 0.90f), cl);
+        int botCol = Spring.lerpColor(0xd80e1017, Theme.BG_VOID, cl);
         g.gradient(cx, cy, cw, ch, cr, topCol, botCol);
-        g.glow(cx + cw * 0.25f, cy + ch * 0.26f, cw * 0.85f, Spring.withAlpha(Theme.COVER_GLOW[tone], 0.24f * cl));
+        float dxGlow = (float) Math.sin(ambientPhase) * w * .125f;
+        float dyGlow = (float) Math.cos(ambientPhase * 0.7f) * h * .06f;
+        g.glow(cx + cw * .22f + dxGlow, cy + ch * .28f + dyGlow, cw * .90f, Spring.withAlpha(blendedGlow(tone), 0.39f * cl));
+        g.glow(cx + cw * .88f - dxGlow, cy + ch * .57f - dyGlow, cw * .74f, Spring.withAlpha(blendedGlow(tone), 0.34f * cl));
 
         float ctrlAlpha = Spring.clamp((cl - 0.30f) / 0.70f, 0f, 1f);
         if (ctrlAlpha > 0.02f) {
             g.saveAlpha(cx, cy, cw, ch, ctrlAlpha);
-            g.translate(0, (1f - ctrlAlpha) * 20f);
+            g.translate(0, (1f - ctrlAlpha) * 18f);
             scene.fullControlsOnly(s, false);
             g.restore();
         }
@@ -278,14 +325,15 @@ final class Studio {
         float endX = fx + (fullSize - endSize) / 2f;
         float endY = fy + (fullSize - endSize) / 2f;
 
-        float lyr=lyricAmount();
-        endX=Spring.lerp(endX,28,lyr);endY=Spring.lerp(endY,top+63,lyr);endSize=Spring.lerp(endSize,48,lyr);
-        float ax = Spring.lerp(23f, endX, pOpen);
-        float ay = Spring.lerp(mini + 9f, endY, pOpen);
-        float as = Spring.lerp(42f, endSize, pOpen);
-        float ar = Spring.lerp(12f, 20f, cl);
+        float lyr = lyricAmount();
+        endX = Spring.lerp(endX, 28, lyr); endY = Spring.lerp(endY, top + 63, lyr); endSize = Spring.lerp(endSize, 48, lyr);
+        float ax = Spring.lerp(22f, endX, pOpen);
+        float ay = Spring.lerp(mini + 8f, endY, pOpen);
+        float as = Spring.lerp(44f, endSize, pOpen);
+        float ar = Spring.lerp(18f, 20f - 10f * lyr, cl);
 
-        g.fill(ax + 6f * cl, ay + 12f * cl, as - 12f * cl, as - 2f * cl, ar + 2f, Spring.withAlpha(0xff000000, 0.38f * cl));
+        // 与 PlayerScene 完全同源的柔和环境色弥散阴影，无缝衔接无跳闪
+        softShadow(ax, ay, as, as, ar, Theme.COVER_GLOW[tone], cl * (1f - lyr * 0.55f) * (0.72f + 0.28f * breath));
         g.art(s.art, ax, ay, as, as, ar);
         g.edgeDiag(ax + 0.35f, ay + 0.35f, as - 0.7f, as - 0.7f, ar, 0.7f, 0x36ffffff, 0x0affffff);
     }
@@ -327,6 +375,10 @@ final class Studio {
             g.restore();
             hit(qx - 22, y - 24, 44, 48, "queue", "播放队列");
         } else if (tab == 2) {
+            round(w-126,y,36,"records");
+            g.edge(w-136,y-10,20,20,10,1.55f,Theme.TEXT_PRIMARY);
+            g.edge(w-130,y-4,8,8,4,1.4f,accent());
+            hit(w-148,y-22,44,44,"records","我的专辑");
             // 资料库：全站唯一统一添加中心入口（弹出 2×2 Bento 网格）
             float px = w - 82;
             float ps = pressFactor("import");
@@ -383,6 +435,9 @@ final class Studio {
         }
 
         float y = dotsY + 38;
+        if(!feed.isEmpty()){
+            y=collection.recommend(this,y);
+        }else{
         left("换个心情", 22, y, 21, true, Theme.TEXT_PRIMARY, w - 110);
         icon(RIGHT, 114, y + 1, 13, 2.1f, Theme.TEXT_TERTIARY);
         hit(12, y - 20, 128, 40, "all", "所有音乐");
@@ -401,6 +456,9 @@ final class Studio {
         tile(32 + wide, y, w - 54 - wide, (unit - 10) / 2, (first + 1) % 4, false);
         tile(32 + wide, y + (unit + 10) / 2, w - 54 - wide, (unit - 10) / 2, (first + 2) % 4, false);
         y += unit + 38;
+        }
+        collection.banner(this,y);
+        y+=90;
         if (lib.history.size() > 0) {
             left("最近播放", 22, y, 21, true, Theme.TEXT_PRIMARY, w - 40);
             y += 20;
@@ -438,8 +496,8 @@ final class Studio {
         if (Math.abs(sc - 1f) > 0.001f) g.scale(sc, sc, cx, cy);
         if (Math.abs(rot) > 0.02f) g.rotate(rot, cx, cy);
 
-        float shadowDrop = (applyPress && cardScale < 0.99f) ? 3f : 8f;
-        g.fill(x + 4, v + shadowDrop, a - 4, b, 24, 0x36000000);
+        float shadowLift = (applyPress && cardScale < 0.99f) ? 0.55f : 0.95f;
+        softShadow(x, v, a, b, 22, Theme.COVER_GLOW[artIndex(s)], shadowLift);
         g.art(s.art, x, v, a, b, 22);
         if (backLevel > 0.01f) {
             g.fill(x, v, a, b, 22, Spring.withAlpha(0xff000000, Math.min(0.32f, backLevel * 0.16f)));
@@ -484,14 +542,24 @@ final class Studio {
     }
 
     void dock(float foot, float miniAlpha) {
+        dock(foot, miniAlpha, 0f);
+    }
+    void dock(float foot, float miniAlpha, float closeRecoil) {
         Song s = lib.now();
         int acc = accent();
         float y = mini + 30;
+        if(miniAlpha>.04f){
+            g.glow(w*.2f+tabPill*21,mini+61,154,Spring.withAlpha(acc,.082f*miniAlpha));
+            g.glow(w*.92f,nav+20,129,Spring.withAlpha(blendedGlow(artIndex(s)),.13f*miniAlpha));
+        }
         if (miniAlpha > 0.02f) {
-            float fullScale = pressFactor("full");
-            g.saveAlpha(10, mini - 4, w - 20, 68, miniAlpha);
+            float fullScale = pressFactor("full") * (1f + closeRecoil * 0.42f);
+            float bounceY = -closeRecoil * 42f;
+            g.saveAlpha(10, mini - 6, w - 20, 74, miniAlpha);
+            if (Math.abs(bounceY) > 0.05f) g.translate(0, bounceY);
             if (Math.abs(fullScale - 1f) > 0.002f) g.scale(fullScale, fullScale, w / 2, y);
-            glass(14, mini, w - 28, 60, 30, Theme.SURFACE_GLASS_TOP, Theme.SURFACE_GLASS_BOT, true);
+            // 准确嵌套圆角：外圆角 26 = 内封面圆角 18 + 内边距 8
+            glass(14, mini, w - 28, 60, 26, Theme.SURFACE_GLASS_TOP, Theme.SURFACE_GLASS_BOT, true);
 
             float cleanSlide = Math.abs(trackSlide) < 0.005f ? 0f : trackSlide;
             float slidePx = cleanSlide * 92f;
@@ -499,9 +567,9 @@ final class Studio {
             g.save(); g.clip(18, mini + 4, w - 164, 52, 16);
             if (slideAlpha < 0.98f) g.saveAlpha(18, mini + 4, w - 164, 52, slideAlpha);
             g.translate(slidePx, 0);
-            g.art(s.art, 23, y - 21, 42, 42, 12);
-            left(s.name, 76, y - 9, 14.5f, true, Theme.TEXT_PRIMARY, w - 208);
-            left(s.artist, 76, y + 11, 11.5f, false, Theme.TEXT_SECONDARY, w - 208);
+            g.art(s.art, 22, y - 22, 44, 44, 18);
+            left(s.name, 78, y - 9, 14.5f, true, Theme.TEXT_PRIMARY, w - 210);
+            left(s.artist, 78, y + 11, 11.5f, false, Theme.TEXT_SECONDARY, w - 210);
             if (slideAlpha < 0.98f) g.restore();
             g.restore();
 
@@ -520,11 +588,11 @@ final class Studio {
             g.restore();
         }
 
-        // 克制烟熏固定底栏（中性磨砂胶囊，无蓝光）
+        // 更通透液态玻璃底栏（外圆角 31 = 内胶囊圆角 26 + 边距 5）
         glass(14, nav, w - 28, 62, 31, Theme.SURFACE_GLASS_TOP, Theme.SURFACE_GLASS_BOT, true);
         float span = (w - 44) / 4f;
         float pillPos = resolvedTabPill();
-        float stretch = Math.min(14f, Math.abs(tabStretch) * 0.5f);
+        float stretch = Math.min(24f, Math.abs(tabStretch)*1.6f);
         float pillX = 22 + span * pillPos - stretch * 0.5f;
         liquidCapsule(pillX, nav + 5, span + stretch, 52, 26);
         for (int i = 0; i < 4; i++) {
@@ -554,10 +622,12 @@ final class Studio {
         int acc = accent();
         g.save();
         if (Math.abs(sc - 1f) > 0.002f) g.scale(sc, sc, w / 2, y + 33);
-        g.art(s.art, a, y + 9, 48, 48, 10);
-        left(s.name, 82, y + 23, 15f, true, cur ? acc : Theme.TEXT_PRIMARY, w - 146);
+        if (s.art < 0 && coverHook != null) coverHook.needSong(id);
+        g.art(s.art, a, y + 9, 48, 48, 12);
+        left(s.name, 82, y + 23, 15.2f, true, cur ? acc : Theme.TEXT_PRIMARY, w - 146);
         String desc = (s.artist.isEmpty() ? "未知歌手" : s.artist) + "  ·  " + s.sources() + (s.playable() ? "" : "  ·  仅清单");
-        left(desc, 82, y + 45, 12f, false, Theme.TEXT_SECONDARY, w - 140);
+        if(tab==2&&filter==4&&kind.equals("row"))desc=s.artist+"  ·  "+sizes.get(id);
+        left(desc, 82, y + 45, 11.8f, false, Theme.TEXT_SECONDARY, w - 140);
         if (option) {
             boolean active = kind.equals("choose") ? lib.deck.contains(id) : selected.contains(id);
             g.edge(w - 50, y + 23, 20, 20, 10, 1.3f, active ? acc : Theme.TEXT_TERTIARY);
@@ -565,13 +635,19 @@ final class Studio {
                 g.fill(w - 50, y + 23, 20, 20, 10, acc);
                 icon(CHECK, w - 40, y + 33, 12, 2.2f, Theme.onAccent(acc));
             }
+        } else if(kind.equals("queued")){
+            for(int i=-1;i<=1;i++)g.fill(w-49,y+32+i*5,18,1.7f,1,Theme.TEXT_SECONDARY);
+        } else if(tab==2&&filter==4&&kind.equals("row")){
+            icon(X,w-40,y+33,16,1.6f,Theme.TEXT_SECONDARY);
         } else {
             icon(HEART, w - 40, y + 33, 18, s.liked ? 0 : 1.7f, s.liked ? Theme.CORAL : Theme.TEXT_TERTIARY);
         }
         g.restore();
         if (divider) hairline(82, y + 65.4f, w - 104);
         hit(a, y, w - 34, 66, key, s.name + " " + s.artist);
-        if (!option) hit(w - 64, y, 50, 66, "like:" + id, "喜欢 " + s.name);
+        if(kind.equals("queued"))hit(w-65,y,50,66,"moveQueue:"+queueRow,"拖动排序");
+        else if(tab==2&&filter==4&&kind.equals("row"))hit(w-65,y,50,66,"removeOffline:"+id,"移除下载");
+        else if (!option) hit(w - 64, y, 50, 66, "like:" + id, "喜欢 " + s.name);
     }
 
     void onlineRow(OnlineTrack t, String key, float y, boolean divider) {
@@ -580,15 +656,16 @@ final class Studio {
         boolean isN = (t.origins & Library.NETEASE) != 0;
         g.save();
         if (Math.abs(sc - 1f) > 0.002f) g.scale(sc, sc, w / 2, y + 33);
-        g.gradient(22, y + 9, 48, 48, 10, isN ? 0xff461f29 : 0xff193a2e, 0xff141418);
-        icon(MUSIC, 46, y + 33, 19, 1.7f, 0xd8ffffff);
-        left(t.title, 82, y + 23, 15f, true, Theme.TEXT_PRIMARY, w - 146);
+        g.remoteArt(t.coverUrl, 22, y + 9, 48, 48, 12, isN ? 0xff461f29 : 0xff193a2e, 0xff141418, MUSIC);
+        g.edgeDiag(22.35f, y + 9.35f, 47.3f, 47.3f, 12, 0.55f, 0x26ffffff, 0x08ffffff);
+        left(t.title, 82, y + 23, 15.2f, true, Theme.TEXT_PRIMARY, w - 146);
         String desc = (t.artist.isEmpty() ? "未知歌手" : t.artist) + "  ·  " + t.sourceLabel() + (t.vipOnly ? "  ·  会员" : "");
-        left(desc, 82, y + 45, 12f, false, Theme.TEXT_SECONDARY, w - 140);
+        left(desc, 82, y + 45, 11.8f, false, Theme.TEXT_SECONDARY, w - 140);
         icon(MORE, w - 40, y + 33, 16, 3.2f, Theme.TEXT_SECONDARY);
         g.restore();
         if (divider) hairline(82, y + 65.4f, w - 104);
-        hit(22, y, w - 34, 66, key, t.title + " " + t.artist);
+        hit(22,y,w-90,66,key,t.title+" "+t.artist);
+        hit(w-68,y,60,66,"more"+key,"更多操作");
     }
 
     void onlineRow(int idx, float y) {
@@ -597,18 +674,25 @@ final class Studio {
         onlineRow(shown.get(idx), "online:" + idx, y, idx < shown.size() - 1);
     }
 
-    /** 紧凑无边界行式歌单条目（用于 Grouped 歌单分组卡片内部）。 */
-    void groupedPlaylistRow(String iconPath, int tintTop, String title, String sub, String key, float y, boolean divider) {
+    /** 紧凑 Grouped 歌单条目：外圆角 20 = 内封面圆角 10 + 边距 10；自动显示真实歌单封面。 */
+    void groupedPlaylistRow(String iconPath, int tintTop, String coverUrl, int localArt, String title, String sub, String key, float y, boolean divider) {
         float sc = pressFactor(key);
         g.save();
         if (Math.abs(sc - 1f) > 0.002f) g.scale(sc, sc, w / 2, y + 32);
-        g.gradient(32, y + 10, 44, 44, 10, tintTop, 0xff141418);
-        icon(iconPath, 54, y + 32, 18, 1.85f, Theme.TEXT_PRIMARY);
-        left(title, 88, y + 23, 15f, true, Theme.TEXT_PRIMARY, w - 144);
-        left(sub, 88, y + 43, 12f, false, Theme.TEXT_SECONDARY, w - 144);
+        if (localArt != Integer.MIN_VALUE) {
+            g.art(localArt, 30, y + 10, 44, 44, 10);
+        } else if (coverUrl != null && !coverUrl.isEmpty()) {
+            g.remoteArt(coverUrl, 30, y + 10, 44, 44, 10, tintTop, 0xff141418, iconPath);
+        } else {
+            g.gradient(30, y + 10, 44, 44, 10, tintTop, 0xff141418);
+            icon(iconPath, 52, y + 32, 18, 1.85f, Theme.TEXT_PRIMARY);
+        }
+        g.edgeDiag(30.35f, y + 10.35f, 43.3f, 43.3f, 10, 0.55f, 0x28ffffff, 0x08ffffff);
+        left(title, 86, y + 23, 15.2f, true, Theme.TEXT_PRIMARY, w - 142);
+        left(sub, 86, y + 43, 11.8f, false, Theme.TEXT_SECONDARY, w - 142);
         icon(RIGHT, w - 40, y + 32, 14, 2.0f, Theme.TEXT_TERTIARY);
         g.restore();
-        if (divider) hairline(88, y + 63.4f, w - 118);
+        if (divider) hairline(86, y + 63.4f, w - 116);
         hit(20, y, w - 40, 64, key, title);
     }
 
@@ -697,6 +781,7 @@ final class Studio {
     private int cachedTab,cachedSource,cachedFilter,cachedSize;
     private ArrayList<Integer> cachedRows;
     ArrayList<Integer> browseItems() {
+        if(tab==2&&filter==4)return offlineIds;
         if(cachedRows!=null&&cachedRev==lib.revision&&cachedTab==tab&&cachedSize==lib.songs.size()&&
             cachedSource==source&&cachedFilter==filter&&query.equals(cachedQuery))return cachedRows;
         cachedRev=lib.revision;cachedTab=tab;cachedSize=lib.songs.size();cachedSource=source;cachedFilter=filter;cachedQuery=query;
@@ -753,7 +838,7 @@ final class Studio {
             if (!online.isEmpty()) {
                 left("在线结果", 22, curY + 14, 12.5f, true, Theme.TEXT_SECONDARY, w - 44);
                 curY += 30;
-                for (int i = 0; i < online.size(); i++) { onlineRow(i, curY); curY += 66; }
+                for(int i=0;i<online.size();i++){onlineRow(online.get(i),"online:"+i,curY,i<online.size()-1);curY+=66;}
             }
             if (localIds.isEmpty() && online.isEmpty()) {
                 center("没有找到相关歌曲", w / 2, y + 64, 17, true, Theme.TEXT_PRIMARY, w - 50);
@@ -764,12 +849,12 @@ final class Studio {
         }
 
         // 资料库：全部 / 喜欢 / 歌单 / 本地
-        String[] f = {"全部", "喜欢", "歌单", "本地"};
-        float unit = (w - 40) / 4f;
+        String[] f = {"全部", "喜欢", "歌单", "本地", "离线"};
+        float unit = (w - 40) / f.length;
         glass(20, y, w - 40, 40, 20, 0x16ffffff, 0x0cffffff, false);
         float fp = resolvedFilterPill();
         liquidCapsule(20 + fp * unit + 3, y + 3, unit - 6, 34, 17);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < f.length; i++) {
             float x = 20 + i * unit;
             float amt = Math.max(0f, 1f - Math.abs(fp - i));
             center(f[i], x + unit / 2, y + 20, 13.5f, amt > 0.5f, Spring.lerpColor(Theme.TEXT_SECONDARY, Theme.TEXT_PRIMARY, amt), unit);
@@ -793,14 +878,25 @@ final class Studio {
             right("新建", w - 24, curY + 12, 12.5f, true, accent(), 64);
             hit(w - 88, curY - 6, 74, 34, "newPlaylist", "新建歌单");
             curY += 28;
-            glass(20, curY, w - 40, localH, 18, Theme.SURFACE_CARD, 0x10141418, false);
+            glass(20, curY, w - 40, localH, 20, Theme.SURFACE_CARD, 0x0c141418, false);
             if (lib.playlists.isEmpty()) {
                 center("点右上角「新建」或「＋」创建歌单", w / 2, curY + 28, 13, false, Theme.TEXT_TERTIARY, w - 60);
                 hit(20, curY, w - 40, 56, "newPlaylist", "新建歌单");
             } else {
-                for (int i = 0; i < lib.playlists.size(); i++) {
+                for (int i=Math.max(0,(int)((upper-curY)/64)); i<lib.playlists.size()&&curY+i*64<mini; i++) {
                     Playlist p = lib.playlists.get(i);
-                    groupedPlaylistRow(LIB, 0xff2b364a, p.name, p.songIds.size() + " 首  ·  自建歌单",
+                    String coverUrl = "";
+                    int localArt = Integer.MIN_VALUE;
+                    if (!p.songIds.isEmpty()) {
+                        int firstId = p.songIds.get(0);
+                        if (firstId >= 0 && firstId < lib.songs.size()) {
+                            Song firstSong = lib.songs.get(firstId);
+                            if (firstSong.art >= 0) localArt = firstSong.art;
+                            else if (firstSong.coverUrl != null && !firstSong.coverUrl.isEmpty()) coverUrl = firstSong.coverUrl;
+                            else {localArt=-1-firstId;if(coverHook!=null)coverHook.needSong(firstId);}
+                        }
+                    }
+                    groupedPlaylistRow(LIB, 0xff2b364a, coverUrl, localArt, p.name, p.songIds.size() + " 首  ·  自建歌单",
                         "pl:" + p.id, curY + i * 64f, i < lib.playlists.size() - 1);
                 }
             }
@@ -811,7 +907,7 @@ final class Studio {
             right(neteaseBound ? (extLoading ? "同步中" : "刷新") : "去绑定", w - 24, curY + 10, 12.5f, true, accent(), 72);
             hit(w - 94, curY - 8, 80, 34, neteaseBound ? "refreshExtPl" : "accounts", neteaseBound ? "刷新外部歌单" : "绑定账号");
             curY += 26;
-            glass(20, curY, w - 40, neMyH, 18, Theme.SURFACE_CARD, 0x10141418, false);
+            glass(20, curY, w - 40, neMyH, 20, Theme.SURFACE_CARD, 0x0c141418, false);
             if (!neteaseBound) {
                 center("绑定网易云账号，同步创建与收藏的歌单", w / 2, curY + 28, 13, false, Theme.TEXT_SECONDARY, w - 60);
                 hit(20, curY, w - 40, 56, "accounts", "绑定网易云账号");
@@ -819,9 +915,9 @@ final class Studio {
                 String msg = extLoading ? "正在读取网易云歌单…" : (extPlaylistStatus.isEmpty() ? "点「刷新」同步歌单" : extPlaylistStatus);
                 center(msg, w / 2, curY + 26, 12.5f, false, Theme.TEXT_TERTIARY, w - 60);
             } else {
-                for (int i = 0; i < neteaseCreated.size(); i++) {
+                for (int i=Math.max(0,(int)((upper-curY)/64)); i<neteaseCreated.size()&&curY+i*64<mini; i++) {
                     RemotePlaylist rp = neteaseCreated.get(i);
-                    groupedPlaylistRow(MUSIC, 0xff5a2430, rp.name, rp.trackCount + " 首  ·  我创建",
+                    groupedPlaylistRow(MUSIC, 0xff5a2430, rp.coverUrl, Integer.MIN_VALUE, rp.name, rp.trackCount + " 首  ·  我创建",
                         "extPl:nc:" + i, curY + i * 64f, i < neteaseCreated.size() - 1);
                 }
             }
@@ -831,11 +927,11 @@ final class Studio {
                 left("网易云 · 我收藏的歌单", 24, curY + 10, 12.5f, true, Theme.TEXT_SECONDARY, w - 48);
                 curY += 26;
                 float sh = neteaseSubscribed.size() * 64f;
-                glass(20, curY, w - 40, sh, 18, Theme.SURFACE_CARD, 0x10141418, false);
-                for (int i = 0; i < neteaseSubscribed.size(); i++) {
+                glass(20, curY, w - 40, sh, 20, Theme.SURFACE_CARD, 0x0c141418, false);
+                for (int i=Math.max(0,(int)((upper-curY)/64)); i<neteaseSubscribed.size()&&curY+i*64<mini; i++) {
                     RemotePlaylist rp = neteaseSubscribed.get(i);
                     String sub = rp.trackCount + " 首" + (rp.creator.isEmpty() ? "" : "  ·  " + rp.creator);
-                    groupedPlaylistRow(MUSIC, 0xff462332, rp.name, sub,
+                    groupedPlaylistRow(MUSIC, 0xff462332, rp.coverUrl, Integer.MIN_VALUE, rp.name, sub,
                         "extPl:ns:" + i, curY + i * 64f, i < neteaseSubscribed.size() - 1);
                 }
                 curY += sh + 16;
@@ -843,21 +939,24 @@ final class Studio {
 
             // 分组 3：QQ 音乐歌单
             left("QQ 音乐歌单", 24, curY + 10, 12.5f, true, Theme.TEXT_SECONDARY, w - 120);
-            if (!qqBound) {
+            if(qqBound){
+                right(extLoading?"同步中":"刷新",w-24,curY+10,12.5f,true,accent(),72);
+                hit(w-94,curY-8,80,34,"refreshExtPl","刷新 QQ 歌单");
+            }else{
                 right("去绑定", w - 24, curY + 10, 12.5f, true, accent(), 72);
                 hit(w - 94, curY - 8, 80, 34, "accounts", "绑定 QQ 音乐账号");
             }
             curY += 26;
-            glass(20, curY, w - 40, qqH, 18, Theme.SURFACE_CARD, 0x10141418, false);
+            glass(20, curY, w - 40, qqH, 20, Theme.SURFACE_CARD, 0x0c141418, false);
             if (!qqBound) {
                 center("绑定 QQ 音乐账号后可尝试读取公开歌单", w / 2, curY + 26, 12.5f, false, Theme.TEXT_TERTIARY, w - 60);
                 hit(20, curY, w - 40, 52, "accounts", "绑定 QQ 音乐账号");
             } else if (qqPlaylists.isEmpty()) {
                 center(extLoading ? "正在读取 QQ 音乐歌单…" : "暂未读取到 QQ 音乐歌单（受接口或隐私限制）", w / 2, curY + 26, 12, false, Theme.TEXT_TERTIARY, w - 60);
             } else {
-                for (int i = 0; i < qqPlaylists.size(); i++) {
+                for (int i=Math.max(0,(int)((upper-curY)/64)); i<qqPlaylists.size()&&curY+i*64<mini; i++) {
                     RemotePlaylist rp = qqPlaylists.get(i);
-                    groupedPlaylistRow(MUSIC, 0xff1c4a3a, rp.name, rp.trackCount + " 首  ·  QQ 音乐",
+                    groupedPlaylistRow(MUSIC, 0xff1c4a3a, rp.coverUrl, Integer.MIN_VALUE, rp.name, rp.trackCount + " 首  ·  QQ 音乐",
                         "extPl:qq:" + i, curY + i * 64f, i < qqPlaylists.size() - 1);
                 }
             }
@@ -873,7 +972,7 @@ final class Studio {
         for (int k = begin; k < ids.size() && base + k * 66 < mini; k++) row(ids.get(k), base + k * 66, "row", false, k < ids.size() - 1);
         if (ids.isEmpty()) {
             center("这里还没有歌曲", w / 2, y + 64, 17, true, Theme.TEXT_PRIMARY, w - 50);
-            center(filter == 1 ? "点爱心把喜欢的歌收在一起" : "点右上角 ＋ 添加音频、歌单或歌词", w / 2, y + 98, 13, false, Theme.TEXT_TERTIARY, w - 35);
+            center(filter==4?"播放页点「…」选择下载缓存":filter == 1 ? "点爱心把喜欢的歌收在一起" : "点右上角 ＋ 添加音频、歌单或歌词", w / 2, y + 98, 13, false, Theme.TEXT_TERTIARY, w - 35);
         }
         g.restore(); upper = 0;
     }
@@ -926,7 +1025,7 @@ final class Studio {
     void panel(String name, float open) {
         hits.clear(); lower = h;
         float cl = Spring.clamp(open, 0f, 1f);
-        g.fill(0, 0, w, h, 0, Spring.withAlpha(0xff000000, 0.62f * cl));
+        g.fill(0, 0, w, h, 0, Spring.withAlpha(0xff000000, (frosted?.26f:.5f) * cl));
         boolean custom = name.equals("custom"), queue = name.equals("queue"), quality = name.equals("quality");
         boolean playlistView = name.equals("playlistView"), onlineAction = name.equals("onlineAction");
         boolean pickPlaylist = name.equals("pickPlaylist"), extPlaylist = name.equals("extPlaylist");
@@ -939,15 +1038,16 @@ final class Studio {
 
         float foot = h - nav - 70;
         float wanted;
-        if (name.equals("sound")) wanted=736;
-        else if (quality) wanted = 336;
-        else if (onlineAction) wanted = 384;
+        if(collection.handles(name))wanted=h-top-44;
+        else if (name.equals("sound")) wanted = 740;
+        else if (quality) wanted = 514;
+        else if (onlineAction) wanted = 406;
         else if (pickPlaylist) wanted = Math.min(480, 178 + 86 * ((lib.playlists.size() + 2) / 2));
         else if (settings) wanted = h - top - 52;
         else if (downloads) wanted = Math.min(h - top - 64, 210 + 70 * Math.max(2, downloadQueue.items.size()));
-        else if (extPlaylist) wanted = Math.min(h - top - 72, 224 + 66 * Math.max(2, activeExtPlaylist == null ? 2 : activeExtPlaylist.tracks.size()));
+        else if (extPlaylist) wanted = extTracksLoading?h-top-72:Math.min(h - top - 72, 224 + 66 * Math.max(2, activeExtPlaylist == null ? 2 : activeExtPlaylist.tracks.size()));
         else if (queue || custom || playlistView) wanted = 176 + 66 * Math.max(1, items.size());
-        else wanted = 446; // import 统一添加中心（2×2 Bento + 2-up CSV + 2 行入口）
+        else wanted = 456; // import 统一添加中心（2×2 Bento + 2-up CSV + 2 行入口）
 
         float targetY = Math.max(top + 34, h - foot - wanted);
         sheetY = targetY;
@@ -957,11 +1057,12 @@ final class Studio {
         g.save();
         g.translate(0, slideOffset);
         float y = targetY;
-        glass(0, y, w, h - y + 40, 28, 0xf618181d, 0xf80c0c10, true);
-        g.fill(w / 2 - 18, y + 10, 36, 4, 2, 0x3cffffff);
-        String title = custom ? "更换首页卡片"
+        glass(0, y, w, h - y + 40, 28,frosted?0x66182132:0xde141721,frosted?0x9e0a0f1b:0xee0e1019,true);
+        g.edgeDiag(.6f,y+.6f,w-1.2f,h-y+36,28,1.1f,0x68ffffff,0x0cffffff);
+        g.fill(w / 2 - 18, y + 10, 36, 4, 2, 0x48ffffff);
+        String title = collection.handles(name)?collection.title(name):custom ? "更换首页卡片"
             : queue ? "播放队列"
-            : name.equals("sound") ? "听感与输出" : quality ? "音质与音源"
+            : name.equals("sound") ? "听感与输出" : quality ? "音质与菜单"
             : onlineAction ? (pendingOnlineTrack == null ? "歌曲" : pendingOnlineTrack.title)
             : pickPlaylist ? "添加到歌单"
             : settings ? "设置"
@@ -978,63 +1079,90 @@ final class Studio {
         hit(w - 64, y + 22, 52, 48, "dismiss", "关闭");
         y += 80;
 
-        if(name.equals("sound"))audio.draw(this,y,foot);
+        if(collection.handles(name))collection.draw(this,name,y,foot);
+        else if(name.equals("sound"))audio.draw(this,y,foot);
         else if (onlineAction && pendingOnlineTrack != null) {
             OnlineTrack ot = pendingOnlineTrack;
             boolean isN = (ot.origins & Library.NETEASE) != 0;
-            glass(20, y - 4, w - 40, 66, 18, isN ? 0x2a5a2430 : 0x261c4a3a, 0x10141418, false);
-            g.gradient(30, y + 5, 48, 48, 11, isN ? 0xff6e2838 : 0xff1c5240, 0xff141418);
-            icon(MUSIC, 54, y + 29, 20, 1.8f, Theme.TEXT_PRIMARY);
+            // 外圆角 20 = 内封面圆角 11 + 内边距 9
+            glass(20, y - 4, w - 40, 66, 20, isN ? 0x265a2430 : 0x221c4a3a, 0x0c141418, false);
+            g.remoteArt(ot.coverUrl, 29, y + 5, 48, 48, 11, isN ? 0xff6e2838 : 0xff1c5240, 0xff141418, MUSIC);
             left(ot.title, 90, y + 19, 15.5f, true, Theme.TEXT_PRIMARY, w - 122);
             left((ot.artist.isEmpty() ? "未知歌手" : ot.artist) + "  ·  " + ot.sourceLabel() + (ot.vipOnly ? "  ·  会员" : ""),
                 90, y + 41, 12f, false, Theme.TEXT_SECONDARY, w - 122);
 
-            float cy = y + 76;
+            float cy = y + 78;
             button(20, cy, w - 40, "立即播放  ·  自动换源", "oaPlay", true);
             cy += 58;
-            // 3-up 横排快捷方块（替代单调竖排）
-            float gap = 10f, tw = (w - 40 - gap * 2) / 3f;
+            // 统一 12dp 等距 3-up 横排快捷方块
+            float gap = 12f, tw = (w - 40 - gap * 2) / 3f;
             quickTile(20, cy, tw, 68, HEART, "收藏喜欢", Theme.CORAL, "oaLike");
             quickTile(20 + tw + gap, cy, tw, 68, LIB, "加入歌单", Theme.TEXT_PRIMARY, "oaPlaylist");
-            quickTile(20 + (tw + gap) * 2, cy, tw, 68, PLUS, "下载歌单", Theme.TEXT_PRIMARY, "oaDownload");
-            cy += 82;
-            // 4 段单曲偏好音源选择器
+            quickTile(20 + (tw + gap) * 2, cy, tw, 68, ADD, "缓存此曲", Theme.TEXT_PRIMARY, "oaCache");
+            cy += 92;
+            // 4 段单曲偏好音源选择器（真实反映当前歌曲偏好）
             left("此曲优先音源", 24, cy + 8, 11.5f, true, Theme.TEXT_TERTIARY, w - 48);
             cy += 22;
             String[] sl = {"自动", "本地", "网易云", "QQ"};
             int[] sv = {0, Library.LOCAL, Library.NETEASE, Library.QQ};
+            int curPref = 0;
+            for (Song item : lib.songs) {
+                if ((ot.neteaseId > 0 && item.neteaseId == ot.neteaseId) || (!ot.qqMid.isEmpty() && ot.qqMid.equals(item.qqMid))) {
+                    curPref = item.preferredSource;
+                    break;
+                }
+            }
             float sw = (w - 40) / 4f;
             glass(20, cy, w - 40, 38, 19, 0x16ffffff, 0x0cffffff, false);
             for (int i = 0; i < 4; i++) {
                 float sx = 20 + i * sw;
-                center(sl[i], sx + sw / 2, cy + 19, 12.5f, i == 0, i == 0 ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY, sw);
+                boolean active = sv[i] == curPref;
+                if (active) liquidCapsule(sx + 3, cy + 3, sw - 6, 32, 16);
+                center(sl[i], sx + sw / 2, cy + 19, 12.5f, active, active ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY, sw);
                 hit(sx, cy, sw, 38, "oaSrc:" + sv[i], sl[i]);
             }
         } else if (quality) {
-            Library.FileRef f = lib.now().fileAt(lib.activeFile);
-            left(details.isEmpty()?"选择后立即尝试，缺少时逐级回退":"当前  ·  "+QualityPlan.NAMES[actualTier]+"  ·  "+details,
+            upper=y-12;lower=h-foot-10;
+            sheetMax=Math.max(0,y+418-lower);g.save();g.clip(0,upper,w,Math.max(1,lower-upper),0);
+            y-=Math.min(sheetMax,sheetScroll);
+            int acc = accent();
+            left(details.isEmpty() ? "选择音质后立即尝试，缺档逐级回退" : "当前  ·  " + QualityPlan.NAMES[actualTier] + "  ·  " + details,
                 24, y - 4, 12f, false, Theme.TEXT_SECONDARY, w - 48);
             y += 18;
-            // 3-up 横排音质卡片
+            // 3-up 横排音质卡片（醒目选中边框 + 右下角勾选徽标）
             String[] tiers = {"HD", "无损", "Hi-Res"};
             String[] subs = {"256k+ 有损", "FLAC / ALAC", "24bit · 48k+"};
-            float gap = 10f, tw = (w - 40 - gap * 2) / 3f;
-            int acc = accent();
+            float gap = 12f, tw = (w - 40 - gap * 2) / 3f;
             for (int i = 0; i < 3; i++) {
                 boolean active = lib.prefer == i + 1;
                 float tx = 20 + i * (tw + gap);
-                if (active) g.fill(tx, y, tw, 84, 18, acc);
-                else glass(tx, y, tw, 84, 18, 0x1cffffff, 0x0effffff, false);
-                int fg = active ? Theme.onAccent(acc) : Theme.TEXT_PRIMARY;
-                int fgSub = active ? Spring.withAlpha(fg, 0.72f) : Theme.TEXT_SECONDARY;
-                center(tiers[i], tx + tw / 2, y + 32, 16, true, fg, tw - 10);
-                center(subs[i], tx + tw / 2, y + 56, 10.5f, false, fgSub, tw - 10);
-                hit(tx, y, tw, 84, "tier:" + (i + 1), tiers[i]);
+                if (active) {
+                    g.fill(tx, y, tw, 82, 18, Spring.withAlpha(acc, 0.22f));
+                    g.edge(tx + 0.75f, y + 0.75f, tw - 1.5f, 80.5f, 18, 1.5f, acc);
+                    g.fill(tx + tw - 22, y + 8, 14, 14, 7, acc);
+                    icon(CHECK, tx + tw - 15, y + 15, 8.5f, 2.0f, Theme.onAccent(acc));
+                } else {
+                    glass(tx, y, tw, 82, 18, 0x1effffff, 0x0effffff, false);
+                }
+                center(tiers[i], tx + tw / 2, y + 32, 16, true, active ? acc : Theme.TEXT_PRIMARY, tw - 12);
+                center(subs[i], tx + tw / 2, y + 56, 10.5f, false, active ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY, tw - 10);
+                hit(tx, y, tw, 82, "tier:" + (i + 1), tiers[i]);
             }
-            y += 102;
-            glass(20, y, w - 40, 100, 18, Theme.SURFACE_CARD, 0x10141418, false);
+            y += 98;
+            // 播放菜单快捷操作：直接下载缓存本曲 / 加入歌单 / 导入歌词
+            String dlLabel = currentCaching ? "缓存中…" : (currentLocal ? "已在本地" : (currentCached ? "已缓存" : "下载缓存"));
+            String dlIcon = currentLocal || currentCached ? CHECK : ADD;
+            int dlCol = currentLocal || currentCached ? Theme.SUCCESS : (currentCaching ? acc : Theme.TEXT_PRIMARY);
+            quickTile(20, y, tw, 66, dlIcon, dlLabel, dlCol, "cacheCurrent");
+            quickTile(20 + tw + gap, y, tw, 66, LIB, "加入歌单", Theme.TEXT_PRIMARY, "addCurrentPlaylist");
+            quickTile(20 + (tw + gap) * 2, y, tw, 66, MUSIC, "导入歌词", Theme.TEXT_PRIMARY, "importLyrics");
+            y += 82;
+            glass(20, y, w - 40, 100, 18, Theme.SURFACE_CARD, 0x0c141418, false);
             settingsRow(20, y, w - 40, "全局音源顺序", sourceOrderLabel(globalSourceOrder), "cycleSourceOrder", true, true);
-            toggleRow(20, y + 50, w - 40, "跳过无法播放的歌曲",sound.skip,"audioSkip", false);
+            toggleRow(20, y + 50, w - 40, "跳过无法播放的歌曲", sound.skip, "audioSkip", false);
+            settingsRow(20,y+104,w-40,"我的专辑",albums.contains(CollectionView.key(lib.now()))?"已收藏 · 查看":"＋ 收进唱片架","saveAlbum",true,true);
+            settingsRow(20,y+154,w-40,"播放与歌词",sourceLabel,"playOptions",false,true);
+            g.restore();upper=0;lower=h;
         } else if (pickPlaylist) {
             // 2 列 Bento 歌单选择网格
             upper = y; lower = h - foot - 10;
@@ -1061,18 +1189,18 @@ final class Studio {
             drawDownloadsBody(y, foot);
         } else if (extPlaylist && activeExtPlaylist != null) {
             RemotePlaylist rp = activeExtPlaylist;
-            left(rp.badge() + "  ·  " + (extTracksLoading ? "加载中…" : rp.tracks.size() + " 首"), 24, y - 6, 12, false, Theme.TEXT_SECONDARY, w - 48);
+            left(rp.badge() + "  ·  " + (extTracksLoading ? "已载入 "+rp.tracks.size()+" / "+rp.trackCount : rp.tracks.size() + " 首"), 24, y - 6, 12, false, Theme.TEXT_SECONDARY, w - 48);
             y += 14;
             float bw = (w - 50) / 2f;
             button(20, y, bw, "播放全部", "extPlayAll", true);
-            if(rp.platform==OnlineTrack.Platform.QQ)button(30+bw,y,bw,"存入资料库","saveRemote",false);
+            if(rp.platform==OnlineTrack.Platform.QQ||rp.id==0)button(30+bw,y,bw,"存入资料库","saveRemote",false);
             else button(30 + bw, y, bw, "下载整张歌单", "extDownload", false);
             y += 56;
             upper = y; lower = h - foot - 10;
             sheetMax = Math.max(0, y + rp.tracks.size() * 66 - lower);
             g.save(); g.clip(0, y, w, Math.max(1, lower - y), 0);
             float base = y - Math.min(sheetMax, sheetScroll);
-            if (extTracksLoading) center("正在同步歌单曲目…", w / 2, base + 48, 13.5f, false, Theme.TEXT_SECONDARY, w - 44);
+            if (extTracksLoading&&rp.tracks.isEmpty()) center("正在同步歌单曲目…", w / 2, base + 48, 13.5f, false, Theme.TEXT_SECONDARY, w - 44);
             else if (rp.tracks.isEmpty()) center("歌单暂无可读取曲目", w / 2, base + 48, 13.5f, false, Theme.TEXT_SECONDARY, w - 44);
             else for (int i = Math.max(0,(int)((upper-base)/66)); i < rp.tracks.size()&&base+66*i<lower; i++) onlineRow(rp.tracks.get(i), "extTrack:" + i, base + 66 * i, i < rp.tracks.size() - 1);
             g.restore(); upper = 0; lower = h;
@@ -1082,7 +1210,7 @@ final class Studio {
             g.save(); g.clip(0, y, w, Math.max(1, lower - y), 0); y -= Math.min(sheetMax, sheetScroll);
             int start = Math.max(0, (int) ((upper - y) / 66));
             for (int i = start; i < items.size() && y + 66 * i < lower; i++) {
-                row(items.get(i), y + 66 * i, custom ? "choose" : "queued", custom, i < items.size() - 1);
+                queueRow=i;row(items.get(i), y + 66 * i, custom ? "choose" : "queued", custom, i < items.size() - 1);
             }
             g.restore(); upper = 0; lower = h;
         } else if (playlistView && activePl != null) {
@@ -1121,7 +1249,7 @@ final class Studio {
 
     private void drawSettingsBody(float y, float foot) {
         upper = y; lower = h - foot - 10;
-        float contentH = 972f;
+        float contentH = 1140f;
         sheetMax = Math.max(0, y + contentH - lower);
         g.save(); g.clip(0, y, w, Math.max(1, lower - y), 0);
         float cy = y - Math.min(sheetMax, sheetScroll);
@@ -1140,6 +1268,12 @@ final class Studio {
             hit(sx, cy, sw, 40, "accent:" + i, Theme.ACCENT_LABELS[i]);
         }
         cy += 58;
+
+        glass(20,cy,w-40,150,18,Theme.SURFACE_CARD,0x0c141418,false);
+        settingsRow(20,cy,w-40,"播放与歌词",directPlay?"点歌即播":"点歌时询问","playOptions",true,true);
+        settingsRow(20,cy+50,w-40,"听歌日历",collection.today(this),"calendar",true,true);
+        settingsRow(20,cy+100,w-40,"我的专辑",albums.size()+" 张","records",false,true);
+        cy+=168;
 
         // 账号与同步
         left("账号与同步", 26, cy + 8, 12, true, Theme.TEXT_TERTIARY, w - 52);
@@ -1169,23 +1303,23 @@ final class Studio {
         settingsRow(20, cy, w - 40, "下载任务队列", qAct > 0 ? qAct + " 进行中" : (qFail > 0 ? qFail + " 失败" : downloadQueue.items.size() + " 项"), "downloads", true, true);
         settingsRow(20, cy + 50, w - 40, "默认音质 / 格式", defaultQualityLabel + " · " + defaultFormatLabel, "playlist", true, true);
         settingsRow(20, cy + 100, w - 40, "听感与输出", "均衡器 · 声道", "sound", true, true);
-        settingsRow(20, cy + 150, w - 40, "清理在线临时缓存", cacheSizeText, "clearCache", false, true);
+        settingsRow(20, cy + 150, w - 40, "清理临时缓存 (流/封面)", cacheSizeText, "clearCache", false, true);
         cy += 218;
 
         // 资料库与备份
         left("资料库与备份", 26, cy + 8, 12, true, Theme.TEXT_TERTIARY, w - 52);
         cy += 22;
-        glass(20, cy, w - 40, 150, 18, Theme.SURFACE_CARD, 0x10141418, false);
+        glass(20, cy, w - 40, 150, 18, Theme.SURFACE_CARD, 0x0c141418, false);
         settingsRow(20, cy, w - 40, "导出收藏与歌单 (JSON)", "不含凭证", "backupExport", true, true);
         settingsRow(20, cy + 50, w - 40, "导入 / 恢复备份", "增量合并", "backupImport", true, true);
         settingsRow(20, cy + 100, w - 40, "清空播放历史", lib.history.size() + " 条", "clearHistory", false, true);
         cy += 168;
 
-        glass(20,cy,w-40,100,18,Theme.SURFACE_CARD,0x10141418,false);
-        settingsRow(20,cy,w-40,"在 GitHub 查看更新","0.8.0","updates",true,true);
+        glass(20,cy,w-40,100,18,Theme.SURFACE_CARD,0x0c141418,false);
+        settingsRow(20,cy,w-40,"在 GitHub 查看更新","0.8.2","updates",true,true);
         settingsRow(20,cy+50,w-40,"检查本地安装包","签名与版本","verifyApp",false,true);
         cy+=118;
-        center("ShangyinMusic  0.8.0  ·  " + backupStatusText, w / 2, cy + 10, 11.5f, false, Theme.TEXT_TERTIARY, w - 40);
+        center("ShangyinMusic  0.8.2  ·  离线曲目 " + offlineCacheText + "  ·  " + backupStatusText, w / 2, cy + 10, 11.2f, false, Theme.TEXT_TERTIARY, w - 40);
         g.restore(); upper = 0; lower = h;
     }
 

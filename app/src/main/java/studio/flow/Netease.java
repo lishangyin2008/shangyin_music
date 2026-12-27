@@ -186,7 +186,7 @@ final class Netease {
             String mainLrc = lrc == null ? "" : lrc.optString("lyric", "");
             String transLrc = tlyric == null ? "" : tlyric.optString("lyric", "");
             Lyrics.Sheet sheet = Lyrics.parse(mainLrc, transLrc);
-            Lyrics.putCached(cacheKey, sheet);
+            if(!sheet.isEmpty())Lyrics.putCached(cacheKey, sheet);
             return sheet;
         } catch (Exception e) {
             return Lyrics.EMPTY;
@@ -203,10 +203,12 @@ final class Netease {
         return out;
     }
 
-    static Playlist playlist(String input, String cookie) throws IOException {
+    interface Page {void append(List<OnlineTrack> tracks,int total,boolean complete)throws IOException;}
+    static Playlist playlist(String input,String cookie)throws IOException{return playlist(input,cookie,null);}
+    static Playlist playlist(String input,String cookie,Page page)throws IOException {
         long id = PlaylistLink.playlistId(input);
         if (id < 0) throw new IOException("请粘贴网易云歌单链接（含 playlist?id=…）或歌单 ID");
-        JSONObject root = json(BASE + "/api/v6/playlist/detail?id=" + id + "&n=1000", cookie);
+        JSONObject root = json(BASE + "/api/v6/playlist/detail?id=" + id + "&n="+(page==null?1000:64), cookie);
         JSONObject p = root.optJSONObject("playlist");
         if (p == null) throw new IOException("歌单不存在或无法访问");
         Playlist out = new Playlist();
@@ -235,10 +237,13 @@ final class Netease {
             }
         }
         if (order.isEmpty()) order.addAll(byId.keySet());
-        ArrayList<Long> missing = new ArrayList<>();
-        for (Long songId : order) if (!byId.containsKey(songId)) missing.add(songId);
-        for (int start = 0; start < missing.size(); start += 80) {
-            int end = Math.min(missing.size(), start + 80);
+        for(int from=0;from<order.size();){
+            NetworkGate.check();
+            int to=Math.min(order.size(),from+(from==0?64:120));
+            ArrayList<Long> missing=new ArrayList<>();
+            for(int i=from;i<to;i++)if(!byId.containsKey(order.get(i)))missing.add(order.get(i));
+            if(!missing.isEmpty()){
+            int start=0,end=missing.size();
             StringBuilder list = new StringBuilder("[");
             for (int i = start; i < end; i++) {
                 if (i > start) list.append(',');
@@ -253,10 +258,15 @@ final class Netease {
                     if (t != null) byId.put(t.id, t);
                 }
             }
-        }
-        for (Long songId : order) {
-            Track t = byId.get(songId);
-            if (t != null && !t.name.isEmpty()) out.tracks.add(t);
+            }
+            List<OnlineTrack> added=new ArrayList<>();
+            for(int i=from;i<to;i++){
+                Track t=byId.get(order.get(i));if(t==null||t.name.isEmpty())continue;
+                out.tracks.add(t);
+                if(page!=null)added.add(OnlineTrack.netease(t.id,t.name,t.artist,t.album,t.durationMs,t.coverUrl,false));
+            }
+            if(page!=null)page.append(added,Math.max(out.declaredTotal,order.size()),to==order.size());
+            from=to;
         }
         if (out.tracks.isEmpty()) throw new IOException("歌单里没有可读取的歌曲");
         return out;
@@ -298,34 +308,72 @@ final class Netease {
         return resolve(track, cookie, DownloadOptions.Quality.EXHIGH, DownloadOptions.Format.ORIGINAL);
     }
 
+    /** 播放专用快速单档解析（避免 Handoff 分级回退时重复发 4×3 次请求导致超时误报没音源）。 */
+    static Source resolveForPlayback(Track track, String cookie, DownloadOptions.Quality quality) throws IOException {
+        AtomicBoolean trialSeen=new AtomicBoolean();
+        String safeCookie = PlaylistLink.cookie(cookie);
+        DownloadOptions.Quality q = quality == null ? DownloadOptions.Quality.EXHIGH : quality;
+        String targetLevel = q.apiLevel;
+        String targetEnc = q.isLosslessOrAbove() ? "flac" : "mp3";
+        ArrayList<DownloadOptions.RequestSpec> specs = new ArrayList<>();
+        specs.add(new DownloadOptions.RequestSpec(targetLevel, targetEnc));
+        if (!"exhigh".equals(targetLevel)) specs.add(new DownloadOptions.RequestSpec("exhigh", "mp3"));
+        if (!"standard".equals(targetLevel)) specs.add(new DownloadOptions.RequestSpec("standard", "mp3"));
+        IOException lastErr = null;
+        for (DownloadOptions.RequestSpec spec : specs) {
+            try {
+                Source s = fetchPlayUrl(track.id, safeCookie, spec.level, spec.encodeType, targetLevel,trialSeen);
+                if (s != null) return s;
+            } catch (IOException e) {
+                lastErr = e;
+            }
+        }
+        if (trialSeen.get()) throw new IOException("仅提供试听片段（需要登录或会员）");
+        if (lastErr != null) throw lastErr;
+        throw new IOException("没有可用的完整音源（可能无版权或已下架）");
+    }
+
+    static Source single(long id,String cookie,DownloadOptions.Quality q)throws IOException{
+        AtomicBoolean trial=new AtomicBoolean();
+        Source s=fetchPlayUrl(id,PlaylistLink.cookie(cookie),q.apiLevel,q.isLosslessOrAbove()?"flac":"mp3",q.apiLevel,trial);
+        if(s==null)throw new IOException(trial.get()?"仅提供试听片段":"此音质暂不可用");
+        return s;
+    }
+
+    private static Source fetchPlayUrl(long trackId, String cookie, String level, String encodeType, String targetLevel,AtomicBoolean trial) throws IOException {
+        String ids = URLEncoder.encode("[" + trackId + "]", "UTF-8");
+        JSONObject root = json(BASE + "/api/song/enhance/player/url/v1?ids=" + ids
+                + "&level=" + level + "&encodeType=" + encodeType, cookie);
+        JSONArray data = root.optJSONArray("data");
+        if (data == null || data.length() == 0) return null;
+        JSONObject item = data.optJSONObject(0);
+        if (item == null) return null;
+        String url = item.optString("url", "");
+        if (url == null || url.isEmpty()) return null;
+        if (!item.isNull("freeTrialInfo")) { trial.set(true); return null; }
+        if (url.startsWith("http://")) url = "https://" + url.substring(7);
+        if (!url.startsWith("https://")) return null;
+        Source source = new Source();
+        source.url = url;
+        source.level = item.optString("level", level);
+        source.type = item.optString("type", encodeType).toLowerCase(Locale.ROOT);
+        source.fellBack = !source.level.equalsIgnoreCase(targetLevel);
+        source.size = item.optLong("size", 0);
+        source.br = item.optInt("br", 0);
+        return source;
+    }
+
     static Source resolve(Track track, String cookie,
                           DownloadOptions.Quality quality, DownloadOptions.Format format) throws IOException {
-        boolean trialSeen = false;
+        AtomicBoolean trialSeen=new AtomicBoolean();
+        String safeCookie = PlaylistLink.cookie(cookie);
         List<DownloadOptions.RequestSpec> plan = DownloadOptions.requestPlan(quality, format);
         String targetLevel = quality == null ? DownloadOptions.Quality.EXHIGH.apiLevel : quality.apiLevel;
         for (DownloadOptions.RequestSpec spec : plan) {
-            String ids = URLEncoder.encode("[" + track.id + "]", "UTF-8");
-            JSONObject root = json(BASE + "/api/song/enhance/player/url/v1?ids=" + ids
-                    + "&level=" + spec.level + "&encodeType=" + spec.encodeType, cookie);
-            JSONArray data = root.optJSONArray("data");
-            if (data == null || data.length() == 0) continue;
-            JSONObject item = data.optJSONObject(0);
-            if (item == null) continue;
-            String url = item.optString("url", "");
-            if (url == null || url.isEmpty()) continue;
-            if (!item.isNull("freeTrialInfo")) { trialSeen = true; continue; }
-            if (url.startsWith("http://")) url = "https://" + url.substring(7);
-            if (!url.startsWith("https://")) continue;
-            Source source = new Source();
-            source.url = url;
-            source.level = item.optString("level", spec.level);
-            source.type = item.optString("type", spec.encodeType).toLowerCase(Locale.ROOT);
-            source.fellBack = !source.level.equalsIgnoreCase(targetLevel);
-            source.size = item.optLong("size", 0);
-            source.br = item.optInt("br", 0);
-            return source;
+            Source source = fetchPlayUrl(track.id, safeCookie, spec.level, spec.encodeType, targetLevel,trialSeen);
+            if (source != null) return source;
         }
-        throw new IOException(trialSeen ? "仅提供试听片段（需要登录或会员）" : "没有可下载的完整音源（可能已下架或无版权）");
+        throw new IOException(trialSeen.get() ? "仅提供试听片段（需要登录或会员）" : "没有可下载的完整音源（可能已下架或无版权）");
     }
 
     static long download(String url, String cookie, File destination) throws IOException {
@@ -337,9 +385,9 @@ final class Netease {
         if (url.startsWith("http://")) url = "https://" + url.substring(7);
         HttpURLConnection connection = null;
         try {
-            connection = openFollowingRedirects(url, cookie, 60000, "audio/*,*/*;q=0.8", cancelled);
+            connection = openFollowingRedirects(url, "", 60000, "audio/*,*/*;q=0.8", cancelled);
             int code = connection.getResponseCode();
-            if (code != 200 && code != 206) throw new IOException("音频下载失败（HTTP " + code + "）");
+            if (code != 200) throw new IOException("音频下载失败（HTTP " + code + "）");
             long expected = connection.getContentLengthLong();
             if (expected > MAX_AUDIO) throw new IOException("音频文件过大");
             long total = 0;
@@ -348,7 +396,7 @@ final class Netease {
                 int n;
                 while ((n = in.read(buffer)) > 0) {
                     if (cancelled != null && cancelled.get()) throw new IOException("任务已取消");
-                    total += n;
+                    NetworkGate.check();total += n;
                     if (total > MAX_AUDIO) throw new IOException("音频文件过大");
                     out.write(buffer, 0, n);
                 }
@@ -364,7 +412,7 @@ final class Netease {
     private static JSONObject json(String url, String cookie) throws IOException {
         HttpURLConnection connection = null;
         try {
-            connection = openFollowingRedirects(url, cookie, 30000, "application/json, text/plain, */*", null);
+            connection = openFollowingRedirects(url, cookie, 15000, "application/json, text/plain, */*", null);
             int code = connection.getResponseCode();
             InputStream in = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
             String body = text(in, 8 * 1024 * 1024);
@@ -419,8 +467,9 @@ final class Netease {
 
     private static HttpURLConnection open(URL url, String cookie, int readTimeout, String accept) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(readTimeout);
+        NetworkGate.register(connection);
+        connection.setConnectTimeout(url.getPath().contains("lyric")?4000:10000);
+        connection.setReadTimeout(url.getPath().contains("lyric")?6000:readTimeout);
         connection.setInstanceFollowRedirects(false);
         connection.setUseCaches(false);
         connection.setRequestProperty("User-Agent", UA);
@@ -442,5 +491,28 @@ final class Netease {
             }
             return new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
+    }
+
+    static List<RemotePlaylist> discover(String raw){
+        String cookie=PlaylistLink.cookie(raw);
+        List<RemotePlaylist> result=new ArrayList<>();
+        try{
+            JSONObject root=json(BASE+"/api/v3/discovery/recommend/songs",cookie),data=root.optJSONObject("data");
+            JSONArray songs=data==null?root.optJSONArray("recommend"):data.optJSONArray("dailySongs");
+            RemotePlaylist day=new RemotePlaylist(OnlineTrack.Platform.NETEASE,0,"每日推荐","网易云","",0,false);
+            if(songs!=null)for(int i=0;i<songs.length();i++){
+                Track t=readTrack(songs.optJSONObject(i));if(t==null)continue;
+                day.tracks.add(OnlineTrack.netease(t.id,t.name,t.artist,t.album,t.durationMs,t.coverUrl,false));
+            }
+            if(!day.tracks.isEmpty()){day.trackCount=day.tracks.size();day.coverUrl=day.tracks.get(0).coverUrl;result.add(day);}
+        }catch(Exception ignored){}
+        try{
+            JSONArray rows=json(BASE+"/api/personalized/playlist?limit=6",cookie).optJSONArray("result");
+            if(rows!=null)for(int i=0;i<rows.length()&&result.size()<6;i++){
+                JSONObject row=rows.optJSONObject(i);if(row==null||row.optLong("id")<=0)continue;
+                result.add(new RemotePlaylist(OnlineTrack.Platform.NETEASE,row.optLong("id"),row.optString("name"),"网易云",row.optString("picUrl"),row.optInt("trackCount"),false));
+            }
+        }catch(Exception ignored){}
+        return result;
     }
 }
