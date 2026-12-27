@@ -985,7 +985,7 @@ final class Studio {
     void panel(String name, float open) {
         hits.clear(); lower = h;
         float cl = Spring.clamp(open, 0f, 1f);
-        g.fill(0, 0, w, h, 0, Spring.withAlpha(0xff000000, 0.62f * cl));
+        g.fill(0, 0, w, h, 0, Spring.withAlpha(0xff000000, 0.72f * cl));
         boolean custom = name.equals("custom"), queue = name.equals("queue"), quality = name.equals("quality");
         boolean playlistView = name.equals("playlistView"), onlineAction = name.equals("onlineAction");
         boolean pickPlaylist = name.equals("pickPlaylist"), extPlaylist = name.equals("extPlaylist");
@@ -1000,7 +1000,7 @@ final class Studio {
         float wanted;
         if (name.equals("sound")) wanted = 740;
         else if (quality) wanted = 430;
-        else if (onlineAction) wanted = 392;
+        else if (onlineAction) wanted = 406;
         else if (pickPlaylist) wanted = Math.min(480, 178 + 86 * ((lib.playlists.size() + 2) / 2));
         else if (settings) wanted = h - top - 52;
         else if (downloads) wanted = Math.min(h - top - 64, 210 + 70 * Math.max(2, downloadQueue.items.size()));
@@ -1056,7 +1056,7 @@ final class Studio {
             quickTile(20, cy, tw, 68, HEART, "收藏喜欢", Theme.CORAL, "oaLike");
             quickTile(20 + tw + gap, cy, tw, 68, LIB, "加入歌单", Theme.TEXT_PRIMARY, "oaPlaylist");
             quickTile(20 + (tw + gap) * 2, cy, tw, 68, ADD, "缓存此曲", Theme.TEXT_PRIMARY, "oaCache");
-            cy += 84;
+            cy += 92;
             // 4 段单曲偏好音源选择器（真实反映当前歌曲偏好）
             left("此曲优先音源", 24, cy + 8, 11.5f, true, Theme.TEXT_TERTIARY, w - 48);
             cy += 22;

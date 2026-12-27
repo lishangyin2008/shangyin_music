@@ -16,8 +16,8 @@ final class Theme {
     static final int SURFACE_CARD_HI = 0x24ffffff;
     static final int SURFACE_GLASS_TOP = 0x5c2a2e3a; // 更通透液态玻璃悬浮栏（~36% 不透明）
     static final int SURFACE_GLASS_BOT = 0x7212141e; // (~45% 不透明)
-    static final int SHEET_GLASS_TOP = 0xb4191b24;   // 弹层玻璃（~70% 不透明，透出底层氛围）
-    static final int SHEET_GLASS_BOT = 0xcc0d0e16;   // (~80% 不透明)
+    static final int SHEET_GLASS_TOP = 0xde161822;   // 弹层厚磨砂玻璃（透出氛围色且不干扰文字阅读）
+    static final int SHEET_GLASS_BOT = 0xed0c0d15;   // (~93% 底部渐暗保障高对比)
     static final int HAIRLINE = 0x1cffffff;          // 极细分割线 / 玻璃棱边
     static final int HAIRLINE_TOP = 0x86ffffff;      // 折射高光顶边
     static final int HAIRLINE_BOT = 0x26dbe8ff;      // 冷雾底边反光
