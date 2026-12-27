@@ -2,8 +2,10 @@ package studio.flow;
 
 import android.app.Activity;
 import android.content.*;
+import android.content.pm.PackageManager;
 import android.graphics.*;
 import android.os.*;
+import android.text.InputType;
 import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
@@ -21,7 +23,22 @@ public final class Main extends Activity {
     boolean resumed,transferring;
     final Handler main=new Handler(Looper.getMainLooper());
     final ArrayList<Integer> pendingCopies=new ArrayList<>();
+    final ArrayList<Uri> pendingNcm=new ArrayList<>();
+    String pendingPlaylist="",pendingCookie="";
     private final Runnable clearStatus=()->{if(ui!=null){ui.status="";canvas.invalidate();}};
+    final Runnable downloadTick=new Runnable(){public void run(){
+        main.removeCallbacks(this);
+        if(!resumed||ui==null)return;
+        if(DownloadService.running){
+            main.removeCallbacks(clearStatus);
+            ui.status=DownloadService.status==null?"":DownloadService.status;
+            canvas.invalidate();
+            main.postDelayed(this,400);
+        }else if(DownloadService.generation>DownloadService.handled){
+            DownloadService.handled=DownloadService.generation;
+            finishDownload();
+        }
+    }};
     private final Runnable tick=new Runnable(){public void run(){
         if(!resumed||media==null)return;
         canvas.invalidate();
@@ -34,6 +51,7 @@ public final class Main extends Activity {
             root.removeAllViews();root.addView(canvas);
             media.changed=()->{main.removeCallbacks(tick);tick.run();};
             canvas.requestApplyInsets();
+            main.removeCallbacks(downloadTick);downloadTick.run();
             if(awaiting!=null){Runnable r=awaiting;awaiting=null;r.run();}
         }
         public void onServiceDisconnected(ComponentName n){media=null;}
@@ -53,8 +71,8 @@ public final class Main extends Activity {
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);out.putIntegerArrayList("outgoing",pendingCopies);
     }
-    @Override protected void onResume(){super.onResume();resumed=true;tick.run();}
-    @Override protected void onPause(){resumed=false;main.removeCallbacks(tick);super.onPause();}
+    @Override protected void onResume(){super.onResume();resumed=true;tick.run();main.removeCallbacks(downloadTick);downloadTick.run();}
+    @Override protected void onPause(){resumed=false;main.removeCallbacks(tick);main.removeCallbacks(downloadTick);super.onPause();}
     @Override protected void onDestroy(){
         main.removeCallbacksAndMessages(null);
         if(media!=null)media.changed=null;
@@ -104,6 +122,59 @@ public final class Main extends Activity {
     void notice(String message){
         ui.status=message;canvas.invalidate();main.removeCallbacks(clearStatus);main.postDelayed(clearStatus,3000);
     }
+    void finishDownload(){
+        if(ui==null||media==null||isDestroyed())return;
+        ArrayList<Song> done=DownloadService.results;
+        for(Song s:done){
+            int j=lib.add(s);Song record=lib.songs.get(j);
+            record.art=-1-j;
+            if(Files.art.get(s)!=null)Files.art.put(record,Files.art.get(s));
+        }
+        DownloadService.results=new ArrayList<>();
+        media.store();
+        ui.status="";
+        if(!done.isEmpty()&&ui.tab!=3){ui.tab=2;ui.filter=0;ui.scroll=0;}
+        canvas.invalidate();
+        String title=DownloadService.reportTitle.isEmpty()?"任务完成":DownloadService.reportTitle;
+        String message=DownloadService.report.isEmpty()?"任务已结束":DownloadService.report;
+        new android.app.AlertDialog.Builder(this).setTitle(title).setMessage(message)
+            .setPositiveButton("知道了",null).show();
+    }
+    void keepTree(Uri tree){
+        try{getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}catch(Exception ignored){}
+    }
+    ArrayList<Uri> collectUris(Intent intent){
+        ArrayList<Uri> uris=new ArrayList<>();
+        ClipData clips=intent.getClipData();
+        if(clips!=null){
+            for(int i=0;i<clips.getItemCount();i++)if(clips.getItemAt(i).getUri()!=null)uris.add(clips.getItemAt(i).getUri());
+        }else if(intent.getData()!=null)uris.add(intent.getData());
+        return uris;
+    }
+    void askNotify(){
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},101);
+    }
+    void playlistPrompt(){
+        float d=getResources().getDisplayMetrics().density;
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding((int)(20*d),(int)(6*d),(int)(20*d),0);
+        TextView tip=new TextView(this);tip.setText("粘贴网易云歌单链接（分享文本和歌单 ID 也可以）");tip.setTextSize(13);tip.setTextColor(Studio.SECOND);
+        EditText link=new EditText(this);link.setSingleLine(true);link.setHint("https://music.163.com/playlist?id=…");
+        link.setTextColor(Studio.WHITE);link.setHintTextColor(Studio.SECOND);link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+        EditText cookie=new EditText(this);cookie.setSingleLine(true);cookie.setHint("登录 Cookie（可选，MUSIC_U=…）");
+        cookie.setTextColor(Studio.WHITE);cookie.setHintTextColor(Studio.SECOND);
+        box.addView(tip);box.addView(link);box.addView(cookie);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("下载网易云歌单").setView(box)
+            .setNegativeButton("取消",null).setPositiveButton("下一步：选择文件夹",null).create();
+        dialog.setOnShowListener(x->dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String text=link.getText().toString().trim();
+            if(PlaylistLink.playlistId(text)<0){Toast.makeText(this,"请粘贴有效的网易云歌单链接",Toast.LENGTH_SHORT).show();return;}
+            pendingPlaylist=text;pendingCookie=cookie.getText().toString();
+            dialog.dismiss();pick(6);
+        }));
+        dialog.show();
+    }
     private void openQueue(int id,List<Integer> from){
         if(!lib.songs.get(id).playable()){notice("清单记录还没有匹配的本地音频");return;}
         lib.setQueue(from);media.play(id);showSheet("");
@@ -120,6 +191,8 @@ public final class Main extends Activity {
             case "back":onBackPressed();break;
             case "all":ui.tab=2;ui.filter=0;ui.scroll=0;break;
             case "input":input();break;
+            case "playlist":showSheet("");playlistPrompt();break;
+            case "ncm":showSheet("");pick(7);break;
             case "clear":ui.query="";ui.scroll=0;break;
             case "like":
                 Song s=lib.songs.get(value);s.liked=!s.liked;media.store();break;
@@ -169,9 +242,10 @@ public final class Main extends Activity {
     }
     void pick(int mode){
         try{
-            Intent i=new Intent(mode==4?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_OPEN_DOCUMENT);
-            if(mode!=4)i.addCategory(Intent.CATEGORY_OPENABLE).setType((mode==1||mode==5)?"audio/*":"*/*")
-                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,mode==1||mode==5);
+            boolean tree=mode==4||mode==6||mode==8;
+            Intent i=new Intent(tree?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_OPEN_DOCUMENT);
+            if(!tree)i.addCategory(Intent.CATEGORY_OPENABLE).setType((mode==1||mode==5)?"audio/*":"*/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,mode==1||mode==5||mode==7);
             startActivityForResult(i,mode);
         }catch(ActivityNotFoundException ex){notice("系统没有可用的文件选择器");}
     }
@@ -183,6 +257,27 @@ public final class Main extends Activity {
     }
     void receive(int code,Intent intent){
         Uri one=intent.getData();
+        if(code==6){
+            if(one==null||pendingPlaylist.isEmpty())return;
+            keepTree(one);
+            String playlist=pendingPlaylist,cookie=pendingCookie;
+            pendingPlaylist="";pendingCookie="";
+            if(!DownloadService.startPlaylist(this,playlist,cookie,one)){notice("已有下载任务正在进行");return;}
+            askNotify();main.removeCallbacks(downloadTick);downloadTick.run();return;
+        }
+        if(code==7){
+            ArrayList<Uri> picked=collectUris(intent);
+            if(picked.isEmpty())return;
+            for(Uri u:picked)try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+            pendingNcm.clear();pendingNcm.addAll(picked);
+            pick(8);return;
+        }
+        if(code==8){
+            if(one==null||pendingNcm.isEmpty())return;
+            keepTree(one);
+            if(!DownloadService.startNcm(this,new ArrayList<>(pendingNcm),one)){notice("已有下载任务正在进行");return;}
+            pendingNcm.clear();askNotify();main.removeCallbacks(downloadTick);downloadTick.run();return;
+        }
         if(code==4){
             if(one==null||pendingCopies.isEmpty())return;
             ArrayList<Files.Copy> batch=new ArrayList<>();
@@ -202,11 +297,7 @@ public final class Main extends Activity {
                     });
                 }).show();return;
         }
-        ArrayList<Uri> uris=new ArrayList<>();
-        ClipData clips=intent.getClipData();
-        if(clips!=null){
-            for(int i=0;i<clips.getItemCount();i++)uris.add(clips.getItemAt(i).getUri());
-        }else if(one!=null)uris.add(one);
+        ArrayList<Uri> uris=collectUris(intent);
         if(uris.isEmpty())return;
         notice("正在读取…");
         Files.worker.execute(()->{

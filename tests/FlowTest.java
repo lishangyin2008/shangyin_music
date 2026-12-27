@@ -5,6 +5,8 @@ import studio.flow.Library.Song;
 import studio.flow.Library.FileRef;
 import javax.imageio.ImageIO;
 import java.io.File;
+import javax.crypto.Cipher;
+import javax.crypto.spec.SecretKeySpec;
 
 public final class FlowTest {
     static int checks;
@@ -18,6 +20,69 @@ public final class FlowTest {
     }
     static List<Song> fixture(String name,int origin)throws Exception{
         return Library.parse(java.nio.file.Files.readString(Paths.get("examples",name+"-demo.csv")),origin);
+    }
+    static byte[] aes(byte[] data,byte[] key,boolean encrypt)throws Exception{
+        Cipher c=Cipher.getInstance("AES/ECB/PKCS5Padding");
+        c.init(encrypt?Cipher.ENCRYPT_MODE:Cipher.DECRYPT_MODE,new SecretKeySpec(key,"AES"));
+        return c.doFinal(data);
+    }
+    static byte[] frameMask(byte[] key){
+        byte[] box=new byte[256];for(int i=0;i<256;i++)box[i]=(byte)i;
+        int j=0;for(int i=0;i<256;i++){j=(j+(box[i]&255)+(key[i%key.length]&255))&255;byte s=box[i];box[i]=box[j];box[j]=s;}
+        byte[] mask=new byte[256];
+        for(int i=0;i<256;i++){int index=(i+1)&255;int a=box[index]&255;mask[i]=box[(a+(box[(a+index)&255]&255))&255];}
+        return mask;
+    }
+    static void le(java.io.ByteArrayOutputStream out,int v){
+        out.write(v&255);out.write((v>>8)&255);out.write((v>>16)&255);out.write((v>>24)&255);
+    }
+    static byte[] ncmFixture(byte[] audio,String json,byte[] cover)throws Exception{
+        byte[] core={0x68,0x7A,0x48,0x52,0x41,0x6D,0x73,0x6F,0x35,0x6B,0x49,0x6E,0x62,0x61,0x78,0x57};
+        byte[] metaKey={0x23,0x31,0x34,0x6C,0x6A,0x6B,0x5F,0x21,0x5C,0x5D,0x26,0x30,0x55,0x3C,0x27,0x28};
+        byte[] stream="0123456789abcdef".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] keyPlain=("neteasecloudmusic"+new String(stream,java.nio.charset.StandardCharsets.UTF_8)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] keyData=aes(keyPlain,core,true);for(int i=0;i<keyData.length;i++)keyData[i]^=0x64;
+        byte[] metaPlain=("music:"+json).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] meta=java.util.Base64.getEncoder().encode(aes(metaPlain,metaKey,true));
+        byte[] prefix="163 key(Don't modify):".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        check(prefix.length==22,"ncm metadata prefix");
+        byte[] block=new byte[prefix.length+meta.length];
+        System.arraycopy(prefix,0,block,0,prefix.length);System.arraycopy(meta,0,block,prefix.length,meta.length);
+        for(int i=0;i<block.length;i++)block[i]^=0x63;
+        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+        out.write("CTENFDAM".getBytes(java.nio.charset.StandardCharsets.US_ASCII));out.write(0);out.write(0);
+        le(out,keyData.length);out.write(keyData);le(out,block.length);out.write(block);
+        out.write(new byte[5]);le(out,cover.length);le(out,cover.length);out.write(cover);
+        byte[] mask=frameMask(stream);
+        for(int i=0;i<audio.length;i++)out.write(audio[i]^mask[i&255]);
+        return out.toByteArray();
+    }
+    static void verifyNcmAndLinks()throws Exception{
+        check(PlaylistLink.playlistId("https://music.163.com/playlist?id=3778678")==3778678L,"playlist link");
+        check(PlaylistLink.playlistId("https://music.163.com/#/playlist?id=3778678&userid=1")==3778678L,"playlist fragment link");
+        check(PlaylistLink.playlistId("分享歌单: https://y.music.163.com/m/playlist?id=3778678&userid=123 (来自@网易云音乐)")==3778678L,"playlist share text");
+        check(PlaylistLink.playlistId("3778678")==3778678L,"playlist id");
+        check(PlaylistLink.playlistId("not a link")==-1,"invalid playlist link");
+        check(PlaylistLink.cookie("abc").equals("MUSIC_U=abc"),"cookie value");
+        check(PlaylistLink.cookie(" MUSIC_U=abc; __csrf=def ").equals("MUSIC_U=abc; __csrf=def"),"cookie header");
+        check(PlaylistLink.cookie("Cookie: MUSIC_U=abc").equals("MUSIC_U=abc"),"cookie prefix");
+        byte[] audio=new byte[150000];audio[0]='f';audio[1]='L';audio[2]='a';audio[3]='C';
+        for(int i=4;i<audio.length;i++)audio[i]=(byte)(i*31+7);
+        String json="{\"musicName\":\"测试歌\",\"artist\":[[\"歌手A\",1],[\"歌手B\",2]],\"album\":\"测试专辑\",\"duration\":12345,\"bitrate\":320000,\"format\":\"flac\"}";
+        byte[] blob=ncmFixture(audio,json,new byte[]{(byte)0xff,(byte)0xd8,(byte)0xff,(byte)0xe0,1,2,3,4});
+        java.nio.file.Path dir=java.nio.file.Files.createTempDirectory("flow-ncm-test");
+        Ncm.Result result=Ncm.decrypt(new java.io.ByteArrayInputStream(blob),dir.toFile(),"fallback.ncm");
+        try{
+            check(result.ext.equals("flac"),"ncm output format");
+            check(result.title.equals("测试歌"),"ncm title");
+            check(result.artist.equals("歌手A / 歌手B"),"ncm artists");
+            check(result.album.equals("测试专辑"),"ncm album");
+            check(result.durationMs==12345&&result.bitrate==320,"ncm duration and bitrate");
+            check(java.util.Arrays.equals(audio,java.nio.file.Files.readAllBytes(result.file.toPath())),"ncm audio bytes");
+            check(Ncm.sniff(result.file).equals("flac"),"ncm sniff");
+        }finally{
+            result.file.delete();java.nio.file.Files.deleteIfExists(dir);
+        }
     }
     static void verifyData()throws Exception{
         Library lib=new Library();
@@ -82,6 +147,11 @@ public final class FlowTest {
         for(Studio.Hit t:ui.hits)check(t.y+t.h<=h&&t.w>0,"control visible "+t.key);
         ui.player=false;ui.tab=1;Preview.screen(ui,w,h,1);
         check(ui.at(110,26+90).equals("input"),"search");
+        ui.player=false;ui.tab=2;ui.sheet="import";Preview.screen(ui,w,h,1);
+        check(ui.at(w/2f,ui.sheetY+85+59+23).equals("playlist"),"playlist download button");
+        check(ui.at(w/2f,ui.sheetY+85+118+23).equals("ncm"),"ncm decrypt button");
+        for(Studio.Hit t:ui.hits)if(t.key.equals("playlist")||t.key.equals("ncm"))check(t.y>=ui.top&&t.y+t.h<=h,"import button visible "+t.key);
+        ui.sheet="";ui.tab=0;
     }
     static void verifyInsets(int top,int bottom){
         int w=412,h=892;
@@ -101,6 +171,7 @@ public final class FlowTest {
     }
     public static void main(String[] args)throws Exception{
         verifyData();Preview.covers=ImageIO.read(new File("app/src/main/assets/covers.png"));
+        verifyNcmAndLinks();
         for(int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}})verifyLayout(size[0],size[1]);
         verifyInsets(24,48);
         verifyInsets(36,16);

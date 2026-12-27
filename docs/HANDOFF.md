@@ -1,6 +1,6 @@
 # 工程交接手册
 
-适用版本 0.1.2　·　Android　·　2026-12-27
+适用版本 0.2.0　·　Android　·　2026-12-27
 
 接手先看 [SYNC.md](../SYNC.md) 与 [验证报告](QA.md)，再看 [策划书](PLAN.md) 和 [音源移植研究](PORTING.md)。请在现有项目上迭代，保持用户已有的收藏与首页布局。
 
@@ -35,6 +35,7 @@ bash tools/motion.sh
 
 - build.sh 将未压缩 MP3 放进 APK，便于 AssetFileDescriptor 按偏移读取。它使用 aapt2、javac、d8、zipalign、apksigner，生成 out/android/Flow.apk。
 - check-apk.sh 另需 Python 3。检查签名、对齐、包信息、权限白名单、资源内容与 MP3 的存储形式。发布时同步更新 Manifest 与 app/build.gradle 的版本。
+- 没有可用的 Bash 时，`python tools/check_apk.py out/android/Flow.apk` 执行同样的离线检查；readme_apk.py 会优先调用它。两者都需要 `JAVA_HOME` 和 `ANDROID_SDK_ROOT`（或 `ANDROID_HOME`）。
 - render.sh 运行 [FlowTest](../tests/FlowTest.java)，随后刷新 docs/ui 下的 8 张图。桌面需要 Noto Sans CJK SC。若字体环境不同，提交前逐张检视预览变化。
 - motion.sh 通过 FFmpeg 和 libx264 输出 out/Flow-Motion.mp4。脚本模拟动作时序，不能用它判断真实帧率或响应时间。
 
@@ -64,6 +65,20 @@ README 第一屏放置 GitHub 下载直链和相对文件链接。使用仓库�
 | Files.java | 文档授权、媒体元数据、封面缓存与复制 | 不取全盘权限，目标文件同名跳过，失败只清理本次新建的文件 |
 | Playback.java | 前台服务、MediaSession、音频焦点和播放失败重试 | 旧回调不覆盖新曲，失焦、断开耳机、通知动作 |
 | State.java | 快照保存、恢复及异常回退 | 索引完整性、迁移前备份、空队列与无效 URI |
+| DownloadService.java | dataSync 前台服务：歌单逐首下载、NCM 多选解密、通知进度与结果汇总 | 后台线程、SAF 写入、失败跳过、完成前 running=false 的内存可见性 |
+| Netease.java | 网易云公开接口客户端：歌单、详情补齐、播放地址、音频下载 | API 变化、`freeTrialInfo` 跳过、只把 Cookie 发往 music.163.com |
+| Ncm.java | 纯 Java 流式 NCM 解密（AES-128-ECB 密钥/元数据、256 字节掩码） | 新容器字段、`metaLen=0`、异常长度上限、临时文件清理 |
+| PlaylistLink.java | 歌单链接/分享文本/纯 ID 解析与 Cookie 归一化 | `playlist?id=`、`/playlist/`、用户分享文本 |
+
+### 0.2.0 下载与解密数据流
+
+1. 资料库添加面板的“网易云歌单链接下载”打开 AlertDialog，输入链接和可选的 `MUSIC_U` Cookie；下一步用系统文件选择器选择输出文件夹，结果交给 `DownloadService`。
+2. `Netease.playlist` 读取 `/api/v6/playlist/detail?id=…&n=1000`，用 `trackIds` 排序，缺失的曲目详情从 `/api/song/detail` 批量补齐；`Netease.resolve` 依次尝试 `exhigh` 和 `standard`，跳过带 `freeTrialInfo` 的试听地址。
+3. 每首歌先下载到应用缓存，校验音频头，再通过 `Files.Tree` 写到用户选择的 SAF 文件夹；歌单文件名为 `0001 歌手 - 歌名.mp3`，同名已存在则跳过。可选的 `MUSIC_U` 只用于向 `music.163.com` 查接口，不发送给 CDN，也不落盘。
+4. NCM 入口多选本地文件，`Ncm.decrypt` 流式写到缓存，识别 FLAC/MP3/M4A/OGG/WAV 后写入所选文件夹并加入资料库。NCM 元数据只用于资料库和文件名，不重写音频的内嵌标签/封面。
+5. 成功后 `Main.finishDownload` 把 `DownloadService.results` 里的 Song 合并进 Library 并 `State.save`。`DownloadService.handled` 防止重复处理同一任务；下载服务进程死亡时未处理的进度与结果会丢，但已经写入文件夹的文件保留。
+
+0.2.0 使用新的预览签名（证书与 0.1.2 不同）；当前环境没有 0.1.2 的原始签名私钥，因此 0.2.0 不能覆盖安装 0.1.2。真实 Android 设备上的下载/解密验证尚未完成，详见 QA.md。
 
 可播放文件由系统文件选择器授予文档读取权。文件留在原位，应用持久化 content URI。外部移动文件或撤销授权可能使旧引用失效。应用私有 SharedPreferences 名为 library-v1，键为 snapshot。前四条是固定试听录音，其他录音按索引追加。deck、queue 和 history 引用索引，首版不支持直接删除、重排底层 songs 数组。最近播放最多 100 首。摄入大清单时需要评估界面线程上的索引与快照成本。
 

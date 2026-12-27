@@ -29,6 +29,14 @@ final class Files {
         return "本地音乐";
     }
     static int number(String value){try{return Math.max(0,Integer.parseInt(value));}catch(Exception e){return 0;}}
+    static String safeName(String raw,int max){
+        String s=raw==null?"":raw.trim().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]","_").replaceAll("\\s+"," ").trim();
+        s=s.replaceAll("[. ]+$","");
+        if(s.isEmpty())s="未命名";
+        if(s.length()>max)s=s.substring(0,max).trim();
+        if(s.isEmpty())s="未命名";
+        return s;
+    }
     static int fmt(MediaFormat f,String key){try{return f.getInteger(key);}catch(Exception e){return 0;}}
     static void cover(MediaMetadataRetriever r,Song song){
         try{
@@ -71,7 +79,7 @@ final class Files {
             if("audio/mpeg".equals(codec)&&(!file.toLowerCase(Locale.ROOT).endsWith(".mp3")||ex.getTrackCount()!=1))codec="audio/mp3-track";
             song.files.add(new FileRef(u.toString(),codec,rate,bits,kbps));
             cover(r,song);
-            cr.takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try{cr.takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
             return song;
         }finally{try{r.release();}catch(Exception ignored){}ex.release();}
     }
@@ -127,5 +135,50 @@ final class Files {
             }
         }
         return "复制 "+ok+" 首，跳过 "+skipped+" 首，失败 "+bad+" 首";
+    }
+    /** A user-picked document tree; writes are streamed and verified against the source size. */
+    static final class Tree {
+        final ContentResolver cr;
+        final Uri root,children;
+        final Set<String> names=new HashSet<>();
+        Tree(ContentResolver resolver,Uri tree)throws Exception{
+            cr=resolver;
+            String id=DocumentsContract.getTreeDocumentId(tree);
+            root=DocumentsContract.buildDocumentUriUsingTree(tree,id);
+            children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id);
+            try(Cursor c=cr.query(children,new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},null,null,null)){
+                if(c==null)throw new IOException("无法读取目标文件夹");
+                while(c.moveToNext())if(c.getString(0)!=null)names.add(c.getString(0).toLowerCase(Locale.ROOT));
+            }
+        }
+        boolean contains(String name){return names.contains(name.toLowerCase(Locale.ROOT));}
+        boolean containsBase(String base){
+            String key=base.toLowerCase(Locale.ROOT);
+            for(String ext:new String[]{".mp3",".flac",".m4a",".ogg",".wav"})if(names.contains(key+ext))return true;
+            return false;
+        }
+        String unique(String base,String ext){
+            String name=base+"."+ext;int n=1;
+            while(names.contains(name.toLowerCase(Locale.ROOT)))name=base+" ("+(n++)+")."+ext;
+            return name;
+        }
+        Uri write(String name,String mime,File source)throws Exception{
+            Uri dest=null;
+            try{
+                dest=DocumentsContract.createDocument(cr,root,mime,name);
+                if(dest==null)throw new IOException("无法创建目标文件");
+                try(InputStream in=new FileInputStream(source);OutputStream out=cr.openOutputStream(dest,"w")){
+                    if(out==null)throw new IOException("无法写入目标文件");
+                    byte[] buf=new byte[65536];int n;long total=0;
+                    while((n=in.read(buf))>0){out.write(buf,0,n);total+=n;}
+                    if(total!=source.length())throw new IOException("文件写入不完整");
+                }
+                names.add(name.toLowerCase(Locale.ROOT));
+                return dest;
+            }catch(Exception e){
+                if(dest!=null)try{DocumentsContract.deleteDocument(cr,dest);}catch(Exception ignored){}
+                throw e;
+            }
+        }
     }
 }

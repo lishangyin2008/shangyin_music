@@ -1,0 +1,237 @@
+package studio.flow;
+
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.json.*;
+
+/** Minimal NetEase web API client for playlist metadata and playable URLs. */
+final class Netease {
+    private static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    private static final String BASE = "https://music.163.com";
+    private static final int MAX_TRACKS = 3000;
+    private static final long MAX_AUDIO = 320L * 1024 * 1024;
+
+    static final class Track {
+        long id;
+        String name = "";
+        String artist = "";
+        String album = "";
+        String coverUrl = "";
+        int durationMs;
+    }
+
+    static final class Playlist {
+        long id;
+        String name = "";
+        int declaredTotal;
+        final ArrayList<Track> tracks = new ArrayList<>();
+    }
+
+    static final class Source {
+        String url = "";
+        String level = "";
+        long size;
+        int br;
+    }
+
+    private Netease() {}
+
+    static Playlist playlist(String input, String cookie) throws IOException {
+        long id = PlaylistLink.playlistId(input);
+        if (id < 0) throw new IOException("请粘贴网易云歌单链接（含 playlist?id=…）或歌单 ID");
+        JSONObject root = json(BASE + "/api/v6/playlist/detail?id=" + id + "&n=1000", cookie);
+        JSONObject p = root.optJSONObject("playlist");
+        if (p == null) throw new IOException("歌单不存在或无法访问");
+        Playlist out = new Playlist();
+        out.id = id;
+        out.name = p.optString("name", "网易云歌单");
+        out.declaredTotal = p.optInt("trackCount", 0);
+        Map<Long, Track> byId = new LinkedHashMap<>();
+        JSONArray tracks = p.optJSONArray("tracks");
+        if (tracks != null) {
+            for (int i = 0; i < tracks.length(); i++) {
+                Track t = readTrack(tracks.optJSONObject(i));
+                if (t != null) byId.put(t.id, t);
+            }
+        }
+        ArrayList<Long> order = new ArrayList<>();
+        JSONArray ids = p.optJSONArray("trackIds");
+        if (ids != null) {
+            for (int i = 0; i < ids.length() && order.size() < MAX_TRACKS; i++) {
+                JSONObject item = ids.optJSONObject(i);
+                if (item != null && item.optLong("id", 0) > 0) order.add(item.optLong("id"));
+            }
+        } else if (tracks != null) {
+            for (int i = 0; i < tracks.length() && order.size() < MAX_TRACKS; i++) {
+                JSONObject item = tracks.optJSONObject(i);
+                if (item != null && item.optLong("id", 0) > 0) order.add(item.optLong("id"));
+            }
+        }
+        if (order.isEmpty()) order.addAll(byId.keySet());
+        ArrayList<Long> missing = new ArrayList<>();
+        for (Long songId : order) if (!byId.containsKey(songId)) missing.add(songId);
+        for (int start = 0; start < missing.size(); start += 80) {
+            int end = Math.min(missing.size(), start + 80);
+            StringBuilder list = new StringBuilder("[");
+            for (int i = start; i < end; i++) {
+                if (i > start) list.append(',');
+                list.append(missing.get(i));
+            }
+            list.append(']');
+            JSONObject detail = json(BASE + "/api/song/detail?ids=" + URLEncoder.encode(list.toString(), "UTF-8"), cookie);
+            JSONArray songs = detail.optJSONArray("songs");
+            if (songs != null) {
+                for (int i = 0; i < songs.length(); i++) {
+                    Track t = readTrack(songs.optJSONObject(i));
+                    if (t != null) byId.put(t.id, t);
+                }
+            }
+        }
+        for (Long songId : order) {
+            Track t = byId.get(songId);
+            if (t != null && !t.name.isEmpty()) out.tracks.add(t);
+        }
+        if (out.tracks.isEmpty()) throw new IOException("歌单里没有可读取的歌曲");
+        return out;
+    }
+
+    private static Track readTrack(JSONObject o) {
+        if (o == null) return null;
+        long id = o.optLong("id", 0);
+        if (id <= 0) return null;
+        Track t = new Track();
+        t.id = id;
+        t.name = o.optString("name", "");
+        JSONArray artists = o.optJSONArray("ar");
+        if (artists == null) artists = o.optJSONArray("artists");
+        if (artists != null) {
+            StringBuilder names = new StringBuilder();
+            for (int i = 0; i < artists.length(); i++) {
+                JSONObject a = artists.optJSONObject(i);
+                String name = a == null ? "" : a.optString("name", "");
+                if (name.isEmpty()) continue;
+                if (names.length() > 0) names.append(" / ");
+                names.append(name);
+            }
+            t.artist = names.toString();
+        }
+        JSONObject album = o.optJSONObject("al");
+        if (album == null) album = o.optJSONObject("album");
+        if (album != null) {
+            t.album = album.optString("name", "");
+            String pic = album.optString("picUrl", "");
+            if (pic.startsWith("http://")) pic = "https://" + pic.substring(7);
+            t.coverUrl = pic;
+        }
+        t.durationMs = o.optInt("dt", o.optInt("duration", 0));
+        return t;
+    }
+
+    static Source resolve(Track track, String cookie) throws IOException {
+        boolean trialSeen = false;
+        for (String level : new String[]{"exhigh", "standard"}) {
+            String ids = URLEncoder.encode("[" + track.id + "]", "UTF-8");
+            JSONObject root = json(BASE + "/api/song/enhance/player/url/v1?ids=" + ids
+                    + "&level=" + level + "&encodeType=mp3", cookie);
+            JSONArray data = root.optJSONArray("data");
+            if (data == null || data.length() == 0) continue;
+            JSONObject item = data.optJSONObject(0);
+            if (item == null) continue;
+            String url = item.optString("url", "");
+            if (url == null || url.isEmpty()) continue;
+            if (!item.isNull("freeTrialInfo")) { trialSeen = true; continue; }
+            if (url.startsWith("http://")) url = "https://" + url.substring(7);
+            if (!url.startsWith("https://")) continue;
+            Source source = new Source();
+            source.url = url;
+            source.level = item.optString("level", level);
+            source.size = item.optLong("size", 0);
+            source.br = item.optInt("br", 0);
+            return source;
+        }
+        throw new IOException(trialSeen ? "仅提供试听片段（需要登录或会员）" : "没有可下载的完整音源（可能已下架或无版权）");
+    }
+
+    static long download(String url, String cookie, File destination) throws IOException {
+        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) throw new IOException("音频地址无效");
+        if (url.startsWith("http://")) url = "https://" + url.substring(7);
+        HttpURLConnection connection = null;
+        try {
+            connection = open(url, cookie, 60000);
+            connection.setRequestProperty("Accept", "audio/*,*/*;q=0.8");
+            connection.setRequestProperty("Accept-Encoding", "identity");
+            int code = connection.getResponseCode();
+            if (code != 200 && code != 206) throw new IOException("音频下载失败（HTTP " + code + "）");
+            long expected = connection.getContentLengthLong();
+            if (expected > MAX_AUDIO) throw new IOException("音频文件过大");
+            long total = 0;
+            try (InputStream in = connection.getInputStream(); FileOutputStream out = new FileOutputStream(destination)) {
+                byte[] buffer = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buffer)) > 0) {
+                    total += n;
+                    if (total > MAX_AUDIO) throw new IOException("音频文件过大");
+                    out.write(buffer, 0, n);
+                }
+            }
+            if (total == 0) throw new IOException("音频内容为空");
+            if (expected > 0 && total != expected) throw new IOException("音频下载不完整");
+            return total;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static JSONObject json(String url, String cookie) throws IOException {
+        HttpURLConnection connection = null;
+        try {
+            connection = open(url, cookie, 30000);
+            connection.setRequestProperty("Accept", "application/json, text/plain, */*");
+            connection.setRequestProperty("Accept-Encoding", "identity");
+            int code = connection.getResponseCode();
+            InputStream in = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
+            String body = text(in, 8 * 1024 * 1024);
+            if (code != 200) throw new IOException("网易云接口返回 HTTP " + code);
+            if (body.startsWith("\ufeff")) body = body.substring(1);
+            JSONObject root = new JSONObject(body.trim());
+            int apiCode = root.optInt("code", 0);
+            if (apiCode != 0 && apiCode != 200) throw new IOException("网易云接口返回错误（" + apiCode + "）");
+            return root;
+        } catch (JSONException e) {
+            throw new IOException("网易云接口返回内容无法解析", e);
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("网络连接失败", e);
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static HttpURLConnection open(String url, String cookie, int readTimeout) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(readTimeout);
+        connection.setInstanceFollowRedirects(true);
+        connection.setUseCaches(false);
+        connection.setRequestProperty("User-Agent", UA);
+        connection.setRequestProperty("Referer", "https://music.163.com/");
+        if (cookie != null && !cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
+        return connection;
+    }
+
+    private static String text(InputStream in, int limit) throws IOException {
+        if (in == null) return "";
+        try (InputStream input = in; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = input.read(buffer)) > 0) {
+                out.write(buffer, 0, n);
+                if (out.size() > limit) throw new IOException("响应内容过大");
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+}

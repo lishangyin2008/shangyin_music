@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import xml.etree.ElementTree as ET
 
 os.chdir(Path(__file__).resolve().parents[1])
@@ -17,9 +18,10 @@ args = parser.parse_args()
 
 
 def read(path):
+    p = Path(path)
     if args.staged:
-        return subprocess.check_output(["git", "show", ":" + str(path)])
-    return Path(path).read_bytes()
+        return subprocess.check_output(["git", "show", ":" + p.as_posix()])
+    return p.read_bytes()
 
 
 android = "{http://schemas.android.com/apk/res/android}"
@@ -42,7 +44,9 @@ if text.count(start) != 1 or text.count(end) != 1 or end not in rest or len(befo
 
 apk = Path("downloads") / ("Flow-" + version + ".apk")
 if args.update:
-    subprocess.run(["bash", "tools/check-apk.sh", "out/android/Flow.apk"], check=True)
+    checker = "tools/check_apk.py" if Path("tools/check_apk.py").exists() else "tools/check-apk.sh"
+    command = [sys.executable, checker, "out/android/Flow.apk"] if checker.endswith(".py") else ["bash", checker, "out/android/Flow.apk"]
+    subprocess.run(command, check=True)
     data = read("out/android/Flow.apk")
     apk.parent.mkdir(exist_ok=True)
     if apk.exists() and read(apk) != data:

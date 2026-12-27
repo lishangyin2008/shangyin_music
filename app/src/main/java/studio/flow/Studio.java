@@ -354,7 +354,7 @@ final class Studio {
         if(custom){for(int i=0;i<lib.songs.size();i++)if(lib.songs.get(i).playable())items.add(i);}
         if(queue)items.addAll(lib.queue);
         float foot=h-nav-71;
-        sheetY=Math.max(top+36,h-foot-(quality?348:queue||custom?150+66*items.size():330));
+        sheetY=Math.max(top+36,h-foot-(quality?348:queue||custom?150+66*items.size():430));
         hit(0,0,w,sheetY,"dismiss","关闭");
         float y=sheetY;
         glass(0,y,w,h-y+33,30,0xff242934,0xff111218);
@@ -384,9 +384,11 @@ final class Studio {
             left("下次播放优先选用已有版本，缺少时保留实际音质。",23,y+56,12,false,SECOND,w-44);
         }else{
             button(20,y,w-40,"本地音频   ·   可多选","audio",true);
-            button(20,y+59,w-40,"导入网易云歌单 CSV","netease",false);
-            button(20,y+118,w-40,"导入 QQ 音乐清单 CSV","qq",false);
-            left("清单只含曲目信息，匹配本地文件后可播放。",23,y+198,13,false,SECOND,w-46);
+            button(20,y+59,w-40,"网易云歌单链接下载","playlist",false);
+            button(20,y+118,w-40,"解密 NCM 文件","ncm",false);
+            button(20,y+177,w-40,"导入网易云歌单 CSV","netease",false);
+            button(20,y+236,w-40,"导入 QQ 音乐清单 CSV","qq",false);
+            left("歌单下载与解密需要联网，结果保存到你选择的文件夹。",23,y+300,12.5f,false,SECOND,w-46);
         }
     }
 }
