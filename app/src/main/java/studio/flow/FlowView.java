@@ -371,7 +371,7 @@ final class FlowView extends View {
         Library.Song cur=ui.lib.now();
         ui.currentLocal=cur.demo()||!cur.files.isEmpty();
         ui.currentCached=!ui.currentLocal&&StreamCache.isCached(activity,cur);
-        ui.currentCaching=media.cachingCurrent;
+        ui.currentCaching=media.downloads.busy(cur);
 
         ui.draw(brush,getWidth()/scale,getHeight()/scale,head/scale,foot/scale);
         cv.restore();brush.cv=null;

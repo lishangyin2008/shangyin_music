@@ -20,8 +20,7 @@ final class Handoff {
     private Future<?> work;
     private AtomicBoolean activeCancel = new AtomicBoolean(false);
     private MediaPlayer standby;
-    private FileInputStream standbyFd;
-    private long generation;
+    private volatile long generation;
     private int nextId = -1;
     private long nextQueue;
     private Runnable timeout;
@@ -47,15 +46,7 @@ final class Handoff {
         }
         nextId = -1; preloading = false;
         if (standby != null) { try { standby.release(); } catch (Exception ignored) {} standby = null; }
-        closeFd();
         host.switching = false;
-    }
-
-    private void closeFd() {
-        if (standbyFd != null) {
-            try { standbyFd.close(); } catch (Exception ignored) {}
-            standbyFd = null;
-        }
     }
 
     void begin(boolean swap) {
@@ -68,23 +59,16 @@ final class Handoff {
         desired = host.lib.prefer;
         ArrayList<QualityPlan.Choice> list = new ArrayList<>(QualityPlan.options(host.lib, song, Prefs.get(host).globalSourceOrder));
         // 若存在用户已主动缓存的离线完整音频，作为本地高优先级候选（即使处于仅本地离线模式也直接可播）
-        File cached = StreamCache.find(host, song);
-        if (cached != null && !song.demo()) {
-            QualityPlan.Choice cacheChoice = new QualityPlan.Choice(-100, 0, extTier(StreamCache.formatExt(cached)));
-            if (Prefs.get(host).globalSourceOrder == 3 || song.preferredSource == Library.LOCAL || song.files.isEmpty()) {
-                list.add(0, cacheChoice);
-            } else {
-                list.add(cacheChoice);
-            }
+        if(song.neteaseId>0&&!host.offline())list.add(new QualityPlan.Choice(-1,1,0));
+        StreamCache.Entry e=StreamCache.get(song);
+        if(e!=null){
+            QualityPlan.Choice cache=new QualityPlan.Choice(-100,0,e.tier);
+            if(!swap||host.offline()||song.preferredSource==Library.LOCAL||e.tier==desired)list.add(0,cache);
+            else list.add(cache);
         }
         plan = new ArrayDeque<>(list);
         host.switching = hot;
         advance();
-    }
-
-    private static int extTier(String ext) {
-        if ("flac".equals(ext) || "alac".equals(ext) || "wav".equals(ext)) return 2;
-        return 1;
     }
 
     private void advance() {
@@ -101,13 +85,12 @@ final class Handoff {
         final long g = generation;
         if (c.provider == 0) {
             if (c.index == -100) {
-                File cached = StreamCache.find(host, song);
-                if (cached == null) { retry(g); return; }
-                String ext = StreamCache.formatExt(cached).toUpperCase(Locale.ROOT);
-                prepareLocalFile(g, c, cached, "本地缓存", ext.isEmpty() ? "音频" : ext, extTier(StreamCache.formatExt(cached)));
+                StreamCache.Entry cached=StreamCache.get(song);
+                if(cached==null){retry(g);return;}
+                prepareLocalFile(g,c,cached.file,"本地缓存",cached.details,cached.tier);
                 return;
             }
-            if (swap && !host.online && host.lib.activeFile == c.index && host.ready) {
+            if (swap && !host.usingCache && !host.online && host.lib.activeFile == c.index && host.ready) {
                 host.switching = false; host.changedQuality(true); return;
             }
             FileRef f = song.fileAt(c.index);
@@ -130,14 +113,14 @@ final class Handoff {
             retry(g); return;
         }
         limit(g, 12000);
-        work = resolver.submit(() -> {
+        work = resolver.submit(NetworkGate.scoped(() -> {
             try {
                 DownloadOptions.Quality q = DownloadOptions.Quality.values()[Math.max(0, Math.min(3, c.quality))];
                 final MusicProvider.StreamSource s;
                 if (c.provider == 1) {
                     Netease.Track nt = new Netease.Track();
                     nt.id = track.neteaseId; nt.name = track.title;
-                    Netease.Source ns = Netease.resolveForPlayback(nt, auth, q);
+                    Netease.Source ns = Netease.single(nt.id, auth, q);
                     s = new MusicProvider.StreamSource(ns.url, ns.level, ns.type, ns.br, ns.fellBack);
                 } else {
                     s = provider.resolve(track, auth, q.apiLevel, c.quality > 1 ? "flac" : "mp3");
@@ -150,15 +133,13 @@ final class Handoff {
                     accept(g, c, provider, s);
                 });
             } catch (Exception e) {
-                String msg = e.getMessage();
-                if (msg != null && !msg.trim().isEmpty()) {
-                    lastError = provider.displayName() + "：" + msg.trim();
-                } else if (lastError.isEmpty()) {
-                    lastError = provider.displayName() + "：暂无法获取音源";
-                }
-                retry(g);
+                String reason=NetworkGate.reason(e);
+                host.main.post(()->{
+                    if(g!=generation)return;
+                    lastError=provider.displayName()+" · "+reason;advance();
+                });
             }
-        });
+        }));
     }
 
     private void accept(long g, QualityPlan.Choice c, MusicProvider provider, MusicProvider.StreamSource s) {
@@ -167,6 +148,9 @@ final class Handoff {
         if (actual < c.quality && hasBetterTierPending(actual)) {
             int slot = actual > 0 ? actual : 0;
             resolved.put(c.provider * 10 + slot, s);
+            boolean included=false;
+            for(QualityPlan.Choice alt:plan)if(alt.provider==c.provider&&alt.quality==slot)included=true;
+            if(!included)plan.addLast(new QualityPlan.Choice(-1,c.provider,slot));
             retry(g); return;
         }
         String description = s.ext.toUpperCase(Locale.ROOT) + (s.br > 0 ? " · " + s.br / 1000 + " kbps" : "");
@@ -188,7 +172,7 @@ final class Handoff {
                 advance();
             }
         };
-        host.main.postDelayed(timeout, ms);
+        host.main.postDelayed(timeout, Math.max(1,Math.min(ms,deadline-android.os.SystemClock.elapsedRealtime())));
     }
 
     private void retry(long g) { host.main.post(() -> { if (g == generation) advance(); }); }
@@ -218,14 +202,12 @@ final class Handoff {
         if (g != generation) return;
         limit(g, 12000);
         try {
-            closeFd();
-            final MediaPlayer p = new MediaPlayer();
+                final MediaPlayer p = new MediaPlayer();
             standby = p;
             p.setAudioAttributes(host.attrs);
             p.setOnErrorListener((m, a, b) -> { if (g == generation && m == standby) retry(g); return true; });
             p.setOnPreparedListener(m -> onPrepared(g, m, c, null, label, details, tier, true));
-            standbyFd = new FileInputStream(file);
-            p.setDataSource(standbyFd.getFD());
+            try(FileInputStream input=new FileInputStream(file)){p.setDataSource(input.getFD());}
             p.prepareAsync();
         } catch (Exception e) {
             retry(g);
@@ -272,32 +254,32 @@ final class Handoff {
                                       String label, String details, int tier) {
         if (g != generation || Prefs.get(host).globalSourceOrder == 3) { retry(g); return; }
         if (standby != null) { try { standby.release(); } catch (Exception ignored) {} standby = null; }
-        closeFd();
         if (!hot) { host.activeSourceLabel = "正在缓冲 " + label; host.refresh(); }
         limit(g, 24000);
         final AtomicBoolean cancelFlag = new AtomicBoolean(false);
         activeCancel = cancelFlag;
-        final String ext = (source.ext == null || source.ext.isEmpty()) ? "mp3" : source.ext.toLowerCase(Locale.ROOT);
-        final File temp = new File(host.getCacheDir(), "online_stream_" + c.provider + "_" + Math.abs(source.url.hashCode()) + "." + ext);
-        work = resolver.submit(() -> {
-            try {
-                if (!temp.isFile() || temp.length() < 4096) {
-                    StreamCache.downloadToTemp(host, source.url, c.provider, temp, cancelFlag);
-                }
-                if (cancelFlag.get() || g != generation) return;
-                host.main.post(() -> {
-                    if (g != generation || cancelFlag.get()) return;
-                    trimTempStreamCache(temp);
-                    prepareLocalFile(g, c, temp, label + " · 缓存流", details, tier);
+        final int expected=song.time;
+        work=resolver.submit(NetworkGate.scoped(()->{
+            File part=null;
+            try{
+                part=File.createTempFile("online_stream_",".part",host.getCacheDir());
+                StreamCache.downloadToTemp(host,source.url,c.provider,part,cancelFlag);
+                StreamCache.inspect(part,expected);
+                if(cancelFlag.get()||g!=generation){part.delete();return;}
+                final File temp=part;
+                trimTempStreamCache(temp);
+                host.main.post(()->{
+                    if(g!=generation||cancelFlag.get()){temp.delete();return;}
+                    prepareLocalFile(g,c,temp,label+" · 缓存流",details,tier);
                 });
-            } catch (Exception e) {
-                temp.delete();
-                if (!cancelFlag.get()) {
-                    if (lastError.isEmpty()) lastError = label + "：流媒体缓冲失败";
-                    retry(g);
-                }
+            }catch(Exception e){
+                if(part!=null)part.delete();
+                host.main.post(()->{
+                    if(g!=generation||cancelFlag.get())return;
+                    lastError=label+" · 流媒体缓冲失败";advance();
+                });
             }
-        });
+        }));
     }
 
     private void trimTempStreamCache(File keep) {
@@ -327,7 +309,7 @@ final class Handoff {
             int duration = m.getDuration();
             if (duration <= 0) { retry(g); return; }
             // 仅拦截真正的短试听片段（30s/45s 预览），允许正常版本间 4–6 秒元数据偏差
-            if (source != null && ((duration <= 46000 && song.time >= 65000) || (song.time >= 60000 && duration < song.time * 0.55f))) {
+            if ((source!=null||fromCache)&&!QualityPlan.complete(duration,song.time)) {
                 lastError = label + "：仅返回试听片段";
                 retry(g); return;
             }
@@ -362,11 +344,8 @@ final class Handoff {
             mp.setOnSeekCompleteListener(null);
             standby = null;
             boolean wasHot = hot;
-            FileInputStream fdKeep = standbyFd;
-            standbyFd = null;
             cancel();
             host.adopt(mp, c, label, details, tier, wasHot, false);
-            if (fdKeep != null) host.attachFd(fdKeep);
         } catch (RuntimeException e) {
             retry(g);
         }
@@ -376,7 +355,7 @@ final class Handoff {
 
     void preload() {
         Library l = host.lib;
-        if (preloading || host.switching || !host.ready || !host.playing || !host.rack.profile.gapless || l.mode != 0 || l.queue.size() < 2) return;
+        if (host.usb.enabled || preloading || host.switching || !host.ready || !host.playing || !host.rack.profile.gapless || l.mode != 0 || l.queue.size() < 2) return;
         int id = l.adjacent(1);
         Song next = l.songs.get(id);
         List<QualityPlan.Choice> choices = QualityPlan.options(l, next, Prefs.get(host).globalSourceOrder);

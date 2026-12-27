@@ -394,6 +394,7 @@ public final class Main extends Activity {
         DownloadQueue queue=Prefs.get(this).downloadQueue;
         DownloadQueue.Task first=null;ArrayList<Long> ids=new ArrayList<>();
         for(DownloadQueue.Task t:queue.snapshot()){
+            if(t.cache())continue;
             if(id!=null&&!id.equals(t.id))continue;
             if(id==null&&(resume?t.state!=DownloadQueue.PAUSED&&t.state!=DownloadQueue.QUEUED:t.state!=DownloadQueue.FAILED))continue;
             if(first==null)first=t;
@@ -474,7 +475,7 @@ public final class Main extends Activity {
             case "follow":ui.stage.follow();break;
             case "lyric":ui.stage.jump();media.seek(value);break;
             case "cacheCurrent":
-                media.cacheCurrentSong(()->{syncPrefsToUi();if(canvas!=null)canvas.invalidate();});
+                media.cacheSong(lib.now());
                 break;
             case "addCurrentPlaylist":pickPlaylistForSong(lib.current);break;
             case "importLyrics":showSheet("");lyricSong=lib.current;pick(12);break;
@@ -500,8 +501,9 @@ public final class Main extends Activity {
             }
             case "cycleSourceOrder":{
                 Prefs p=Prefs.get(this);p.globalSourceOrder=(p.globalSourceOrder+1)%4;p.save();
+                NetworkGate.offline(p.globalSourceOrder==3);
                 syncPrefsToUi();scheduleOnlineSearch();
-                if(p.globalSourceOrder==3){if(DownloadService.running)DownloadService.requestCancel(this);lastExtSyncKey="";ui.onlineResults.clear();ui.extLoading=false;}
+                if(p.globalSourceOrder==3){media.downloads.stopAll();if(DownloadService.running)DownloadService.requestCancel(this);lastExtSyncKey="";ui.onlineResults.clear();ui.extLoading=false;}
                 else {CoverLoader.clearFailed();syncAccountFlag();}
                 media.reloadLyrics();
                 if(media.ready||media.isPlaying())media.changeQuality(lib.prefer);
@@ -548,6 +550,7 @@ public final class Main extends Activity {
                 DownloadQueue.Task dt=p.downloadQueue.find(arg);
                 if(dt!=null){
                     if(dt.state==DownloadQueue.DONE){p.downloadQueue.remove(arg);notice("已移除记录");}
+                    else if(dt.cache())media.downloads.action(dt);
                     else if(!DownloadService.running)retryDownloads(dt.id,true);
                     else if(dt.state==DownloadQueue.RUNNING){DownloadService.requestPauseToggle(this);notice("当前曲目处理完后生效");}
                     else if(!p.downloadQueue.togglePause(arg))notice("本批结束后可重试");
@@ -633,7 +636,7 @@ public final class Main extends Activity {
                     int sIdx=lib.addOnline(ui.pendingOnlineTrack);
                     if(sIdx>=0){
                         media.store();showSheet("");
-                        media.cacheSong(lib.songs.get(sIdx),()->{syncPrefsToUi();if(canvas!=null)canvas.invalidate();});
+                        media.cacheSong(lib.songs.get(sIdx));
                     }
                 }
                 break;
