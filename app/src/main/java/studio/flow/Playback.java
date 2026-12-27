@@ -9,16 +9,29 @@ import android.media.session.*;
 import android.net.Uri;
 import android.os.*;
 import android.widget.Toast;
+import java.io.*;
+import java.net.*;
 import java.util.*;
+import java.util.concurrent.*;
 import studio.flow.Library.Song;
 import studio.flow.Library.FileRef;
+import studio.flow.auth.AuthManager;
+import studio.flow.provider.MusicProvider;
+import studio.flow.provider.OnlineTrack;
 
-/** The main looper owns playback. Only granted documents and packaged audio can be opened. */
+/**
+ * 统一播放服务（本地文档 + 内置试听 + 双平台自动音源切换在线播放）。
+ * 每次切歌分配递增 playToken，过期异步解析/准备回调绝不覆盖新曲。
+ */
 public final class Playback extends Service {
     static final String CHANNEL="flow-playback";
     static final int NOTE=10;
+    private static final ExecutorService ONLINE_POOL=Executors.newSingleThreadExecutor();
+
     Library lib;
     Runnable changed;
+    volatile String activeSourceLabel="";
+    private volatile int playToken;
     private MediaSession session;
     private MediaPlayer player;
     private AudioManager manager;
@@ -45,8 +58,10 @@ public final class Playback extends Service {
         return START_NOT_STICKY;
     }
     @Override public void onCreate(){
-        super.onCreate();lib=State.load(this);
-        try(java.io.InputStream input=getAssets().open("covers.png")){
+        super.onCreate();
+        AuthManager.get(this);
+        lib=State.load(this);
+        try(InputStream input=getAssets().open("covers.png")){
             BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=2;
             Bitmap all=BitmapFactory.decodeStream(input,null,options);
             int n=all.getWidth()/2;
@@ -65,7 +80,7 @@ public final class Playback extends Service {
                     boolean active=isPlaying();pauseInternal(false);interrupted=active;
                 }else if(change==AudioManager.AUDIOFOCUS_LOSS)pause();
             },main).build();
-        session=new MediaSession(this,"Flow");
+        session=new MediaSession(this,"ShangyinMusic");
         session.setCallback(new MediaSession.Callback(){
             @Override public void onPlay(){resume();}
             @Override public void onPause(){pause();}
@@ -82,17 +97,50 @@ public final class Playback extends Service {
         else registerReceiver(unplug,filter);
         for(int i:lib.deck)fetchArt(i);
         if(!lib.deck.contains(lib.current))fetchArt(lib.current);
+        updateDefaultSourceLabel();
+    }
+    private void updateDefaultSourceLabel(){
+        Song s=lib.now();
+        activeSourceLabel=s.demo()?"内置试听":s.files.isEmpty()?(s.hasOnline()?"在线音源":"仅清单"):"本地播放";
     }
     void fetchArt(int id){
-        Song s=lib.songs.get(id);if(s.demo()||!s.playable())return;
-        String uri=s.files.get(0).uri;
-        Files.worker.execute(()->{Files.loadCover(this,s,uri);main.post(()->{if(changed!=null)changed.run();});});
+        if(id<0||id>=lib.songs.size())return;
+        Song s=lib.songs.get(id);
+        if(s.demo()||Files.art.get(s)!=null)return;
+        if(!s.files.isEmpty()){
+            String uri=s.files.get(0).uri;
+            Files.worker.execute(()->{Files.loadCover(this,s,uri);main.post(()->{if(changed!=null)changed.run();});});
+        }else if(s.coverUrl!=null&&s.coverUrl.startsWith("https://")){
+            String url=s.coverUrl;
+            Files.worker.execute(()->{
+                HttpURLConnection conn=null;
+                try{
+                    conn=(HttpURLConnection)new URL(url).openConnection();
+                    conn.setConnectTimeout(8000);conn.setReadTimeout(10000);
+                    conn.setInstanceFollowRedirects(true);
+                    if(conn.getResponseCode()!=200)return;
+                    try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                        byte[] buf=new byte[8192];int n;
+                        while((n=in.read(buf))>0){out.write(buf,0,n);if(out.size()>4*1024*1024)return;}
+                        byte[] raw=out.toByteArray();
+                        BitmapFactory.Options op=new BitmapFactory.Options();op.inJustDecodeBounds=true;
+                        BitmapFactory.decodeByteArray(raw,0,raw.length,op);
+                        op.inJustDecodeBounds=false;op.inSampleSize=1;
+                        while(Math.max(op.outWidth,op.outHeight)/op.inSampleSize>640)op.inSampleSize*=2;
+                        Bitmap bm=BitmapFactory.decodeByteArray(raw,0,raw.length,op);
+                        if(bm!=null)Files.art.put(s,bm);
+                    }
+                    main.post(()->{if(changed!=null)changed.run();});
+                }catch(Exception ignored){}
+                finally{if(conn!=null)conn.disconnect();}
+            });
+        }
     }
     void store(){State.save(this,lib);}
     boolean isPlaying(){return playing||requested;}
     int duration(){
         if(ready&&player!=null)try{return Math.max(1,player.getDuration());}catch(Exception ignored){}
-        return lib.now().time;
+        return Math.max(1,lib.now().time);
     }
     int pos(){
         if(ready&&player!=null)try{return player.getCurrentPosition();}catch(Exception ignored){}
@@ -120,13 +168,14 @@ public final class Playback extends Service {
     void play(int id){play(id,0);}
     void play(int id,int startPos){
         if(id<0||id>=lib.songs.size()||!lib.songs.get(id).playable())return;
+        final int token=++playToken;
         releasePlayer();requested=true;interrupted=false;pendingSeek=Math.max(0,startPos);
         lib.current=id;lib.activeFile=0;
         if(!lib.queue.contains(id))lib.queue.add(id);
         fetchArt(id);
         promote();
         if(!getFocus()){pause();return;}
-        attempt(lib.candidates(lib.now()),0);
+        attemptLocal(token,lib.candidates(lib.now()),0);
     }
     private void promote(){
         session.setActive(true);
@@ -138,28 +187,26 @@ public final class Playback extends Service {
             try{startForeground(NOTE,notification());foreground=true;}catch(RuntimeException ignored){}
         }
     }
-    private void attempt(ArrayList<Integer> order,int k){
+    private void attemptLocal(final int token,final ArrayList<Integer> order,final int k){
+        if(token!=playToken)return;
         releasePlayer();
+        Song s=lib.now();
         if(k>=order.size()){
+            // 本地文件全部不可用或纯在线条目 → 自动尝试双平台在线音源切换
+            if(s.hasOnline()){
+                attemptOnlineProviders(token,s,buildOnlineProviders(s),0,"");
+                return;
+            }
             finishPlayback();
-            Toast.makeText(this,"本地版本均不可用，请重新选择文件",Toast.LENGTH_LONG).show();return;
+            Toast.makeText(this,"本地版本均不可用，请重新选择文件",Toast.LENGTH_LONG).show();
+            return;
         }
-        Song s=lib.now();lib.activeFile=order.get(k);
+        lib.activeFile=order.get(k);
         FileRef file=s.files.get(lib.activeFile);
+        activeSourceLabel=s.demo()?"内置试听":"本地播放";
         final MediaPlayer mp=new MediaPlayer();player=mp;
-        Runnable fail=()->{if(mp==player)attempt(order,k+1);};
-        mp.setAudioAttributes(attrs);
-        mp.setOnErrorListener((m,what,extra)->{main.post(fail);return true;});
-        mp.setOnPreparedListener(m->{
-            if(mp!=player)return;
-            ready=true;s.time=duration();
-            if(pendingSeek>0)seek(pendingSeek);
-            if(requested)startReady();else publish();
-        });
-        mp.setOnCompletionListener(m->{
-            if(m!=player||!ready||!playing)return;
-            if(lib.mode==1)play(lib.current);else next(1);
-        });
+        Runnable fail=()->{if(token==playToken&&mp==player)attemptLocal(token,order,k+1);};
+        attachListeners(token,mp,s,fail);
         try{
             if(s.demo()){
                 try(AssetFileDescriptor afd=getAssets().openFd(file.uri.substring(6))){
@@ -170,13 +217,98 @@ public final class Playback extends Service {
             mp.prepareAsync();publish();
         }catch(Exception e){main.post(fail);}
     }
+
+    private ArrayList<MusicProvider> buildOnlineProviders(Song s){
+        ArrayList<MusicProvider> list=new ArrayList<>(2);
+        if(s.neteaseId>0)list.add(Netease.provider());
+        if(s.qqMid!=null&&!s.qqMid.isEmpty())list.add(QqMusic.provider());
+        return list;
+    }
+
+    private void attemptOnlineProviders(final int token,final Song s,
+                                        final ArrayList<MusicProvider> providers,final int idx,final String lastErr){
+        if(token!=playToken)return;
+        if(idx>=providers.size()){
+            finishPlayback();
+            String msg=lastErr.isEmpty()?"在线音源均不可用（可能需要登录/会员或已下架）":"无法播放："+lastErr;
+            Toast.makeText(this,msg,Toast.LENGTH_LONG).show();
+            return;
+        }
+        final MusicProvider prov=providers.get(idx);
+        final String cookie=AuthManager.get(this).cookie(prov.platform());
+        activeSourceLabel=(idx>0?"已切换 ":"正在连接 ")+prov.displayName();
+        publish();
+        ONLINE_POOL.execute(()->{
+            MusicProvider.StreamSource stream=null;
+            String err="";
+            try{
+                OnlineTrack ot=new OnlineTrack();
+                ot.title=s.name;ot.artist=s.artist;ot.album=s.album;ot.durationMs=s.time;
+                ot.neteaseId=s.neteaseId;ot.qqMid=s.qqMid==null?"":s.qqMid;
+                stream=prov.resolve(ot,cookie,"exhigh","mp3");
+            }catch(Exception e){
+                err=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();
+            }
+            final MusicProvider.StreamSource resolved=stream;
+            final String finalErr=err;
+            main.post(()->{
+                if(token!=playToken)return;
+                if(resolved==null||resolved.url.isEmpty()){
+                    attemptOnlineProviders(token,s,providers,idx+1,finalErr);
+                    return;
+                }
+                if(idx>0){
+                    Toast.makeText(this,"已自动切换至 "+prov.displayName(),Toast.LENGTH_SHORT).show();
+                }
+                startOnlineUrl(token,s,prov,resolved,providers,idx);
+            });
+        });
+    }
+
+    private void startOnlineUrl(final int token,final Song s,final MusicProvider prov,
+                                final MusicProvider.StreamSource stream,
+                                final ArrayList<MusicProvider> providers,final int idx){
+        if(token!=playToken)return;
+        releasePlayer();
+        activeSourceLabel=prov.displayName()+"在线"+(stream.br>0?" · "+(stream.br/1000)+"k":"");
+        final MediaPlayer mp=new MediaPlayer();player=mp;
+        Runnable fail=()->{
+            if(token==playToken&&mp==player)attemptOnlineProviders(token,s,providers,idx+1,"音频流加载失败");
+        };
+        attachListeners(token,mp,s,fail);
+        try{
+            Map<String,String> headers=new HashMap<>();
+            headers.put("Referer",prov.platform()==OnlineTrack.Platform.NETEASE?"https://music.163.com/":"https://y.qq.com/");
+            // 严禁向 CDN 播放地址发送账号 Cookie
+            mp.setDataSource(this,Uri.parse(stream.url),headers);
+            mp.prepareAsync();publish();
+        }catch(Exception e){main.post(fail);}
+    }
+
+    private void attachListeners(final int token,final MediaPlayer mp,final Song s,final Runnable fail){
+        mp.setAudioAttributes(attrs);
+        mp.setOnErrorListener((m,what,extra)->{main.post(fail);return true;});
+        mp.setOnPreparedListener(m->{
+            if(token!=playToken||mp!=player)return;
+            ready=true;
+            try{int dur=mp.getDuration();if(dur>0)s.time=dur;}catch(Exception ignored){}
+            if(pendingSeek>0)seek(pendingSeek);
+            if(requested)startReady();else publish();
+        });
+        mp.setOnCompletionListener(m->{
+            if(token!=playToken||m!=player||!ready||!playing)return;
+            if(lib.mode==1)play(lib.current);else next(1);
+        });
+    }
+
     private void startReady(){
+        if(player==null)return;
         try{player.setVolume(1,1);player.start();}catch(RuntimeException e){pause();return;}
         playing=true;requested=false;lib.remember(lib.current);store();publish();
     }
     private void pauseInternal(boolean abandon){
         requested=false;interrupted=false;
-        if(playing&&ready)try{player.pause();}catch(Exception ignored){}
+        if(playing&&ready&&player!=null)try{player.pause();}catch(Exception ignored){}
         playing=false;
         if(hasFocus&&abandon){manager.abandonAudioFocusRequest(focus);hasFocus=false;}
         if(session.isActive())publish();
@@ -185,9 +317,10 @@ public final class Playback extends Service {
     void pause(){pauseInternal(true);}
     private void releasePlayer(){
         ready=false;playing=false;
-        MediaPlayer prior=player;player=null;if(prior!=null)prior.release();
+        MediaPlayer prior=player;player=null;if(prior!=null)try{prior.release();}catch(Exception ignored){}
     }
     private void finishPlayback(){
+        playToken++;
         pause();releasePlayer();pendingSeek=0;session.setActive(false);
         getSystemService(NotificationManager.class).cancel(NOTE);stopSelf();
         if(changed!=null)changed.run();
@@ -200,7 +333,7 @@ public final class Playback extends Service {
         return PendingIntent.getService(this,code,new Intent(this,Playback.class).setAction(action),PendingIntent.FLAG_IMMUTABLE);
     }
     private Bitmap image(){
-        Song s=lib.now();return s.demo()?album[s.art]:Files.art.get(s);
+        Song s=lib.now();return s.demo()?album[Math.max(0,Math.min(3,s.art))]:Files.art.get(s);
     }
     private Notification notification(){
         Song s=lib.now();

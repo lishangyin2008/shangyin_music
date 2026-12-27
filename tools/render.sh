@@ -3,8 +3,8 @@ set -eu
 cd "$(dirname "$0")/.."
 mkdir -p out/check
 sourceDir=app/src/main/java/studio/flow
-mapfile -t MATCH_SRCS < <(find "$sourceDir/match" -type f -name '*.java' | sort)
-SRCS=("$sourceDir"/{Spring,Studio,Library,Icons,Brush,Ncm,PlaylistLink,DownloadOptions,Mp3Encoder}.java "${MATCH_SRCS[@]}" tools/Preview.java tests/*Test.java)
+mapfile -t EXTRA_SRCS < <(find "$sourceDir/match" "$sourceDir/provider" -type f -name '*.java' | sort)
+SRCS=("$sourceDir"/{Spring,Studio,Library,Icons,Brush,Ncm,PlaylistLink,DownloadOptions,Mp3Encoder}.java "${EXTRA_SRCS[@]}" tools/Preview.java tests/*Test.java)
 if [[ -n "${ECJ:-}" ]]; then
   java -jar "$ECJ" -17 -encoding UTF-8 -cp app/libs/jump3r-1.0.5.jar -d out/check "${SRCS[@]}"
 else

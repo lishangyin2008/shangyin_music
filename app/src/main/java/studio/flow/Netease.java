@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.*;
+import studio.flow.provider.MusicProvider;
+import studio.flow.provider.OnlineTrack;
 
 /** Minimal NetEase web API client for playlist metadata and playable URLs. */
 final class Netease {
@@ -40,6 +42,57 @@ final class Netease {
     }
 
     private Netease() {}
+
+    static MusicProvider provider() {
+        return new MusicProvider() {
+            @Override public OnlineTrack.Platform platform() { return OnlineTrack.Platform.NETEASE; }
+            @Override public String displayName() { return "网易云音乐"; }
+            @Override public List<OnlineTrack> search(String keyword, int limit, String cookie) throws IOException {
+                return Netease.search(keyword, limit, cookie);
+            }
+            @Override public StreamSource resolve(OnlineTrack track, String cookie, String level, String format) throws IOException {
+                if (track == null || track.neteaseId <= 0) throw new IOException("缺少网易云曲目 ID");
+                Track t = new Track();
+                t.id = track.neteaseId;
+                t.name = track.title;
+                Source s = Netease.resolve(t, cookie,
+                    DownloadOptions.Quality.fromKey(level),
+                    DownloadOptions.Format.fromKey(format));
+                return new StreamSource(s.url, s.level, s.type, s.br, s.fellBack);
+            }
+        };
+    }
+
+    static List<OnlineTrack> search(String keyword, int limit, String cookie) throws IOException {
+        if (keyword == null || keyword.trim().isEmpty()) return Collections.emptyList();
+        int cap = Math.max(1, Math.min(30, limit));
+        String url = BASE + "/api/search/get/web?s=" + URLEncoder.encode(keyword.trim(), "UTF-8")
+            + "&type=1&limit=" + cap + "&offset=0";
+        JSONObject root = json(url, PlaylistLink.cookie(cookie));
+        JSONObject result = root.optJSONObject("result");
+        JSONArray songs = result == null ? null : result.optJSONArray("songs");
+        ArrayList<OnlineTrack> out = new ArrayList<>();
+        if (songs == null) return out;
+        for (int i = 0; i < songs.length(); i++) {
+            JSONObject o = songs.optJSONObject(i);
+            Track t = readTrack(o);
+            if (t == null || t.name.isEmpty()) continue;
+            int fee = o.optInt("fee", 0);
+            out.add(OnlineTrack.netease(t.id, t.name, t.artist, t.album, t.durationMs, t.coverUrl, fee == 1));
+        }
+        return out;
+    }
+
+    /** 验证网易云登录 Cookie，成功返回昵称，未登录/失效返回 null。 */
+    static String verifyAccount(String rawCookie) throws IOException {
+        String c = PlaylistLink.cookie(rawCookie);
+        if (c.isEmpty()) throw new IOException("请先填写 Cookie");
+        JSONObject root = json(BASE + "/api/nuser/account/get", c);
+        JSONObject profile = root.optJSONObject("profile");
+        if (profile == null) return null;
+        String nick = profile.optString("nickname", "");
+        return nick.isEmpty() ? null : nick;
+    }
 
     static Playlist playlist(String input, String cookie) throws IOException {
         long id = PlaylistLink.playlistId(input);

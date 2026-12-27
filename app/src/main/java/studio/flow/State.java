@@ -5,12 +5,13 @@ import org.json.*;
 import java.util.*;
 import studio.flow.Library.Song;
 import studio.flow.Library.FileRef;
+import studio.flow.Library.Playlist;
 
 /**
  * 资料库快照持久化：
  * - 写入前保留上一份通过校验的 snapshot_backup，防止单次异常清空用户数据；
- * - 读取主快照失败时自动尝试备份恢复，且绝不覆盖原始损坏数据；
- * - 兼容读取无 uid 字段的历史 library-v1 快照。
+ * - 持久化自建歌单（playlists）与在线平台关联 ID（neteaseId / qqMid / coverUrl）；
+ * - 100% 兼容读取历史 library-v1 / 0.2.x 快照。
  */
 final class State {
     private static final String PREFS="library-v1";
@@ -22,7 +23,7 @@ final class State {
     static void save(Context app,Library db){
         try{
             JSONObject doc=new JSONObject();
-            doc.put("version",2);
+            doc.put("version",3);
             doc.put("current",db.current).put("mode",db.mode).put("prefer",db.prefer);
             doc.put("deck",new JSONArray(db.deck)).put("history",new JSONArray(db.history)).put("queue",new JSONArray(db.queue));
             JSONArray songs=new JSONArray();
@@ -31,6 +32,9 @@ final class State {
                 if(s.uid!=null&&!s.uid.isEmpty())o.put("uid",s.uid);
                 if(!s.demo()){
                     o.put("name",s.name).put("artist",s.artist).put("album",s.album).put("duration",s.time).put("origins",s.origins);
+                    if(s.neteaseId>0)o.put("neteaseId",s.neteaseId);
+                    if(s.qqMid!=null&&!s.qqMid.isEmpty())o.put("qqMid",s.qqMid);
+                    if(s.coverUrl!=null&&!s.coverUrl.isEmpty())o.put("coverUrl",s.coverUrl);
                     JSONArray files=new JSONArray();
                     for(FileRef f:s.files)files.put(new JSONArray().put(f.uri).put(f.codec).put(f.rate).put(f.bits).put(f.kbps));
                     o.put("files",files);
@@ -38,6 +42,15 @@ final class State {
                 songs.put(o);
             }
             doc.put("songs",songs);
+            JSONArray pls=new JSONArray();
+            for(Playlist p:db.playlists){
+                pls.put(new JSONObject()
+                    .put("id",p.id)
+                    .put("name",p.name)
+                    .put("createdAt",p.createdAt)
+                    .put("songIds",new JSONArray(p.songIds)));
+            }
+            doc.put("playlists",pls);
             SharedPreferences sp=app.getSharedPreferences(PREFS,0);
             String previous=sp.getString(KEY_MAIN,null);
             SharedPreferences.Editor ed=sp.edit();
@@ -69,6 +82,9 @@ final class State {
                     o.optInt("duration",0),-1-i,o.optInt("origins",0));
                 String uid=o.optString("uid","");
                 if(!uid.isEmpty())s.uid=uid;
+                s.neteaseId=o.optLong("neteaseId",0);
+                s.qqMid=o.optString("qqMid","");
+                s.coverUrl=o.optString("coverUrl","");
                 JSONArray arr=o.optJSONArray("files");
                 if(arr!=null){
                     for(int j=0;j<arr.length();j++){
@@ -81,15 +97,27 @@ final class State {
             }
             if(i<db.songs.size())db.songs.get(i).liked=o.optBoolean("liked",false);
         }
+        JSONArray pls=doc.optJSONArray("playlists");
+        if(pls!=null){
+            for(int i=0;i<pls.length();i++){
+                JSONObject po=pls.optJSONObject(i);
+                if(po==null)continue;
+                Playlist p=new Playlist(po.optString("id",""),po.optString("name","新建歌单"),po.optLong("createdAt",0));
+                JSONArray ids=po.optJSONArray("songIds");
+                if(ids!=null){
+                    for(int j=0;j<ids.length();j++){
+                        int sid=ids.optInt(j,-1);
+                        if(sid>=0&&sid<db.songs.size()&&!p.songIds.contains(sid))p.songIds.add(sid);
+                    }
+                }
+                db.playlists.add(p);
+            }
+        }
         indices(db,doc.getJSONArray("deck"),db.deck);
         indices(db,doc.getJSONArray("history"),db.history);
         indices(db,doc.getJSONArray("queue"),db.queue);
-        if(db.deck.isEmpty()){
-            for(int i=0;i<4;i++)db.deck.add(i);
-        }
-        if(db.queue.isEmpty()){
-            for(int i=0;i<db.songs.size();i++)if(db.songs.get(i).playable())db.queue.add(i);
-        }
+        if(db.deck.isEmpty())for(int i=0;i<4;i++)db.deck.add(i);
+        if(db.queue.isEmpty())for(int i=0;i<db.songs.size();i++)if(db.songs.get(i).playable())db.queue.add(i);
         db.current=doc.optInt("current",0);
         if(db.current<0||db.current>=db.songs.size()||!db.queue.contains(db.current))db.current=db.queue.get(0);
         int mode=doc.optInt("mode",0),prefer=doc.optInt("prefer",1);
@@ -122,7 +150,6 @@ final class State {
         }
     }
 
-    /** 持久化已下载的平台曲目 ID（仅记录 platform:id 标记，不含账号或链接），避免歌单增删重下。 */
     static Set<String> loadDownloadedIds(Context app){
         Set<String> stored=app.getSharedPreferences(PREFS,0).getStringSet(KEY_DOWNLOADED,null);
         return stored==null?new HashSet<String>():new HashSet<String>(stored);
@@ -133,7 +160,6 @@ final class State {
         SharedPreferences sp=app.getSharedPreferences(PREFS,0);
         Set<String> next=loadDownloadedIds(app);
         if(next.add(key)){
-            // 限制上限防止无限膨胀
             if(next.size()>10000){
                 Iterator<String> it=next.iterator();
                 if(it.hasNext()){it.next();it.remove();}

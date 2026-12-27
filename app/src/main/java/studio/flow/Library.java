@@ -2,6 +2,7 @@ package studio.flow;
 import java.util.*;
 import java.text.Normalizer;
 import studio.flow.match.TrackMatcher;
+import studio.flow.provider.OnlineTrack;
 
 /** Recording identity is independent of providers. Imported catalogue rows carry no play rights. */
 final class Library {
@@ -29,12 +30,16 @@ final class Library {
         String name,artist,album;
         int time,art,origins;
         boolean liked;
+        long neteaseId;
+        String qqMid="";
+        String coverUrl="";
         ArrayList<FileRef> files=new ArrayList<>();
         Song(String n,String a,String b,int ms,int cover,int from){
             name=n==null?"":n;artist=a==null?"":a;album=b==null?"":b;time=Math.max(0,ms);art=cover;origins=from;
             uid=(from&DEMO)!=0?"demo-"+cover:UUID.randomUUID().toString();
         }
-        boolean playable(){return !files.isEmpty();}
+        boolean hasOnline(){return neteaseId>0||(qqMid!=null&&!qqMid.isEmpty());}
+        boolean playable(){return !files.isEmpty()||hasOnline();}
         boolean demo(){return (origins&DEMO)!=0;}
         FileRef fileAt(int index){
             if(files.isEmpty())return null;
@@ -54,15 +59,78 @@ final class Library {
             return null;
         }
     }
+    static class Playlist {
+        String id;
+        String name;
+        long createdAt;
+        final ArrayList<Integer> songIds=new ArrayList<>();
+        Playlist(String id,String name,long createdAt){
+            this.id=id==null||id.isEmpty()?UUID.randomUUID().toString():id;
+            this.name=name==null||name.trim().isEmpty()?"新建歌单":name.trim();
+            this.createdAt=createdAt<=0?System.currentTimeMillis():createdAt;
+        }
+    }
     final ArrayList<Song> songs=new ArrayList<>();
     final ArrayList<Integer> deck=new ArrayList<>(), history=new ArrayList<>(),queue=new ArrayList<>();
+    final ArrayList<Playlist> playlists=new ArrayList<>();
     int current,activeFile,mode,prefer=1; // sequential / loop current / shuffle
     Library(){
         for(int i=0;i<4;i++){
-            Song s=new Song(NAMES[i],"Flow Studio","流音原声",32000,i,DEMO);
+            Song s=new Song(NAMES[i],"Shangyin Studio","Shangyin 原声",32000,i,DEMO);
             s.files.add(new FileRef("asset:s"+i+".mp3","audio/mpeg",48000,0,320));
             songs.add(s);deck.add(i);queue.add(i);
         }
+    }
+    Playlist createPlaylist(String name){
+        Playlist p=new Playlist(UUID.randomUUID().toString(),name,System.currentTimeMillis());
+        playlists.add(0,p);
+        return p;
+    }
+    Playlist findPlaylist(String id){
+        if(id==null)return null;
+        for(Playlist p:playlists)if(p.id.equals(id))return p;
+        return null;
+    }
+    boolean renamePlaylist(String id,String newName){
+        Playlist p=findPlaylist(id);
+        if(p==null||newName==null||newName.trim().isEmpty())return false;
+        p.name=newName.trim();
+        return true;
+    }
+    boolean deletePlaylist(String id){
+        Playlist p=findPlaylist(id);
+        return p!=null&&playlists.remove(p);
+    }
+    boolean toggleInPlaylist(String playlistId,int songIndex){
+        Playlist p=findPlaylist(playlistId);
+        if(p==null||songIndex<0||songIndex>=songs.size())return false;
+        if(p.songIds.contains(songIndex)){p.songIds.remove(Integer.valueOf(songIndex));return false;}
+        p.songIds.add(songIndex);return true;
+    }
+    int addOnline(OnlineTrack t){
+        if(t==null)return -1;
+        // 先按平台 ID 精确查重，避免同一首在线歌反复入库
+        for(int i=4;i<songs.size();i++){
+            Song s=songs.get(i);
+            if(t.neteaseId>0&&s.neteaseId==t.neteaseId){mergeOnlineMeta(s,t);return i;}
+            if(t.qqMid!=null&&!t.qqMid.isEmpty()&&t.qqMid.equals(s.qqMid)){mergeOnlineMeta(s,t);return i;}
+        }
+        Song s=new Song(t.title,t.artist,t.album,t.durationMs,-1,t.origins);
+        s.neteaseId=t.neteaseId;
+        s.qqMid=t.qqMid==null?"":t.qqMid;
+        s.coverUrl=t.coverUrl==null?"":t.coverUrl;
+        int idx=add(s);
+        mergeOnlineMeta(songs.get(idx),t);
+        if(!songs.get(idx).demo())songs.get(idx).art=-1-idx;
+        return idx;
+    }
+    private static void mergeOnlineMeta(Song target,OnlineTrack in){
+        target.origins|=in.origins;
+        if(target.neteaseId<=0&&in.neteaseId>0)target.neteaseId=in.neteaseId;
+        if((target.qqMid==null||target.qqMid.isEmpty())&&in.qqMid!=null&&!in.qqMid.isEmpty())target.qqMid=in.qqMid;
+        if((target.coverUrl==null||target.coverUrl.isEmpty())&&in.coverUrl!=null&&!in.coverUrl.isEmpty())target.coverUrl=in.coverUrl;
+        if(target.album.isEmpty()&&in.album!=null&&!in.album.isEmpty())target.album=in.album;
+        if(target.time<=0&&in.durationMs>0)target.time=in.durationMs;
     }
     Song now(){
         if(songs.isEmpty())throw new IllegalStateException("Empty library");
@@ -106,6 +174,9 @@ final class Library {
         }
         Song old=songs.get(found);
         old.origins|=in.origins;
+        if(old.neteaseId<=0&&in.neteaseId>0)old.neteaseId=in.neteaseId;
+        if((old.qqMid==null||old.qqMid.isEmpty())&&in.qqMid!=null&&!in.qqMid.isEmpty())old.qqMid=in.qqMid;
+        if((old.coverUrl==null||old.coverUrl.isEmpty())&&in.coverUrl!=null&&!in.coverUrl.isEmpty())old.coverUrl=in.coverUrl;
         for(FileRef f:in.files){
             if(!byUri.containsKey(f.uri)){
                 old.files.add(f);

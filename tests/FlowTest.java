@@ -4,6 +4,8 @@ import java.nio.file.*;
 import studio.flow.Library.Song;
 import studio.flow.Library.FileRef;
 import studio.flow.match.TrackMatcher;
+import studio.flow.provider.OnlineTrack;
+import studio.flow.provider.UnifiedSearch;
 import javax.imageio.ImageIO;
 import java.io.File;
 import javax.crypto.Cipher;
@@ -128,7 +130,8 @@ public final class FlowTest {
         Preview.screen(ui,w,h,1);
         String play=ui.at(ui.coverW-24,ui.deckY+ui.coverH-46);
         check(play.equals("deckPlay"),"deck play button");
-        check(ui.at(w-42,55).equals("custom"),"top add");
+        check(ui.at(w-38,55).equals("custom"),"top add");
+        check(ui.at(w-130,55).equals("accounts"),"top accounts");
         float bottom=ui.nav,player=ui.mini;
         for(int i=0;i<4;i++){
             ui.index=i;ui.drag=i%2==0?-.7f:.3f;
@@ -151,6 +154,7 @@ public final class FlowTest {
         ui.player=false;ui.tab=2;ui.sheet="import";Preview.screen(ui,w,h,1);
         check(ui.at(w/2f,ui.sheetY+85+59+23).equals("playlist"),"playlist download button");
         check(ui.at(w/2f,ui.sheetY+85+118+23).equals("ncm"),"ncm decrypt button");
+        check(ui.at(w/2f,ui.sheetY+85+177+23).equals("accounts"),"accounts button");
         for(Studio.Hit t:ui.hits)if(t.key.equals("playlist")||t.key.equals("ncm"))check(t.y>=ui.top&&t.y+t.h<=h,"import button visible "+t.key);
         ui.sheet="";ui.tab=0;
     }
@@ -160,7 +164,7 @@ public final class FlowTest {
         Preview brush=new Preview(new java.awt.image.BufferedImage(w,h,1).createGraphics());
         try{
             ui.draw(brush,w,h,top,bottom);
-            check(ui.at(w-42,top+29).equals("custom"),"header offset");
+            check(ui.at(w-38,top+29).equals("custom"),"header offset");
             check(ui.nav==h-bottom-71,"dock offset");
             check(ui.at(w/2,top-1).isEmpty(),"system status area");
             check(ui.at(w/2,h-bottom+1).isEmpty(),"system navigation area");
@@ -243,15 +247,21 @@ public final class FlowTest {
         // 3. 转场中间帧、长按浮起与液态胶囊渲染回归（零崩溃）
         for(int[] sz:new int[][]{{350,650},{412,892}}){
             Studio anim=new Studio(new Library());anim.length=32000;anim.position=12000;anim.status="下载中 1/5 · 歌曲";
-            anim.cardScale=1.038f;anim.cardLiftY=-6f;anim.cardTilt=-2.2f;anim.cardLifted=true;anim.shimmerX=0.72f;
+            anim.cardScale=1.02f;anim.cardTilt=-2.2f;anim.shimmerX=0.72f;
             anim.drag=0.35f;anim.tabPill=1.5f;anim.tabStretch=12f;anim.filterPill=2.3f;
             anim.player=true;anim.playerOpen=0.52f;anim.sheet="import";anim.renderSheet="import";anim.sheetOpen=0.64f;
-            anim.coverBreath=0.96f;anim.toastAlpha=0.8f;anim.overscrollY=24f;anim.ambientPhase=1.1f;
+            anim.coverBreath=0.96f;anim.toastAlpha=0.8f;anim.overscrollY=24f;anim.ambientPhase=1.1f;anim.trackSlide=-0.45f;
             Preview brush=new Preview(new java.awt.image.BufferedImage(sz[0],sz[1],1).createGraphics());
             try{
                 anim.draw(brush,sz[0],sz[1],26,14);
                 check(!anim.hits.isEmpty(),"animated mid-frame draws and keeps hits "+sz[0]);
-                // 静止态 quality 越界索引不崩溃
+                // 卡片跃入展开中间帧 + 左右滑换歌帧回归
+                anim.sheet="";anim.renderSheet="";anim.sheetOpen=0f;
+                for(float p:new float[]{0.12f,0.45f,0.82f}){
+                    anim.playerOpen=p;anim.draw(brush,sz[0],sz[1],26,14);
+                }
+                anim.playerOpen=0f;anim.player=false;anim.trackSlide=0.55f;
+                anim.draw(brush,sz[0],sz[1],26,14);
                 anim.player=true;anim.playerOpen=1f;anim.sheet="quality";anim.renderSheet="quality";anim.sheetOpen=1f;
                 anim.lib.activeFile=99;
                 anim.draw(brush,sz[0],sz[1],26,14);
@@ -309,12 +319,40 @@ public final class FlowTest {
             check(sky0==Studio.SKY[0]&&sky1==Studio.SKY[1]&&skyMid!=sky0&&skyMid!=sky1,"background sky blends continuously with deckPos");
         }finally{brush.g.dispose();}
     }
+    static void verifyUnifiedSearchAndPlaylists(){
+        // 1. 双平台搜索合并：同曲自动合并保留双方 ID，Live 版本保留独立
+        List<OnlineTrack> nList=Arrays.asList(
+            OnlineTrack.netease(1001L,"晴天","周杰伦","叶惠美",269000,"",false),
+            OnlineTrack.netease(1002L,"夜曲 (Live)","周杰伦","演唱会",230000,"",false)
+        );
+        List<OnlineTrack> qList=Arrays.asList(
+            OnlineTrack.qq("0039MnYb0qxYhV","晴天","周杰伦","叶惠美",269800,"",false),
+            OnlineTrack.qq("00112233445566","夜曲","周杰伦","十一月的萧邦",226000,"",true)
+        );
+        UnifiedSearch.Result res=UnifiedSearch.merge(nList,qList);
+        check(res.tracks.size()==3&&res.mergedCount==1,"unified search merges identical track and keeps live separate");
+        check(res.tracks.get(0).neteaseId==1001L&&res.tracks.get(0).qqMid.equals("0039MnYb0qxYhV"),"merged track retains both platform IDs for auto switch");
+        check(res.tracks.get(0).sourceLabel().equals("网易云 · QQ音乐"),"dual source label");
+
+        // 2. 自建歌单 CRUD 与在线歌曲入库
+        Library lib=new Library();
+        Library.Playlist pl=lib.createPlaylist("通勤精选");
+        check(lib.playlists.size()==1&&pl.name.equals("通勤精选"),"create playlist");
+        int idx=lib.addOnline(res.tracks.get(0));
+        check(idx>=4&&lib.songs.get(idx).hasOnline()&&lib.songs.get(idx).playable(),"online track playable for auto source switch");
+        check(lib.songs.get(idx).exportable()==null,"online track never exportable as local MP3");
+        check(lib.toggleInPlaylist(pl.id,idx)&&pl.songIds.size()==1,"add song to playlist");
+        check(!lib.toggleInPlaylist(pl.id,idx)&&pl.songIds.isEmpty(),"toggle removes song from playlist");
+        check(lib.renamePlaylist(pl.id,"夜跑歌单")&&lib.findPlaylist(pl.id).name.equals("夜跑歌单"),"rename playlist");
+        check(lib.deletePlaylist(pl.id)&&lib.playlists.isEmpty(),"delete playlist");
+    }
     public static void main(String[] args)throws Exception{
         verifyData();Preview.covers=ImageIO.read(new File("app/src/main/assets/covers.png"));
         verifyNcmAndLinks();
         verifyTrackMatcher();
         verifyMotionAndBugs();
         verifyDownloadOptionsAndDeckContinuity();
+        verifyUnifiedSearchAndPlaylists();
         for(int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}})verifyLayout(size[0],size[1]);
         verifyInsets(24,48);
         verifyInsets(36,16);
