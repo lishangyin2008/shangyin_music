@@ -1,0 +1,43 @@
+package studio.flow.provider;
+
+import java.util.ArrayList;
+
+/** 外部平台歌单摘要模型（纯 Java 8，零 Android 依赖，供网易云/QQ 创建与收藏歌单展示）。 */
+public final class RemotePlaylist {
+    public OnlineTrack.Platform platform = OnlineTrack.Platform.NETEASE;
+    public long id;
+    public String name = "";
+    public String creator = "";
+    public String coverUrl = "";
+    public int trackCount;
+    public boolean subscribed;
+    public final ArrayList<OnlineTrack> tracks = new ArrayList<>();
+
+    public RemotePlaylist() {}
+
+    public RemotePlaylist(OnlineTrack.Platform platform, long id, String name,
+                          String creator, String coverUrl, int trackCount, boolean subscribed) {
+        this.platform = platform == null ? OnlineTrack.Platform.NETEASE : platform;
+        this.id = id;
+        this.name = name == null || name.trim().isEmpty() ? "未命名歌单" : name.trim();
+        this.creator = creator == null ? "" : creator.trim();
+        this.coverUrl = coverUrl == null ? "" : coverUrl.trim();
+        this.trackCount = Math.max(0, trackCount);
+        this.subscribed = subscribed;
+    }
+
+    public String badge() {
+        String p = platform == OnlineTrack.Platform.NETEASE ? "网易云" : "QQ 音乐";
+        return p + " · " + (subscribed ? "我收藏" : "我创建");
+    }
+
+    public String shareUrl() {
+        if (platform == OnlineTrack.Platform.NETEASE && id > 0) {
+            return "https://music.163.com/playlist?id=" + id;
+        }
+        if (platform == OnlineTrack.Platform.QQ && id > 0) {
+            return "https://y.qq.com/n/ryqq/playlist/" + id;
+        }
+        return "";
+    }
+}

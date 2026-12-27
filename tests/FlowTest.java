@@ -5,6 +5,7 @@ import studio.flow.Library.Song;
 import studio.flow.Library.FileRef;
 import studio.flow.match.TrackMatcher;
 import studio.flow.provider.OnlineTrack;
+import studio.flow.provider.RemotePlaylist;
 import studio.flow.provider.UnifiedSearch;
 import javax.imageio.ImageIO;
 import java.io.File;
@@ -370,6 +371,57 @@ public final class FlowTest {
         check(!lib.toggleInPlaylist(pl.id,idx)&&pl.songIds.isEmpty(),"toggle removes song from playlist");
         check(lib.renamePlaylist(pl.id,"夜跑歌单")&&lib.findPlaylist(pl.id).name.equals("夜跑歌单"),"rename playlist");
         check(lib.deletePlaylist(pl.id)&&lib.playlists.isEmpty(),"delete playlist");
+
+        // 3. 外部歌单模型与液态玻璃新面板渲染/命中回归（onlineAction / pickPlaylist / extPlaylist / 歌单总览）
+        RemotePlaylist created=new RemotePlaylist(OnlineTrack.Platform.NETEASE,3778678L,"我的私藏","我","",42,false);
+        RemotePlaylist sub=new RemotePlaylist(OnlineTrack.Platform.NETEASE,19723756L,"云音乐飙升榜","网易云音乐","",100,true);
+        sub.tracks.add(res.tracks.get(0));
+        check(created.badge().equals("网易云 · 我创建")&&sub.badge().equals("网易云 · 我收藏"),"remote playlist badges");
+        check(created.shareUrl().equals("https://music.163.com/playlist?id=3778678"),"remote playlist share url");
+
+        Studio ui=new Studio(lib);ui.length=32000;
+        lib.createPlaylist("通勤精选");
+        ui.neteaseBound=true;ui.qqBound=true;
+        ui.neteaseCreated.add(created);ui.neteaseSubscribed.add(sub);
+        ui.tab=2;ui.filter=2;
+        Preview brush=new Preview(new java.awt.image.BufferedImage(412,892,1).createGraphics());
+        try{
+            ui.draw(brush,412,892,26,14);
+            boolean hasNc=false,hasNs=false,hasRefresh=false,hasNew=false;
+            for(Studio.Hit h:ui.hits){
+                if(h.key.equals("extPl:nc:0"))hasNc=true;
+                if(h.key.equals("extPl:ns:0"))hasNs=true;
+                if(h.key.equals("refreshExtPl"))hasRefresh=true;
+                if(h.key.equals("newPlaylist"))hasNew=true;
+            }
+            check(hasNc&&hasNs&&hasRefresh&&hasNew,"library playlists tab exposes local, netease created/subscribed, refresh and new");
+
+            ui.pendingOnlineTrack=res.tracks.get(0);
+            ui.sheet="onlineAction";ui.renderSheet="onlineAction";ui.sheetOpen=1f;
+            ui.draw(brush,412,892,26,14);
+            boolean hasPlay=false,hasAdd=false,hasLike=false,hasDl=false;
+            for(Studio.Hit h:ui.hits){
+                if(h.key.equals("oaPlay"))hasPlay=true;
+                if(h.key.equals("oaPlaylist"))hasAdd=true;
+                if(h.key.equals("oaLike"))hasLike=true;
+                if(h.key.equals("oaDownload"))hasDl=true;
+            }
+            check(hasPlay&&hasAdd&&hasLike&&hasDl,"onlineAction liquid glass sheet exposes all actions");
+
+            ui.sheet="pickPlaylist";ui.renderSheet="pickPlaylist";ui.draw(brush,412,892,26,14);
+            boolean hasPick=false;
+            for(Studio.Hit h:ui.hits)if(h.key.startsWith("pickPl:"))hasPick=true;
+            check(hasPick,"pickPlaylist sheet renders local playlists");
+
+            ui.activeExtPlaylist=sub;ui.sheet="extPlaylist";ui.renderSheet="extPlaylist";ui.draw(brush,412,892,26,14);
+            boolean hasAll=false,hasExtDl=false,hasTrack=false;
+            for(Studio.Hit h:ui.hits){
+                if(h.key.equals("extPlayAll"))hasAll=true;
+                if(h.key.equals("extDownload"))hasExtDl=true;
+                if(h.key.equals("extTrack:0"))hasTrack=true;
+            }
+            check(hasAll&&hasExtDl&&hasTrack,"extPlaylist sheet renders play all, download and tracks");
+        }finally{brush.g.dispose();}
     }
     public static void main(String[] args)throws Exception{
         verifyData();Preview.covers=ImageIO.read(new File("app/src/main/assets/covers.png"));

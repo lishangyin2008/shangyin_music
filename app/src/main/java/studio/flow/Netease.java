@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.*;
 import studio.flow.provider.MusicProvider;
 import studio.flow.provider.OnlineTrack;
+import studio.flow.provider.RemotePlaylist;
 
 /** Minimal NetEase web API client for playlist metadata and playable URLs. */
 final class Netease {
@@ -63,12 +64,32 @@ final class Netease {
         };
     }
 
+    static final class UserAccount {
+        final long uid;
+        final String nickname;
+        UserAccount(long uid, String nickname) {
+            this.uid = uid;
+            this.nickname = nickname == null ? "" : nickname;
+        }
+    }
+
     static List<OnlineTrack> search(String keyword, int limit, String cookie) throws IOException {
         if (keyword == null || keyword.trim().isEmpty()) return Collections.emptyList();
         int cap = Math.max(1, Math.min(30, limit));
-        String url = BASE + "/api/search/get/web?s=" + URLEncoder.encode(keyword.trim(), "UTF-8")
-            + "&type=1&limit=" + cap + "&offset=0";
-        JSONObject root = json(url, PlaylistLink.cookie(cookie));
+        String encoded = URLEncoder.encode(keyword.trim(), "UTF-8");
+        String safeCookie = PlaylistLink.cookie(cookie);
+        // 优先使用 cloudsearch 接口以获取完整专辑封面 al.picUrl、ar、dt 与 fee
+        try {
+            List<OnlineTrack> res = searchAt(BASE + "/api/cloudsearch/get/web?s=" + encoded
+                + "&type=1&limit=" + cap + "&offset=0", safeCookie);
+            if (!res.isEmpty()) return res;
+        } catch (IOException ignored) {}
+        return searchAt(BASE + "/api/search/get/web?s=" + encoded
+            + "&type=1&limit=" + cap + "&offset=0", safeCookie);
+    }
+
+    private static List<OnlineTrack> searchAt(String url, String safeCookie) throws IOException {
+        JSONObject root = json(url, safeCookie);
         JSONObject result = root.optJSONObject("result");
         JSONArray songs = result == null ? null : result.optJSONArray("songs");
         ArrayList<OnlineTrack> out = new ArrayList<>();
@@ -83,15 +104,82 @@ final class Netease {
         return out;
     }
 
-    /** 验证网易云登录 Cookie，成功返回昵称，未登录/失效返回 null。 */
-    static String verifyAccount(String rawCookie) throws IOException {
+    /** 按网易云曲目 ID 补齐真实专辑封面 URL（HTTPS）。 */
+    static String fetchTrackCover(long songId, String rawCookie) {
+        if (songId <= 0) return "";
+        try {
+            String ids = URLEncoder.encode("[" + songId + "]", "UTF-8");
+            JSONObject detail = json(BASE + "/api/song/detail?ids=" + ids, PlaylistLink.cookie(rawCookie));
+            JSONArray songs = detail.optJSONArray("songs");
+            if (songs == null || songs.length() == 0) return "";
+            Track t = readTrack(songs.optJSONObject(0));
+            return t == null || t.coverUrl == null ? "" : t.coverUrl;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** 验证网易云登录 Cookie，返回 uid 与昵称；未登录或失效返回 null。 */
+    static UserAccount fetchAccount(String rawCookie) throws IOException {
         String c = PlaylistLink.cookie(rawCookie);
-        if (c.isEmpty()) throw new IOException("请先填写 Cookie");
+        if (c.isEmpty()) throw new IOException("请先登录或填写 Cookie");
         JSONObject root = json(BASE + "/api/nuser/account/get", c);
         JSONObject profile = root.optJSONObject("profile");
-        if (profile == null) return null;
-        String nick = profile.optString("nickname", "");
-        return nick.isEmpty() ? null : nick;
+        JSONObject account = root.optJSONObject("account");
+        long uid = profile != null ? profile.optLong("userId", 0) : 0;
+        if (uid <= 0 && account != null) uid = account.optLong("id", 0);
+        if (uid <= 0) return null;
+        String nick = profile == null ? "" : profile.optString("nickname", "");
+        return new UserAccount(uid, nick);
+    }
+
+    /** 验证网易云登录 Cookie，成功返回昵称，未登录/失效返回 null。 */
+    static String verifyAccount(String rawCookie) throws IOException {
+        UserAccount ua = fetchAccount(rawCookie);
+        if (ua == null || ua.nickname.isEmpty()) return null;
+        return ua.nickname;
+    }
+
+    /** 读取当前网易云账号创建与收藏的全部歌单（按平台原始顺序保留 subscribed 区分）。 */
+    static List<RemotePlaylist> userPlaylists(String rawCookie) throws IOException {
+        String c = PlaylistLink.cookie(rawCookie);
+        UserAccount ua = fetchAccount(c);
+        if (ua == null || ua.uid <= 0) throw new IOException("网易云登录态已失效，请重新登录");
+        JSONObject root = json(BASE + "/api/user/playlist?uid=" + ua.uid + "&limit=100&offset=0", c);
+        JSONArray list = root.optJSONArray("playlist");
+        ArrayList<RemotePlaylist> created = new ArrayList<>();
+        ArrayList<RemotePlaylist> subscribed = new ArrayList<>();
+        if (list != null) {
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject o = list.optJSONObject(i);
+                if (o == null) continue;
+                long id = o.optLong("id", 0);
+                if (id <= 0) continue;
+                String name = o.optString("name", "网易云歌单");
+                int count = o.optInt("trackCount", 0);
+                String cover = o.optString("coverImgUrl", "");
+                if (cover.startsWith("http://")) cover = "https://" + cover.substring(7);
+                JSONObject creator = o.optJSONObject("creator");
+                long creatorId = creator == null ? ua.uid : creator.optLong("userId", ua.uid);
+                String creatorName = creator == null ? "" : creator.optString("nickname", "");
+                boolean isSub = o.optBoolean("subscribed", false) || (creatorId > 0 && creatorId != ua.uid);
+                RemotePlaylist rp = new RemotePlaylist(OnlineTrack.Platform.NETEASE, id, name, creatorName, cover, count, isSub);
+                if (isSub) subscribed.add(rp);
+                else created.add(rp);
+            }
+        }
+        created.addAll(subscribed);
+        return created;
+    }
+
+    /** 将网易云歌单详情转换为在线歌曲列表（用于外部歌单预览与直播）。 */
+    static List<OnlineTrack> playlistTracks(long id, String rawCookie) throws IOException {
+        Playlist p = playlist(String.valueOf(id), PlaylistLink.cookie(rawCookie));
+        ArrayList<OnlineTrack> out = new ArrayList<>(p.tracks.size());
+        for (Track t : p.tracks) {
+            out.add(OnlineTrack.netease(t.id, t.name, t.artist, t.album, t.durationMs, t.coverUrl, false));
+        }
+        return out;
     }
 
     static Playlist playlist(String input, String cookie) throws IOException {

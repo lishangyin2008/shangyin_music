@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import org.json.*;
 import studio.flow.provider.MusicProvider;
 import studio.flow.provider.OnlineTrack;
+import studio.flow.provider.RemotePlaylist;
 
 /**
  * 独立 QQ 音乐接口模块：
@@ -68,7 +69,8 @@ final class QqMusic {
         String safeCookie = normalizeCookie(cookie);
         IOException lastError = null;
         try {
-            return searchMusicu(keyword.trim(), cap, safeCookie);
+            List<OnlineTrack> primary = searchMusicu(keyword.trim(), cap, safeCookie);
+            if (!primary.isEmpty()) return primary;
         } catch (IOException e) {
             lastError = e;
         }
@@ -82,25 +84,32 @@ final class QqMusic {
 
     private static List<OnlineTrack> searchMusicu(String keyword, int limit, String cookie) throws IOException {
         try {
+            String uinStr = extractUin(cookie);
+            long uinNum = 0;
+            try { uinNum = Long.parseLong(uinStr); } catch (NumberFormatException ignored) {}
+            JSONObject comm = new JSONObject()
+                .put("uin", uinNum)
+                .put("format", "json")
+                .put("ct", 19)
+                .put("cv", 1873);
             JSONObject param = new JSONObject()
                 .put("query", keyword)
                 .put("page_num", 1)
                 .put("num_per_page", limit)
-                .put("search_type", 0)
-                .put("grp", 1);
+                .put("search_type", 0);
             JSONObject req = new JSONObject()
                 .put("module", "music.search.SearchCgiService")
                 .put("method", "DoSearchForQQMusicDesktop")
                 .put("param", param);
-            JSONObject payload = new JSONObject().put("req", req);
+            JSONObject payload = new JSONObject().put("comm", comm).put("req", req);
 
             String body = postJson("https://u.y.qq.com/cgi-bin/musicu.fcg", payload.toString(), cookie);
             JSONObject root = new JSONObject(body);
-            JSONArray list = root.optJSONObject("req")
-                .optJSONObject("data")
-                .optJSONObject("body")
-                .optJSONObject("song")
-                .optJSONArray("list");
+            JSONObject reqObj = root.optJSONObject("req");
+            JSONObject data = reqObj == null ? null : reqObj.optJSONObject("data");
+            JSONObject b = data == null ? null : data.optJSONObject("body");
+            JSONObject song = b == null ? null : b.optJSONObject("song");
+            JSONArray list = song == null ? null : song.optJSONArray("list");
             return parseSongList(list);
         } catch (IOException e) {
             throw e;
@@ -115,7 +124,9 @@ final class QqMusic {
                 + limit + "&w=" + URLEncoder.encode(keyword, "UTF-8");
             String body = getText(url, cookie);
             JSONObject root = new JSONObject(body);
-            JSONArray list = root.optJSONObject("data").optJSONObject("song").optJSONArray("list");
+            JSONObject data = root.optJSONObject("data");
+            JSONObject song = data == null ? null : data.optJSONObject("song");
+            JSONArray list = song == null ? null : song.optJSONArray("list");
             return parseSongList(list);
         } catch (IOException e) {
             throw e;
@@ -131,7 +142,9 @@ final class QqMusic {
             JSONObject o = list.optJSONObject(i);
             if (o == null) continue;
             String mid = o.optString("mid", o.optString("songmid", ""));
-            String title = o.optString("title", o.optString("songname", ""));
+            String title = o.optString("title", "");
+            if (title.isEmpty()) title = o.optString("songname", "");
+            if (title.isEmpty()) title = o.optString("name", "");
             if (mid.isEmpty() || title.isEmpty()) continue;
 
             StringBuilder singers = new StringBuilder();
@@ -197,6 +210,74 @@ final class QqMusic {
         } catch (Exception e) {
             throw new IOException("QQ 音乐播放地址解析失败", e);
         }
+    }
+
+    /** 尝试读取 QQ 音乐个人创建的歌单（受平台接口及隐私设置影响，失败时返回空列表不伪造）。 */
+    static List<RemotePlaylist> userPlaylists(String rawCookie) throws IOException {
+        String safeCookie = normalizeCookie(rawCookie);
+        String uin = extractUin(safeCookie);
+        if ("0".equals(uin)) return Collections.emptyList();
+        String url = "https://c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg?cid=205360838&ct=20&userid="
+            + URLEncoder.encode(uin, "UTF-8") + "&reqfrom=1&reqtype=0&format=json";
+        String body = getText(url, safeCookie);
+        JSONObject root = new JSONObject(body);
+        JSONObject data = root.optJSONObject("data");
+        if (data == null) return Collections.emptyList();
+        ArrayList<RemotePlaylist> out = new ArrayList<>();
+        JSONObject mydiss = data.optJSONObject("mydiss");
+        JSONArray list = mydiss == null ? null : mydiss.optJSONArray("list");
+        if (list != null) {
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject o = list.optJSONObject(i);
+                if (o == null) continue;
+                long id = o.optLong("dissid", 0);
+                if (id <= 0) continue;
+                String name = o.optString("title", "QQ 歌单");
+                int count = o.optInt("subtitle_num", 0);
+                String pic = o.optString("picurl", "");
+                if (pic.startsWith("http://")) pic = "https://" + pic.substring(7);
+                out.add(new RemotePlaylist(OnlineTrack.Platform.QQ, id, name, "QQ " + uin, pic, count, false));
+            }
+        }
+        return out;
+    }
+
+    /** 安全下载 QQ 音频直链到本地临时文件（绝不向 CDN 发送 Cookie）。 */
+    static long downloadStream(String url, File dest) throws IOException {
+        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) throw new IOException("音频地址无效");
+        String current = url.startsWith("http://") ? "https://" + url.substring(7) : url;
+        for (int hops = 0; hops < 5; hops++) {
+            HttpURLConnection conn = null;
+            try {
+                conn = open(current, "GET", "");
+                int code = conn.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    if (loc == null || loc.trim().isEmpty()) throw new IOException("重定向目标缺失");
+                    URL next = new URL(new URL(current), loc.trim());
+                    String ns = next.toString();
+                    current = ns.startsWith("http://") ? "https://" + ns.substring(7) : ns;
+                    continue;
+                }
+                if (code != 200 && code != 206) throw new IOException("音频流 HTTP " + code);
+                long total = 0;
+                try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(dest)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        total += n;
+                        if (total > 200L * 1024 * 1024) throw new IOException("音频文件过大");
+                        out.write(buf, 0, n);
+                    }
+                }
+                if (total == 0) throw new IOException("音频内容为空");
+                return total;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        throw new IOException("重定向次数过多");
     }
 
     private static String getText(String url, String cookie) throws IOException {

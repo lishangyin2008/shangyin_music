@@ -6,6 +6,8 @@ import javax.imageio.ImageIO;
 import java.io.*;
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import studio.flow.provider.OnlineTrack;
+import studio.flow.provider.RemotePlaylist;
 
 /** Headless design proof. Uses Studio, not a screenshot of a device. */
 public final class Preview extends Brush {
@@ -102,8 +104,11 @@ public final class Preview extends Brush {
         Studio ui=new Studio(lib);ui.length=32000;
         int sc=args.length>0?Integer.parseInt(args[0]):2;
         File out=new File("docs/ui");out.mkdirs();
-        for(String key:new String[]{"home","playing","cards","library","device","search","quality","next"}){
-            ui.sheet="";ui.player=false;ui.tab=0;
+        for(String key:new String[]{"home","playing","cards","library","device","search","quality","next","playlists","online-action"}){
+            ui.sheet="";ui.renderSheet="";ui.sheetOpen=-1f;ui.player=false;ui.tab=0;ui.filter=0;
+            ui.neteaseBound=false;ui.qqBound=false;
+            ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();ui.qqPlaylists.clear();
+            lib.playlists.clear();
             if(!key.equals("home")){ui.playing=true;ui.position=11000;lib.now().liked=true;}
             if(key.equals("playing"))ui.player=true;
             if(key.equals("cards"))ui.sheet="custom";
@@ -112,6 +117,22 @@ public final class Preview extends Brush {
             if(key.equals("search"))ui.tab=1;
             if(key.equals("quality")){ui.player=true;ui.sheet="quality";}
             if(key.equals("next"))ui.index=1;
+            if(key.equals("playlists")){
+                ui.tab=2;ui.filter=2;
+                lib.createPlaylist("通勤精选");
+                ui.neteaseBound=true;ui.qqBound=false;
+                ui.neteaseCreated.add(new RemotePlaylist(OnlineTrack.Platform.NETEASE,1L,"我喜欢的音乐","我","",128,false));
+                ui.neteaseCreated.add(new RemotePlaylist(OnlineTrack.Platform.NETEASE,2L,"深夜独立摇滚","我","",46,false));
+                ui.neteaseSubscribed.add(new RemotePlaylist(OnlineTrack.Platform.NETEASE,3L,"云音乐热歌榜","网易云音乐","",200,true));
+            }
+            if(key.equals("online-action")){
+                ui.tab=1;ui.query="草东";
+                OnlineTrack demo=OnlineTrack.netease(409872504L,"烂泥","草东没有派对","丑奴儿",149000,"",true);
+                ui.onlineResults.clear();ui.onlineResults.add(demo);
+                ui.onlineStatus="网易云 15 首 · QQ 音乐 12 首";
+                ui.pendingOnlineTrack=demo;
+                ui.sheet="onlineAction";ui.renderSheet="onlineAction";ui.sheetOpen=1f;
+            }
             BufferedImage img=screen(ui,412,892,sc);
             ImageIO.write(img,"png",new File(out,key+".png"));
         }

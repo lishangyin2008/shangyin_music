@@ -37,8 +37,11 @@ public final class Playback extends Service {
     private AudioManager manager;
     private AudioFocusRequest focus;
     private AudioAttributes attrs;
+    private static final String STREAM_UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     private boolean ready,requested,playing,interrupted,hasFocus,foreground;
     private int pendingSeek;
+    private File streamTempFile;
+    private FileInputStream streamTempInput;
     private final Bitmap[] album=new Bitmap[4];
     private final Handler main=new Handler(Looper.getMainLooper());
     private final BroadcastReceiver unplug=new BroadcastReceiver(){
@@ -110,14 +113,24 @@ public final class Playback extends Service {
         if(!s.files.isEmpty()){
             String uri=s.files.get(0).uri;
             Files.worker.execute(()->{Files.loadCover(this,s,uri);main.post(()->{if(changed!=null)changed.run();});});
-        }else if(s.coverUrl!=null&&s.coverUrl.startsWith("https://")){
-            String url=s.coverUrl;
+        }else if((s.coverUrl!=null&&s.coverUrl.startsWith("https://"))||s.neteaseId>0){
+            final String knownUrl=s.coverUrl;
+            final long nid=s.neteaseId;
             Files.worker.execute(()->{
                 HttpURLConnection conn=null;
                 try{
+                    String url=knownUrl;
+                    if((url==null||!url.startsWith("https://"))&&nid>0){
+                        String cookie=AuthManager.get(Playback.this).cookie(OnlineTrack.Platform.NETEASE);
+                        url=Netease.fetchTrackCover(nid,cookie);
+                        if(url.startsWith("https://")){s.coverUrl=url;}
+                    }
+                    if(url==null||!url.startsWith("https://"))return;
                     conn=(HttpURLConnection)new URL(url).openConnection();
                     conn.setConnectTimeout(8000);conn.setReadTimeout(10000);
                     conn.setInstanceFollowRedirects(true);
+                    conn.setRequestProperty("User-Agent",STREAM_UA);
+                    conn.setRequestProperty("Referer","https://music.163.com/");
                     if(conn.getResponseCode()!=200)return;
                     try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                         byte[] buf=new byte[8192];int n;
@@ -270,27 +283,107 @@ public final class Playback extends Service {
                                 final ArrayList<MusicProvider> providers,final int idx){
         if(token!=playToken)return;
         releasePlayer();
-        activeSourceLabel=prov.displayName()+"在线"+(stream.br>0?" · "+(stream.br/1000)+"k":"");
+        final String baseLabel=prov.displayName()+"在线"+(stream.br>0?" · "+(stream.br/1000)+"k":"");
+        activeSourceLabel=baseLabel+" · 连接中";
         final MediaPlayer mp=new MediaPlayer();player=mp;
-        Runnable fail=()->{
-            if(token==playToken&&mp==player)attemptOnlineProviders(token,s,providers,idx+1,"音频流加载失败");
+        final Runnable cacheFallback=()->{
+            if(token!=playToken)return;
+            startOnlineCachedFallback(token,s,prov,stream,providers,idx);
         };
-        attachListeners(token,mp,s,fail);
+        attachListeners(token,mp,s,baseLabel,cacheFallback);
         try{
             Map<String,String> headers=new HashMap<>();
+            headers.put("User-Agent",STREAM_UA);
             headers.put("Referer",prov.platform()==OnlineTrack.Platform.NETEASE?"https://music.163.com/":"https://y.qq.com/");
             // 严禁向 CDN 播放地址发送账号 Cookie
             mp.setDataSource(this,Uri.parse(stream.url),headers);
             mp.prepareAsync();publish();
-        }catch(Exception e){main.post(fail);}
+        }catch(Exception e){main.post(cacheFallback);}
+    }
+
+    /** 直连流媒体受代理/CDN 影响出错或无音轨时，自动缓存单曲至私有临时文件后本地解码播放（绝不把 Cookie 传给 CDN）。 */
+    private void startOnlineCachedFallback(final int token,final Song s,final MusicProvider prov,
+                                           final MusicProvider.StreamSource stream,
+                                           final ArrayList<MusicProvider> providers,final int idx){
+        if(token!=playToken)return;
+        releasePlayer();
+        activeSourceLabel=prov.displayName()+" · 缓冲中…";
+        publish();
+        ONLINE_POOL.execute(()->{
+            File tmp=new File(getCacheDir(),"online_stream_"+token+".tmp");
+            String err="";
+            try{
+                if(prov.platform()==OnlineTrack.Platform.NETEASE){
+                    Netease.download(stream.url,"",tmp);
+                }else{
+                    QqMusic.downloadStream(stream.url,tmp);
+                }
+                if(tmp.length()<1024)throw new IOException("音频文件过小");
+            }catch(Exception e){
+                err=e.getMessage()==null?"音频缓冲失败":e.getMessage();
+                tmp.delete();
+            }
+            final String finalErr=err;
+            main.post(()->{
+                if(token!=playToken){tmp.delete();return;}
+                if(!finalErr.isEmpty()||!tmp.exists()){
+                    attemptOnlineProviders(token,s,providers,idx+1,finalErr);
+                    return;
+                }
+                releasePlayer();
+                final String baseLabel=prov.displayName()+"缓存"+(stream.br>0?" · "+(stream.br/1000)+"k":"");
+                activeSourceLabel=baseLabel;
+                final MediaPlayer mp=new MediaPlayer();player=mp;
+                streamTempFile=tmp;
+                Runnable fail=()->{
+                    if(token==playToken&&mp==player)attemptOnlineProviders(token,s,providers,idx+1,"音频解码失败");
+                };
+                attachListeners(token,mp,s,baseLabel,fail);
+                try{
+                    FileInputStream fis=new FileInputStream(tmp);
+                    streamTempInput=fis;
+                    mp.setDataSource(fis.getFD());
+                    mp.prepareAsync();publish();
+                }catch(Exception e){main.post(fail);}
+            });
+        });
     }
 
     private void attachListeners(final int token,final MediaPlayer mp,final Song s,final Runnable fail){
+        attachListeners(token,mp,s,activeSourceLabel,fail);
+    }
+    private void attachListeners(final int token,final MediaPlayer mp,final Song s,
+                                 final String readyLabel,final Runnable fail){
         mp.setAudioAttributes(attrs);
-        mp.setOnErrorListener((m,what,extra)->{main.post(fail);return true;});
+        mp.setOnErrorListener((m,what,extra)->{
+            android.util.Log.w("Flow","MediaPlayer error what="+what+" extra="+extra);
+            main.post(fail);
+            return true;
+        });
+        mp.setOnInfoListener((m,what,extra)->{
+            if(token!=playToken||mp!=player)return false;
+            if(what==MediaPlayer.MEDIA_INFO_BUFFERING_START){
+                activeSourceLabel="正在缓冲…";if(changed!=null)changed.run();
+            }else if(what==MediaPlayer.MEDIA_INFO_BUFFERING_END){
+                activeSourceLabel=readyLabel;if(changed!=null)changed.run();
+            }
+            return false;
+        });
         mp.setOnPreparedListener(m->{
             if(token!=playToken||mp!=player)return;
+            // 防护：若流媒体无任何音轨信息，视为无效流并回退缓存/下一音源
+            try{
+                MediaPlayer.TrackInfo[] tracks=mp.getTrackInfo();
+                if(tracks!=null&&tracks.length>0){
+                    boolean hasAudio=false;
+                    for(MediaPlayer.TrackInfo ti:tracks){
+                        if(ti.getTrackType()==MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO){hasAudio=true;break;}
+                    }
+                    if(!hasAudio){main.post(fail);return;}
+                }
+            }catch(Exception ignored){}
             ready=true;
+            activeSourceLabel=readyLabel;
             try{int dur=mp.getDuration();if(dur>0)s.time=dur;}catch(Exception ignored){}
             if(pendingSeek>0)seek(pendingSeek);
             if(requested)startReady();else publish();
@@ -303,7 +396,13 @@ public final class Playback extends Service {
 
     private void startReady(){
         if(player==null)return;
-        try{player.setVolume(1,1);player.start();}catch(RuntimeException e){pause();return;}
+        try{
+            player.setVolume(1,1);
+            player.start();
+            if(manager!=null&&manager.getStreamVolume(AudioManager.STREAM_MUSIC)==0){
+                Toast.makeText(this,"提示：当前媒体音量为 0，请按音量 + 键调大",Toast.LENGTH_SHORT).show();
+            }
+        }catch(RuntimeException e){pause();return;}
         playing=true;requested=false;lib.remember(lib.current);store();publish();
     }
     private void pauseInternal(boolean abandon){
@@ -318,6 +417,8 @@ public final class Playback extends Service {
     private void releasePlayer(){
         ready=false;playing=false;
         MediaPlayer prior=player;player=null;if(prior!=null)try{prior.release();}catch(Exception ignored){}
+        if(streamTempInput!=null){try{streamTempInput.close();}catch(IOException ignored){}streamTempInput=null;}
+        if(streamTempFile!=null){try{streamTempFile.delete();}catch(Exception ignored){}streamTempFile=null;}
     }
     private void finishPlayback(){
         playToken++;

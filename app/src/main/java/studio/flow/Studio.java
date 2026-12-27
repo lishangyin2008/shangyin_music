@@ -4,6 +4,7 @@ import java.util.*;
 import studio.flow.Library.Song;
 import studio.flow.Library.Playlist;
 import studio.flow.provider.OnlineTrack;
+import studio.flow.provider.RemotePlaylist;
 
 /** Single scene graph for ShangyinMusic (Android Canvas + off-device preview). */
 final class Studio {
@@ -23,9 +24,16 @@ final class Studio {
     final ArrayList<Hit> hits=new ArrayList<>();
     int tab,index,filter,position,length,source;
     boolean playing,player,editing,accountActive;
-    String query="",sheet="",status="",onlineStatus="",sourceLabel="",activePlaylistId="";
+    String query="",sheet="",status="",onlineStatus="",sourceLabel="",activePlaylistId="",extPlaylistStatus="";
+    boolean neteaseBound,qqBound,extLoading,extTracksLoading;
     final Set<Integer> selected=new LinkedHashSet<>();
     final ArrayList<OnlineTrack> onlineResults=new ArrayList<>();
+    final ArrayList<RemotePlaylist> neteaseCreated=new ArrayList<>();
+    final ArrayList<RemotePlaylist> neteaseSubscribed=new ArrayList<>();
+    final ArrayList<RemotePlaylist> qqPlaylists=new ArrayList<>();
+    RemotePlaylist activeExtPlaylist;
+    OnlineTrack pendingOnlineTrack;
+    int pendingPickSongIdx=-1;
     float w,h,scroll,maxScroll,top,nav,mini,coverH,coverW,deckY,drag,seekY,sheetY,sheetScroll,sheetMax,lower,upper;
 
     // ===== 苹果式物理动画状态（默认均为静止终态） =====
@@ -548,15 +556,14 @@ final class Studio {
         if(!option)hit(w-64,y,50,66,"like:"+id,"喜欢 "+s.name);
     }
 
-    void onlineRow(int idx,float y){
-        if(y>lower||y+66<upper||idx<0||idx>=onlineResults.size())return;
-        OnlineTrack t=onlineResults.get(idx);
-        String key="online:"+idx;
+    void onlineRow(OnlineTrack t,String key,float y){
+        if(y>lower||y+66<upper||t==null)return;
         float sc=pressFactor(key);
         g.save();
         if(Math.abs(sc-1f)>0.002f)g.scale(sc,sc,w/2,y+33);
         g.gradient(19,y+8,50,50,12,
-            (t.origins&Library.NETEASE)!=0?0xff542230:0xff1d4a3a,0xff121928);
+            (t.origins&Library.NETEASE)!=0?0xff662838:0xff1d503f,0xff121928);
+        g.edgeDiag(19.5f,y+8.5f,49,49,11.5f,0.9f,0x44ffffff,0x14ffffff);
         icon(MUSIC,44,y+33,22,1.8f,WHITE);
         left(t.title,81,y+21,15.5f,true,WHITE,w-145);
         String desc=(t.artist.isEmpty()?"未知歌手":t.artist)+"  ·  "+t.sourceLabel()+(t.vipOnly?"  ·  会员":"");
@@ -564,6 +571,30 @@ final class Studio {
         round(w-40,y+33,30);icon(MORE,w-40,y+33,14,3.5f,BLUE);
         g.restore();
         hit(19,y,w-31,66,key,t.title+" "+t.artist);
+    }
+
+    void onlineRow(int idx,float y){
+        ArrayList<OnlineTrack> shown=filteredOnline();
+        if(idx<0||idx>=shown.size())return;
+        onlineRow(shown.get(idx),"online:"+idx,y);
+    }
+
+    void extPlaylistCard(RemotePlaylist rp,String key,float y){
+        if(y>lower||y+70<upper||rp==null)return;
+        float sc=pressFactor(key);
+        boolean isNetease=rp.platform==OnlineTrack.Platform.NETEASE;
+        g.save();
+        if(Math.abs(sc-1f)>0.002f)g.scale(sc,sc,w/2,y+33);
+        glass(19,y+4,w-38,62,18,isNetease?0x2e6a2a3b:0x2a1f5c47,0x14151b26,false);
+        g.gradient(29,y+12,46,46,12,isNetease?0xff8a3048:0xff1e6b52,0xff181d2b);
+        g.edgeDiag(29.5f,y+12.5f,45,45,11.5f,0.9f,0x44ffffff,0x14ffffff);
+        icon(MUSIC,52,y+35,20,1.9f,WHITE);
+        left(rp.name,87,y+26,15.5f,true,WHITE,w-150);
+        String sub=rp.trackCount+" 首  ·  "+(rp.subscribed&&!rp.creator.isEmpty()?"by "+rp.creator:(rp.subscribed?"我收藏":"我创建"));
+        left(sub,87,y+47,12,false,SECOND,w-150);
+        icon(RIGHT,w-42,y+35,16,2.2f,SECOND);
+        g.restore();
+        hit(19,y+4,w-38,62,key,rp.name);
     }
 
     void playlistCard(Playlist p,float y){
@@ -675,19 +706,76 @@ final class Studio {
         y+=60;
 
         if(filter==2){
-            // 自建歌单视图
+            // 歌单总览：本机自建 + 网易云创建 + 网易云收藏 + QQ 音乐歌单
             upper=y;g.save();g.clip(0,y,w,Math.max(1,mini-y),0);
-            float totalH=58f+lib.playlists.size()*72f;
-            maxScroll=Math.max(0,totalH+y-mini+26);
+            float totalH=40f+(lib.playlists.isEmpty()?68f:lib.playlists.size()*72f);
+            totalH+=46f+(neteaseBound?(neteaseCreated.isEmpty()?52f:neteaseCreated.size()*72f):62f);
+            if(neteaseBound&&!neteaseSubscribed.isEmpty())totalH+=40f+neteaseSubscribed.size()*72f;
+            totalH+=46f+(qqBound?(qqPlaylists.isEmpty()?50f:qqPlaylists.size()*72f):58f);
+            totalH+=28f;
+            maxScroll=Math.max(0,totalH+y-mini+20);
             float curY=y-Math.min(scroll,maxScroll)+overscrollY;
-            button(19,curY,w-38,"＋  新建歌单","newPlaylist",true);
-            curY+=60;
+
+            // 分区 1：本软件自建歌单
+            left("我的自建歌单",21,curY+12,14.5f,true,WHITE,w-140);
+            center("＋ 新建歌单",w-62,curY+12,13,true,BLUE,96);
+            hit(w-114,curY-6,104,36,"newPlaylist","新建歌单");
+            curY+=32;
             if(lib.playlists.isEmpty()){
-                center("还没有自建歌单",w/2,curY+50,17,true,WHITE,w-50);
-                center("点上方按钮创建，或在搜索结果中添加歌曲",w/2,curY+84,13.5f,false,SECOND,w-38);
+                glass(19,curY+2,w-38,54,16,0x22ffffff,0x10182030,false);
+                center("点右上角「＋ 新建歌单」，或在搜索结果中添加",w/2,curY+29,12.5f,false,SECOND,w-54);
+                hit(19,curY+2,w-38,54,"newPlaylist","新建歌单");
+                curY+=66;
             }else{
                 for(Playlist p:lib.playlists){playlistCard(p,curY);curY+=72;}
+                curY+=6;
             }
+
+            // 分区 2：网易云音乐歌单（我创建 + 我收藏）
+            left("网易云 · 我的歌单",21,curY+16,14.5f,true,WHITE,w-120);
+            center(neteaseBound?(extLoading?"同步中…":"刷新"):"去绑定",w-52,curY+16,13,true,BLUE,80);
+            hit(w-98,curY-2,88,36,neteaseBound?"refreshExtPl":"accounts",neteaseBound?"刷新外部歌单":"绑定账号");
+            curY+=36;
+            if(!neteaseBound){
+                glass(19,curY+2,w-38,54,16,0x286a2a3b,0x12151b26,false);
+                center("登录网易云账号，同步你创建和收藏的歌单",w/2,curY+29,12.5f,false,0xf0e4e8f4,w-54);
+                hit(19,curY+2,w-38,54,"accounts","绑定网易云账号");
+                curY+=66;
+            }else if(neteaseCreated.isEmpty()&&neteaseSubscribed.isEmpty()){
+                glass(19,curY+2,w-38,48,16,0x20ffffff,0x0e151b26,false);
+                String msg=extLoading?"正在读取网易云歌单…":(extPlaylistStatus.isEmpty()?"点「刷新」同步你的网易云歌单":extPlaylistStatus);
+                center(msg,w/2,curY+26,12.5f,false,SECOND,w-54);
+                curY+=58;
+            }else{
+                for(int i=0;i<neteaseCreated.size();i++){extPlaylistCard(neteaseCreated.get(i),"extPl:nc:"+i,curY);curY+=72;}
+                if(!neteaseSubscribed.isEmpty()){
+                    left("网易云 · 我收藏的歌单",21,curY+16,14.5f,true,WHITE,w-44);
+                    curY+=34;
+                    for(int i=0;i<neteaseSubscribed.size();i++){extPlaylistCard(neteaseSubscribed.get(i),"extPl:ns:"+i,curY);curY+=72;}
+                }
+                curY+=6;
+            }
+
+            // 分区 3：QQ 音乐歌单
+            left("QQ 音乐歌单",21,curY+16,14.5f,true,WHITE,w-120);
+            if(!qqBound){
+                center("去绑定",w-52,curY+16,13,true,BLUE,76);
+                hit(w-98,curY-2,88,36,"accounts","绑定 QQ 音乐账号");
+            }
+            curY+=36;
+            if(!qqBound){
+                glass(19,curY+2,w-38,50,16,0x241f5c47,0x10151b26,false);
+                center("绑定 QQ 音乐账号后可尝试读取公开歌单",w/2,curY+27,12.5f,false,SECOND,w-54);
+                hit(19,curY+2,w-38,50,"accounts","绑定 QQ 音乐账号");
+                curY+=60;
+            }else if(qqPlaylists.isEmpty()){
+                glass(19,curY+2,w-38,48,16,0x20ffffff,0x0e151b26,false);
+                center(extLoading?"正在读取 QQ 音乐歌单…":"暂未读取到 QQ 音乐歌单（受接口或隐私限制）",w/2,curY+26,12,false,SECOND,w-54);
+                curY+=56;
+            }else{
+                for(int i=0;i<qqPlaylists.size();i++){extPlaylistCard(qqPlaylists.get(i),"extPl:qq:"+i,curY);curY+=72;}
+            }
+
             g.restore();upper=0;
             return;
         }
@@ -841,6 +929,9 @@ final class Studio {
         g.fill(0,0,w,h,0,Spring.withAlpha(0xff000008,0.58f*cl));
         boolean custom=name.equals("custom"),queue=name.equals("queue"),quality=name.equals("quality");
         boolean playlistView=name.equals("playlistView");
+        boolean onlineAction=name.equals("onlineAction");
+        boolean pickPlaylist=name.equals("pickPlaylist");
+        boolean extPlaylist=name.equals("extPlaylist");
         Playlist activePl=playlistView?lib.findPlaylist(activePlaylistId):null;
         ArrayList<Integer> items=new ArrayList<>();
         if(custom){for(int i=0;i<lib.songs.size();i++)if(lib.songs.get(i).playable())items.add(i);}
@@ -848,7 +939,13 @@ final class Studio {
         if(playlistView&&activePl!=null)items.addAll(activePl.songIds);
 
         float foot=h-nav-71;
-        float wanted=quality?348:(queue||custom||playlistView?170+66*Math.max(1,items.size()):500);
+        float wanted;
+        if(quality)wanted=348;
+        else if(onlineAction)wanted=446;
+        else if(pickPlaylist)wanted=Math.min(520,210+68*Math.max(1,lib.playlists.size()));
+        else if(extPlaylist)wanted=Math.min(h-top-80,235+66*Math.max(2,activeExtPlaylist==null?2:activeExtPlaylist.tracks.size()));
+        else if(queue||custom||playlistView)wanted=170+66*Math.max(1,items.size());
+        else wanted=500;
         float targetY=Math.max(top+36,h-foot-wanted);
         sheetY=targetY;
         float slideOffset=(1f-open)*(h-targetY+36f);
@@ -857,10 +954,18 @@ final class Studio {
         g.save();
         g.translate(0,slideOffset);
         float y=targetY;
-        glass(0,y,w,h-y+40,30,0xf2282e3d,0xee101218,true);
-        g.fill(w/2-19,y+11,38,4,2,0x66ffffff);
-        String title=custom?"首页卡片":queue?"播放队列":quality?"音质偏好":playlistView?(activePl==null?"歌单":activePl.name):"添加到资料库";
-        left(title,23,y+48,22,true,WHITE,w-140);
+        glass(0,y,w,h-y+40,30,0xf42a3142,0xf010131b,true);
+        g.fill(w/2-19,y+11,38,4,2,0x70ffffff);
+        String title;
+        if(custom)title="首页卡片";
+        else if(queue)title="播放队列";
+        else if(quality)title="音质偏好";
+        else if(onlineAction)title=pendingOnlineTrack==null?"歌曲操作":pendingOnlineTrack.title;
+        else if(pickPlaylist)title="添加到自建歌单";
+        else if(extPlaylist)title=activeExtPlaylist==null?"外部歌单":activeExtPlaylist.name;
+        else if(playlistView)title=activePl==null?"歌单":activePl.name;
+        else title="添加到资料库";
+        left(title,23,y+48,21,true,WHITE,w-140);
         if(custom){
             center("＋ 本地音乐",w-130,y+47,14,true,BLUE,102);
             hit(w-186,y+24,110,48,"addCard","添加本地音乐卡片");
@@ -868,7 +973,71 @@ final class Studio {
         round(w-40,y+47,34,"dismiss");icon(X,w-40,y+47,16,2,WHITE);
         hit(w-66,y+22,52,50,"dismiss","关闭");
         y+=85;
-        if(custom||queue){
+        if(onlineAction&&pendingOnlineTrack!=null){
+            OnlineTrack ot=pendingOnlineTrack;
+            // 精致液态玻璃歌曲名片
+            boolean isN=(ot.origins&Library.NETEASE)!=0;
+            glass(20,y-4,w-40,70,18,isN?0x36662838:0x321d503f,0x18141925,false);
+            g.gradient(30,y+6,50,50,13,isN?0xff8c3048:0xff1f6d54,0xff151a28);
+            g.edgeDiag(30.5f,y+6.5f,49,49,12.5f,0.9f,0x55ffffff,0x18ffffff);
+            icon(MUSIC,55,y+31,22,1.9f,WHITE);
+            left(ot.title,92,y+20,16.5f,true,WHITE,w-124);
+            String meta=(ot.artist.isEmpty()?"未知歌手":ot.artist)+"  ·  "+ot.sourceLabel()+(ot.vipOnly?"  ·  会员":"");
+            left(meta,92,y+43,12.5f,false,SECOND,w-124);
+            float base=y+82;
+            button(20,base,w-40,"立即播放  ·  自动切换可用音源","oaPlay",true);
+            button(20,base+58,w-40,"添加到自建歌单","oaPlaylist",false);
+            button(20,base+116,w-40,"收藏到喜欢","oaLike",false);
+            button(20,base+174,w-40,"下载歌单 / 转码导出","oaDownload",false);
+            button(20,base+232,w-40,"取消","dismiss",false);
+        }else if(pickPlaylist){
+            button(20,y,w-40,"＋  新建歌单","newPlaylist",true);
+            y+=60;
+            upper=y;lower=h-foot-10;sheetMax=Math.max(0,y+lib.playlists.size()*72-lower);
+            g.save();g.clip(0,y,w,Math.max(1,lower-y),0);
+            float curY=y-Math.min(sheetMax,sheetScroll);
+            if(lib.playlists.isEmpty()){
+                center("还没有自建歌单，点上方按钮新建",w/2,curY+40,13.5f,false,SECOND,w-44);
+            }else{
+                for(int i=0;i<lib.playlists.size();i++){
+                    Playlist p=lib.playlists.get(i);
+                    boolean has=pendingPickSongIdx>=0&&p.songIds.contains(pendingPickSongIdx);
+                    String pKey="pickPl:"+p.id;
+                    float sc=pressFactor(pKey);
+                    g.save();if(Math.abs(sc-1f)>0.002f)g.scale(sc,sc,w/2,curY+33);
+                    glass(20,curY+2,w-40,58,17,has?0x383a6bb0:0x22ffffff,0x12151b26,false);
+                    left(p.name,40,curY+24,15.5f,true,has?BLUE:WHITE,w-110);
+                    left(p.songIds.size()+" 首歌曲",40,curY+44,12,false,SECOND,w-110);
+                    if(has)icon(CHECK,w-44,curY+31,18,2.2f,BLUE);
+                    g.restore();
+                    hit(20,curY+2,w-40,58,pKey,p.name);
+                    curY+=68;
+                }
+            }
+            g.restore();upper=0;lower=h;
+        }else if(extPlaylist&&activeExtPlaylist!=null){
+            RemotePlaylist rp=activeExtPlaylist;
+            left(rp.badge()+"  ·  "+(extTracksLoading?"正在加载歌曲…":rp.tracks.size()+" 首可预览"),23,y-8,12.5f,false,SECOND,w-46);
+            y+=16;
+            float bw=(w-50)/2f;
+            button(20,y,bw,"播放全部","extPlayAll",true);
+            button(30+bw,y,bw,"下载整张歌单","extDownload",false);
+            y+=60;
+            upper=y;lower=h-foot-10;
+            sheetMax=Math.max(0,y+rp.tracks.size()*66-lower);
+            g.save();g.clip(0,y,w,Math.max(1,lower-y),0);
+            float base=y-Math.min(sheetMax,sheetScroll);
+            if(extTracksLoading){
+                center("正在同步歌单曲目…",w/2,base+48,14,false,SECOND,w-44);
+            }else if(rp.tracks.isEmpty()){
+                center("歌单暂无可读取曲目",w/2,base+48,14,false,SECOND,w-44);
+            }else{
+                for(int i=0;i<rp.tracks.size();i++){
+                    onlineRow(rp.tracks.get(i),"extTrack:"+i,base+66*i);
+                }
+            }
+            g.restore();upper=0;lower=h;
+        }else if(custom||queue){
             left(custom?"勾选要显示的歌曲，至少保留一张":items.size()+" 首可播放歌曲",23,y,13,false,SECOND,w-46);
             y+=18;upper=y;lower=h-foot-10;sheetMax=Math.max(0,y+items.size()*66-lower);
             g.save();g.clip(0,y,w,Math.max(1,lower-y),0);y-=Math.min(sheetMax,sheetScroll);

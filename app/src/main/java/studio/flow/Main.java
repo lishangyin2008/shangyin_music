@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
 import android.os.*;
 import android.text.InputType;
 import android.view.*;
@@ -16,6 +17,7 @@ import studio.flow.Library.Song;
 import studio.flow.Library.Playlist;
 import studio.flow.auth.AuthManager;
 import studio.flow.provider.OnlineTrack;
+import studio.flow.provider.RemotePlaylist;
 import studio.flow.provider.UnifiedSearch;
 
 public final class Main extends Activity {
@@ -74,10 +76,131 @@ public final class Main extends Activity {
         }
         public void onServiceDisconnected(ComponentName n){media=null;}
     };
+    private String lastExtSyncKey="";
     private void syncAccountFlag(){
         if(ui==null)return;
         AuthManager am=AuthManager.get(this);
-        ui.accountActive=am.hasAccount(OnlineTrack.Platform.NETEASE)||am.hasAccount(OnlineTrack.Platform.QQ);
+        boolean nb=am.hasAccount(OnlineTrack.Platform.NETEASE);
+        boolean qb=am.hasAccount(OnlineTrack.Platform.QQ);
+        ui.neteaseBound=nb;
+        ui.qqBound=qb;
+        ui.accountActive=nb||qb;
+        String syncKey=(nb?"N:"+AuthManager.mask(am.cookie(OnlineTrack.Platform.NETEASE)):"")
+            +"|"+(qb?"Q:"+AuthManager.mask(am.cookie(OnlineTrack.Platform.QQ)):"");
+        if(!syncKey.equals(lastExtSyncKey)){
+            lastExtSyncKey=syncKey;
+            if(nb||qb)loadExternalPlaylists(true);
+            else{
+                ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();ui.qqPlaylists.clear();
+                ui.extPlaylistStatus="";
+            }
+        }
+    }
+    private void loadExternalPlaylists(boolean force){
+        if(ui==null||isDestroyed())return;
+        if(ui.extLoading&&!force)return;
+        AuthManager am=AuthManager.get(this);
+        final String nc=am.cookie(OnlineTrack.Platform.NETEASE);
+        final String qc=am.cookie(OnlineTrack.Platform.QQ);
+        if(nc.isEmpty()&&qc.isEmpty())return;
+        ui.extLoading=true;ui.extPlaylistStatus="正在同步外部歌单…";
+        if(canvas!=null)canvas.invalidate();
+        Files.worker.execute(()->{
+            ArrayList<RemotePlaylist> nCreated=new ArrayList<>();
+            ArrayList<RemotePlaylist> nSub=new ArrayList<>();
+            ArrayList<RemotePlaylist> qList=new ArrayList<>();
+            String err="";
+            if(!nc.isEmpty()){
+                try{
+                    for(RemotePlaylist rp:Netease.userPlaylists(nc)){
+                        if(rp.subscribed)nSub.add(rp);else nCreated.add(rp);
+                    }
+                }catch(Exception e){
+                    err=e.getMessage()==null?"读取网易云歌单失败":e.getMessage();
+                }
+            }
+            if(!qc.isEmpty()){
+                try{qList.addAll(QqMusic.userPlaylists(qc));}catch(Exception ignored){}
+            }
+            final String fErr=err;
+            main.post(()->{
+                if(isDestroyed()||ui==null)return;
+                ui.extLoading=false;
+                ui.neteaseCreated.clear();ui.neteaseCreated.addAll(nCreated);
+                ui.neteaseSubscribed.clear();ui.neteaseSubscribed.addAll(nSub);
+                ui.qqPlaylists.clear();ui.qqPlaylists.addAll(qList);
+                if(!fErr.isEmpty())ui.extPlaylistStatus=fErr;
+                else if(nCreated.isEmpty()&&nSub.isEmpty())ui.extPlaylistStatus="未找到网易云歌单";
+                else ui.extPlaylistStatus="";
+                if(canvas!=null)canvas.invalidate();
+            });
+        });
+    }
+    private void openExternalPlaylist(String spec){
+        if(ui==null||spec==null||spec.isEmpty())return;
+        int sep=spec.indexOf(':');
+        if(sep<0)return;
+        String group=spec.substring(0,sep);
+        int idx=-1;
+        try{idx=Integer.parseInt(spec.substring(sep+1));}catch(NumberFormatException ignored){}
+        ArrayList<RemotePlaylist> src="nc".equals(group)?ui.neteaseCreated:("ns".equals(group)?ui.neteaseSubscribed:ui.qqPlaylists);
+        if(idx<0||idx>=src.size())return;
+        final RemotePlaylist rp=src.get(idx);
+        ui.activeExtPlaylist=rp;
+        showSheet("extPlaylist");
+        if(rp.platform!=OnlineTrack.Platform.NETEASE){
+            ui.extTracksLoading=false;
+            if(rp.tracks.isEmpty())notice("QQ 音乐歌单暂不支持直读曲目列表，可点击下载入口");
+            return;
+        }
+        if(!rp.tracks.isEmpty()){ui.extTracksLoading=false;return;}
+        final String nc=AuthManager.get(this).cookie(OnlineTrack.Platform.NETEASE);
+        ui.extTracksLoading=true;
+        if(canvas!=null)canvas.invalidate();
+        Files.worker.execute(()->{
+            List<OnlineTrack> loaded=Collections.emptyList();
+            String err="";
+            try{loaded=Netease.playlistTracks(rp.id,nc);}
+            catch(Exception e){err=e.getMessage()==null?"读取歌单曲目失败":e.getMessage();}
+            final List<OnlineTrack> fLoaded=loaded;final String fErr=err;
+            main.post(()->{
+                if(isDestroyed()||ui==null)return;
+                ui.extTracksLoading=false;
+                rp.tracks.clear();rp.tracks.addAll(fLoaded);
+                if(!fErr.isEmpty())notice(fErr);
+                if(canvas!=null)canvas.invalidate();
+            });
+        });
+    }
+    private GradientDrawable pillBg(int fillColor,int strokeColor,float radiusDp){
+        float d=getResources().getDisplayMetrics().density;
+        GradientDrawable gd=new GradientDrawable();
+        gd.setColor(fillColor);
+        gd.setCornerRadius(radiusDp*d);
+        if(strokeColor!=0)gd.setStroke((int)Math.max(1,d),strokeColor);
+        return gd;
+    }
+    private void styleGlassDialog(android.app.AlertDialog dialog){
+        dialog.show();
+        float d=getResources().getDisplayMetrics().density;
+        if(dialog.getWindow()!=null){
+            dialog.getWindow().setBackgroundDrawable(pillBg(0xf2161c2a,0x40ffffff,24f));
+            WindowManager.LayoutParams lp=dialog.getWindow().getAttributes();
+            lp.dimAmount=0.62f;
+            dialog.getWindow().setAttributes(lp);
+        }
+        int titleId=getResources().getIdentifier("alertTitle","id","android");
+        TextView tv=titleId>0?dialog.findViewById(titleId):null;
+        if(tv!=null){tv.setTextColor(Studio.WHITE);tv.setTypeface(Typeface.DEFAULT_BOLD);}
+        TextView msg=dialog.findViewById(android.R.id.message);
+        if(msg!=null)msg.setTextColor(Studio.SECOND);
+        Button pos=dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
+        Button neg=dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE);
+        Button neu=dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL);
+        if(pos!=null){pos.setTextColor(Studio.BLUE);pos.setAllCaps(false);pos.setTypeface(Typeface.DEFAULT_BOLD);}
+        if(neg!=null){neg.setTextColor(Studio.SECOND);neg.setAllCaps(false);}
+        if(neu!=null){neu.setTextColor(Studio.BLUE);neu.setAllCaps(false);}
+        if(pos!=null)pos.setPadding((int)(14*d),(int)(8*d),(int)(14*d),(int)(8*d));
     }
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
@@ -296,10 +419,10 @@ public final class Main extends Activity {
 
         Button nWeb=new Button(this);
         nWeb.setText("扫码 / 手机号登录（推荐）");nWeb.setAllCaps(false);
-        nWeb.setTextColor(0xff0f1a2e);nWeb.setBackgroundColor(0xff9cc7ff);
+        nWeb.setTextColor(0xff0f1a2e);nWeb.setBackground(pillBg(0xff9cc7ff,0x66ffffff,16f));
         nWeb.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams nwlp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,(int)(42*d));
-        nwlp.topMargin=(int)(8*d);nwlp.bottomMargin=(int)(6*d);
+        LinearLayout.LayoutParams nwlp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,(int)(44*d));
+        nwlp.topMargin=(int)(8*d);nwlp.bottomMargin=(int)(8*d);
         box.addView(nWeb,nwlp);
 
         TextView nHint=new TextView(this);
@@ -338,10 +461,10 @@ public final class Main extends Activity {
 
         Button qWeb=new Button(this);
         qWeb.setText("QQ / 微信扫码登录（推荐）");qWeb.setAllCaps(false);
-        qWeb.setTextColor(0xff0f1a2e);qWeb.setBackgroundColor(0xff9cc7ff);
+        qWeb.setTextColor(0xff0f1a2e);qWeb.setBackground(pillBg(0xff9cc7ff,0x66ffffff,16f));
         qWeb.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams qwlp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,(int)(42*d));
-        qwlp.topMargin=(int)(8*d);qwlp.bottomMargin=(int)(6*d);
+        LinearLayout.LayoutParams qwlp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,(int)(44*d));
+        qwlp.topMargin=(int)(8*d);qwlp.bottomMargin=(int)(8*d);
         box.addView(qWeb,qwlp);
 
         TextView qHint=new TextView(this);
@@ -445,64 +568,65 @@ public final class Main extends Activity {
             qTitle.setText("QQ 音乐  ·  未绑定");
             syncAccountFlag();if(canvas!=null)canvas.invalidate();
         });
-        dialog.show();
+        styleGlassDialog(dialog);
     }
 
-    /** 自建歌单新建/重命名对话框。 */
+    /** 自建歌单新建/重命名对话框（暗色液态玻璃样式）。 */
     void createPlaylistPrompt(){
+        float d=getResources().getDisplayMetrics().density;
+        LinearLayout wrap=new LinearLayout(this);wrap.setPadding((int)(20*d),(int)(8*d),(int)(20*d),(int)(4*d));
         EditText name=new EditText(this);name.setSingleLine(true);name.setHint("例如：通勤精选 / 深夜循环");
         name.setTextColor(Studio.WHITE);name.setHintTextColor(Studio.SECOND);
-        new android.app.AlertDialog.Builder(this).setTitle("新建歌单").setView(name)
-            .setNegativeButton("取消",null).setPositiveButton("创建",(d,w)->{
+        name.setPadding((int)(14*d),(int)(10*d),(int)(14*d),(int)(10*d));
+        name.setBackground(pillBg(0x22ffffff,0x33ffffff,14f));
+        wrap.addView(name,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("新建歌单").setView(wrap)
+            .setNegativeButton("取消",null).setPositiveButton("创建",(di,w)->{
                 String t=name.getText().toString().trim();
                 if(t.isEmpty()){notice("歌单名称不能为空");return;}
                 Playlist p=lib.createPlaylist(t);
                 media.store();
-                ui.tab=2;ui.filter=2;ui.scroll=0;ui.activePlaylistId=p.id;
+                if(ui.pendingPickSongIdx>=0&&ui.pendingPickSongIdx<lib.songs.size()){
+                    lib.toggleInPlaylist(p.id,ui.pendingPickSongIdx);
+                    ui.pendingPickSongIdx=-1;
+                    media.store();
+                    notice("已创建「"+p.name+"」并加入歌曲");
+                }else{
+                    ui.tab=2;ui.filter=2;ui.scroll=0;ui.activePlaylistId=p.id;
+                    notice("已创建歌单「"+p.name+"」");
+                }
                 canvas.syncTargets();
-                notice("已创建歌单「"+p.name+"」");
-            }).show();
+            }).create();
+        styleGlassDialog(dialog);
     }
 
     void renamePlaylistPrompt(){
         Playlist p=lib.findPlaylist(ui.activePlaylistId);
         if(p==null)return;
+        float d=getResources().getDisplayMetrics().density;
+        LinearLayout wrap=new LinearLayout(this);wrap.setPadding((int)(20*d),(int)(8*d),(int)(20*d),(int)(4*d));
         EditText name=new EditText(this);name.setSingleLine(true);name.setText(p.name);name.setSelection(p.name.length());
         name.setTextColor(Studio.WHITE);
-        new android.app.AlertDialog.Builder(this).setTitle("重命名歌单").setView(name)
-            .setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{
+        name.setPadding((int)(14*d),(int)(10*d),(int)(14*d),(int)(10*d));
+        name.setBackground(pillBg(0x22ffffff,0x33ffffff,14f));
+        wrap.addView(name,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("重命名歌单").setView(wrap)
+            .setNegativeButton("取消",null).setPositiveButton("保存",(di,w)->{
                 if(lib.renamePlaylist(p.id,name.getText().toString())){
                     media.store();canvas.invalidate();notice("已重命名为「"+p.name+"」");
                 }
-            }).show();
+            }).create();
+        styleGlassDialog(dialog);
     }
 
-    /** 将指定歌曲加入任意自建歌单（含快速新建）。 */
+    /** 将指定歌曲加入任意自建歌单（液态玻璃底部面板）。 */
     void pickPlaylistForSong(final int songIdx){
         if(songIdx<0||songIdx>=lib.songs.size())return;
-        if(lib.playlists.isEmpty()){
-            createPlaylistPrompt();
-            notice("请先创建歌单，再添加歌曲");
-            return;
-        }
-        String[] labels=new String[lib.playlists.size()];
-        for(int i=0;i<lib.playlists.size();i++){
-            Playlist p=lib.playlists.get(i);
-            boolean has=p.songIds.contains(songIdx);
-            labels[i]=(has?"✓ ":"")+p.name+"（"+p.songIds.size()+" 首）";
-        }
-        new android.app.AlertDialog.Builder(this).setTitle("添加到自建歌单")
-            .setItems(labels,(d,which)->{
-                Playlist p=lib.playlists.get(which);
-                boolean added=lib.toggleInPlaylist(p.id,songIdx);
-                media.store();canvas.invalidate();
-                notice(added?"已加入「"+p.name+"」":"已从「"+p.name+"」移除");
-            })
-            .setNeutralButton("＋ 新建歌单",(d,w)->createPlaylistPrompt())
-            .setNegativeButton("取消",null).show();
+        ui.pendingPickSongIdx=songIdx;
+        showSheet("pickPlaylist");
     }
 
-    /** 在线搜索结果操作菜单：播放（自动换源）/ 加歌单 / 收藏 / 下载。 */
+    /** 打开在线歌曲液态玻璃底部操作面板（替代系统灰框对话框）。 */
     void onlineActionPrompt(int idx){
         ArrayList<OnlineTrack> shown=new ArrayList<>();
         for(OnlineTrack t:ui.onlineResults){
@@ -511,29 +635,8 @@ public final class Main extends Activity {
             shown.add(t);
         }
         if(idx<0||idx>=shown.size())return;
-        final OnlineTrack track=shown.get(idx);
-        String[] actions={"立即播放（自动切换可用音源）","添加到自建歌单","收藏到喜欢","复制歌名搜索/去歌单下载"};
-        new android.app.AlertDialog.Builder(this)
-            .setTitle(track.title+"  ·  "+track.artist)
-            .setItems(actions,(d,which)->{
-                int songIdx=lib.addOnline(track);
-                if(songIdx<0)return;
-                media.store();
-                if(which==0){
-                    lib.setQueue(Collections.singletonList(songIdx));
-                    media.play(songIdx);
-                    ui.player=true;
-                    canvas.syncTargets();
-                }else if(which==1){
-                    pickPlaylistForSong(songIdx);
-                }else if(which==2){
-                    lib.songs.get(songIdx).liked=true;
-                    media.store();
-                    notice("已收藏「"+track.title+"」");
-                }else{
-                    playlistPrompt();
-                }
-            }).setNegativeButton("取消",null).show();
+        ui.pendingOnlineTrack=shown.get(idx);
+        showSheet("onlineAction");
     }
 
     void playlistPrompt(){
@@ -609,7 +712,7 @@ public final class Main extends Activity {
             pendingAutoNcm=autoNcm.isChecked();
             dialog.dismiss();pick(6);
         }));
-        dialog.show();
+        styleGlassDialog(dialog);
     }
 
     private void openQueue(int id,List<Integer> from){
@@ -622,25 +725,92 @@ public final class Main extends Activity {
         String key=colon<0?code:code.substring(0,colon);
         String arg=colon<0?"":code.substring(colon+1);
         int value=0;
-        if(!arg.isEmpty()&&!key.equals("pl"))try{value=Integer.parseInt(arg);}catch(NumberFormatException ignored){}
+        if(!arg.isEmpty()&&!key.equals("pl")&&!key.equals("pickPl")&&!key.equals("extPl"))try{value=Integer.parseInt(arg);}catch(NumberFormatException ignored){}
         if(!key.equals("input"))endInput();
         switch(key){
-            case "dismiss": showSheet("");break;
-            case "tab": ui.tab=value;ui.scroll=0;break;
+            case "dismiss": ui.pendingPickSongIdx=-1;showSheet("");break;
+            case "tab": ui.pendingPickSongIdx=-1;ui.tab=value;ui.scroll=0;break;
             case "full":ui.player=true;break;
             case "back":handleBack();break;
             case "all":ui.tab=2;ui.filter=0;ui.scroll=0;break;
             case "input":input();break;
             case "accounts":showSheet("");accountsPrompt();break;
+            case "refreshExtPl":loadExternalPlaylists(true);break;
+            case "extPl":openExternalPlaylist(arg);break;
+            case "extTrack":
+                if(ui.activeExtPlaylist!=null&&value>=0&&value<ui.activeExtPlaylist.tracks.size()){
+                    ui.pendingOnlineTrack=ui.activeExtPlaylist.tracks.get(value);
+                    showSheet("onlineAction");
+                }
+                break;
+            case "extPlayAll":
+                if(ui.activeExtPlaylist!=null&&!ui.activeExtPlaylist.tracks.isEmpty()){
+                    ArrayList<Integer> q=new ArrayList<>(ui.activeExtPlaylist.tracks.size());
+                    for(OnlineTrack ot:ui.activeExtPlaylist.tracks){
+                        int sIdx=lib.addOnline(ot);
+                        if(sIdx>=0)q.add(sIdx);
+                    }
+                    if(!q.isEmpty()){
+                        media.store();
+                        lib.setQueue(q);media.play(q.get(0));showSheet("");ui.player=true;
+                    }
+                }else notice("歌单暂无可播放曲目");
+                break;
+            case "extDownload":
+                if(ui.activeExtPlaylist!=null){
+                    if(ui.activeExtPlaylist.platform==OnlineTrack.Platform.NETEASE){
+                        pendingPlaylist=ui.activeExtPlaylist.shareUrl();
+                        showSheet("");playlistPrompt();
+                    }else notice("当前下载器仅支持网易云歌单直链");
+                }
+                break;
+            case "oaPlay":
+                if(ui.pendingOnlineTrack!=null){
+                    int sIdx=lib.addOnline(ui.pendingOnlineTrack);
+                    if(sIdx>=0){
+                        media.store();lib.setQueue(Collections.singletonList(sIdx));
+                        media.play(sIdx);showSheet("");ui.player=true;
+                    }
+                }
+                break;
+            case "oaPlaylist":
+                if(ui.pendingOnlineTrack!=null){
+                    int sIdx=lib.addOnline(ui.pendingOnlineTrack);
+                    if(sIdx>=0){media.store();pickPlaylistForSong(sIdx);}
+                }
+                break;
+            case "oaLike":
+                if(ui.pendingOnlineTrack!=null){
+                    int sIdx=lib.addOnline(ui.pendingOnlineTrack);
+                    if(sIdx>=0){
+                        lib.songs.get(sIdx).liked=true;media.store();showSheet("");
+                        notice("已收藏「"+ui.pendingOnlineTrack.title+"」");
+                    }
+                }
+                break;
+            case "oaDownload":showSheet("");playlistPrompt();break;
+            case "pickPl":
+                if(ui.pendingPickSongIdx>=0&&ui.pendingPickSongIdx<lib.songs.size()){
+                    Playlist tp=lib.findPlaylist(arg);
+                    if(tp!=null){
+                        boolean added=lib.toggleInPlaylist(tp.id,ui.pendingPickSongIdx);
+                        media.store();showSheet("");
+                        notice(added?"已加入「"+tp.name+"」":"已从「"+tp.name+"」移除");
+                    }
+                }
+                break;
             case "newPlaylist":showSheet("");createPlaylistPrompt();break;
             case "renamePlaylist":renamePlaylistPrompt();break;
             case "deletePlaylist":
                 Playlist dp=lib.findPlaylist(ui.activePlaylistId);
-                if(dp!=null)new android.app.AlertDialog.Builder(this).setTitle("删除歌单「"+dp.name+"」？")
-                    .setMessage("不会删除资料库里的歌曲文件。")
-                    .setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->{
-                        lib.deletePlaylist(dp.id);media.store();ui.activePlaylistId="";showSheet("");notice("已删除歌单");
-                    }).show();
+                if(dp!=null){
+                    android.app.AlertDialog del=new android.app.AlertDialog.Builder(this).setTitle("删除歌单「"+dp.name+"」？")
+                        .setMessage("不会删除资料库里的歌曲文件。")
+                        .setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->{
+                            lib.deletePlaylist(dp.id);media.store();ui.activePlaylistId="";showSheet("");notice("已删除歌单");
+                        }).create();
+                    styleGlassDialog(del);
+                }
                 break;
             case "playPlaylist":
                 Playlist pp=lib.findPlaylist(ui.activePlaylistId);
