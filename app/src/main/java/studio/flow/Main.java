@@ -128,6 +128,7 @@ public final class Main extends Activity {
             case "mode":
                 lib.mode=(lib.mode+1)%3;media.store();
                 notice(new String[]{"列表循环","单曲循环","随机播放"}[lib.mode]);break;
+            case "source":ui.source=value;ui.scroll=0;break;
             case "filter":ui.filter=value;ui.scroll=0;break;
             case "card":ui.index=value;break;
             case "nextCard":canvas.settle(1);break;
@@ -138,7 +139,7 @@ public final class Main extends Activity {
                 if(key.equals("deck"))ui.player=true;
                 break;
             case "queued":media.play(value);showSheet("");break;
-            case "row":openQueue(value,lib.shown(ui.tab==1?ui.query:"",ui.tab==1?0:ui.filter));break;
+            case "row":openQueue(value,ui.browseItems());break;
             case "history":openQueue(value,lib.history);break;
             case "tile":openQueue(value,Arrays.asList(0,1,2,3));break;
             case "mix":
@@ -152,6 +153,7 @@ public final class Main extends Activity {
                     lib.deck.remove(Integer.valueOf(value));ui.index=Math.min(ui.index,lib.deck.size()-1);
                 }else{lib.deck.add(value);ui.index=lib.deck.size()-1;media.fetchArt(value);}
                 media.store();ui.scroll=0;break;
+            case "addCard":showSheet("");pick(5);break;
             case "audio":case "netease":case "qq":
                 showSheet("");pick(key.equals("audio")?1:key.equals("netease")?2:3);break;
             case "select":if(!ui.selected.add(value))ui.selected.remove(value);break;
@@ -168,8 +170,8 @@ public final class Main extends Activity {
     void pick(int mode){
         try{
             Intent i=new Intent(mode==4?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_OPEN_DOCUMENT);
-            if(mode!=4)i.addCategory(Intent.CATEGORY_OPENABLE).setType(mode==1?"audio/*":"*/*")
-                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,mode==1);
+            if(mode!=4)i.addCategory(Intent.CATEGORY_OPENABLE).setType((mode==1||mode==5)?"audio/*":"*/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,mode==1||mode==5);
             startActivityForResult(i,mode);
         }catch(ActivityNotFoundException ex){notice("系统没有可用的文件选择器");}
     }
@@ -211,22 +213,26 @@ public final class Main extends Activity {
             ArrayList<Song> results=new ArrayList<>();int failed=0;
             for(Uri uri:uris){
                 try{
-                    if(code==1)results.add(Files.read(this,uri));
+                    if(code==1||code==5)results.add(Files.read(this,uri));
                     else results.addAll(Files.readList(this,uri,code==2?Library.NETEASE:Library.QQ));
                 }catch(Exception e){failed++;}
             }
             final int skipped=failed;
             main.post(()->{
                 if(isDestroyed()||media==null)return;
-                if(results.isEmpty()){notice(code==1?"没有可读取的音频文件":"需要 UTF-8 CSV，含歌名和歌手列");return;}
-                int start=lib.songs.size();
+                if(results.isEmpty()){notice(code==1||code==5?"没有可读取的音频文件":"需要 UTF-8 CSV，含歌名和歌手列");return;}
+                int start=lib.songs.size(),first=-1;
                 for(Song s:results){
                     int j=lib.add(s);Song record=lib.songs.get(j);
                     record.art=-1-j;
+                    if(code==5){
+                        if(!lib.deck.contains(j))lib.deck.add(j);
+                        if(first<0)first=lib.deck.indexOf(j);
+                    }
                     if(Files.art.get(s)!=null)Files.art.put(record,Files.art.get(s));
                 }
                 media.store();ui.scroll=0;
-                if(ui.tab!=3){ui.tab=2;ui.filter=code==1?3:0;}
+                if(code==5){ui.tab=0;ui.index=Math.max(0,first);}else if(ui.tab!=3){ui.tab=2;ui.filter=code==1?3:0;}
                 notice("读取 "+results.size()+" 条，新增 "+(lib.songs.size()-start)+" 首"+(skipped>0?"，跳过 "+skipped+" 项":""));
             });
         });

@@ -61,16 +61,31 @@ final class Library {
             &&!a.artist.isEmpty()&&!b.artist.isEmpty()&&norm(a.artist).equals(norm(b.artist))
             &&norm(a.name).equals(norm(b.name))&&(a.album.isEmpty()||b.album.isEmpty()||norm(a.album).equals(norm(b.album)));
     }
+    private final Map<String,List<Integer>> byTitle=new HashMap<>();
+    private final Map<String,Integer> byUri=new HashMap<>();
+    private int indexed=4;
+    private void indexPending(){
+        while(indexed<songs.size()){
+            Song song=songs.get(indexed);
+            byTitle.computeIfAbsent(norm(song.name),key->new ArrayList<>()).add(indexed);
+            for(FileRef f:song.files)byUri.put(f.uri,indexed);
+            indexed++;
+        }
+    }
     int add(Song in){
+        indexPending();
+        for(FileRef f:in.files)if(byUri.containsKey(f.uri))return byUri.get(f.uri);
         int found=-1;
-        for(int i=4;i<songs.size();i++){
+        for(int i:byTitle.getOrDefault(norm(in.name),Collections.emptyList())){
             Song old=songs.get(i);
-            for(FileRef f:old.files)for(FileRef g:in.files)if(f.uri.equals(g.uri))return i;
             if(same(old,in))found=found==-1?i:-2;
+            else if(!in.playable()&&!old.playable()&&old.time==0&&in.time==0&&
+                    old.artist.equals(in.artist)&&old.album.equals(in.album)&&old.origins==in.origins)return i;
         }
         if(found<0){songs.add(in);return songs.size()-1;}
         Song old=songs.get(found);
         old.origins|=in.origins;old.files.addAll(in.files);
+        for(FileRef f:in.files)byUri.put(f.uri,found);
         if(old.album.isEmpty())old.album=in.album;
         if(in.playable())old.time=in.time;
         return found;

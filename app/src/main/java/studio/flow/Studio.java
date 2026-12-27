@@ -18,7 +18,7 @@ final class Studio {
         boolean has(float a,float b){return a>=x&&a<x+w&&b>=y&&b<y+h;}
     }
     final ArrayList<Hit> hits=new ArrayList<>();
-    int tab,index,filter,position,length;
+    int tab,index,filter,position,length,source;
     boolean playing,player,editing;
     String query="",sheet="",status="";
     final Set<Integer> selected=new LinkedHashSet<>();
@@ -71,9 +71,9 @@ final class Studio {
         float y=top+29;
         if(main){wave(22,y+1,BLUE);left("流音",58,y,29,true,WHITE,110);}
         else left(name,21,y,30,true,WHITE,w-120);
-        if(tab!=3){
+        {
             round(w-42,y,41);icon(PLUS,w-42,y,21,2.2f,WHITE);
-            hit(w-67,y-24,50,48,main?"custom":"import",main?"管理首页卡片":"添加音乐");
+            hit(w-67,y-24,50,48,main?"custom":tab==3?"audio":"import",main?"管理首页卡片":"添加音乐");
         }
         if(main){
             round(w-94,y,41);icon(LIST,w-94,y,20,2,WHITE);
@@ -195,23 +195,26 @@ final class Studio {
         boolean cur=id==lib.current&&playing;
         g.art(s.art,a,y+8,50,50,12);
         left(s.name,81,y+21,15.5f,true,cur?BLUE:WHITE,w-145);
-        String desc=(s.artist.isEmpty()?"未知歌手":s.artist)+"  ·  "+s.sources();
+        String desc=(s.artist.isEmpty()?"未知歌手":s.artist)+"  ·  "+s.sources()+(s.playable()?"":"  ·  仅清单");
         left(desc,81,y+45,12.5f,false,SECOND,w-137);
-        if(!s.playable()&&!option){
-            left("清单",w-53,y+33,12,false,SECOND,39);
-        }else if(option){
+        if(option){
             boolean active=kind.equals("choose")?lib.deck.contains(id):selected.contains(id);
             int c=active?BLUE:SECOND;
             g.edge(w-51,y+22,22,22,11,1.5f,c);
             if(active)icon(CHECK,w-40,y+33,15,2.1f,BLUE);
         }else icon(HEART,w-40,y+33,20,s.liked?0:1.8f,s.liked?ROSE:SECOND);
         hit(a,y,w-31,66,kind+":"+id,s.name+" "+s.artist);
-        if(!option&&s.playable())hit(w-64,y,50,66,"like:"+id,"喜欢 "+s.name);
+        if(!option)hit(w-64,y,50,66,"like:"+id,"喜欢 "+s.name);
     }
     void button(float x,float y,float width,String label,String key,boolean active){
         if(active)g.fill(x,y,width,46,23,BLUE);else glass(x,y,width,46,23,0x22ffffff,0x10ffffff);
         center(label,x+width/2,y+23,14,true,active?0xff101b30:WHITE,width-14);
         hit(x,y,width,46,key,label);
+    }
+    ArrayList<Integer> browseItems(){
+        ArrayList<Integer> ids=lib.shown(tab==1?query:"",tab==1?0:filter);
+        if(tab==1&&source!=0)ids.removeIf(id->(lib.songs.get(id).origins&source)==0);
+        return ids;
     }
     void browse(){
         header(TABS[tab],false);
@@ -222,7 +225,20 @@ final class Studio {
             if(!editing)left(query.isEmpty()?"歌曲、歌手、专辑或平台":query,65,y+24,15,false,query.isEmpty()?SECOND:WHITE,w-116);
             hit(19,y,w-38,48,"input","输入搜索内容");
             if(!query.isEmpty()){icon(X,w-42,y+24,18,2,SECOND);hit(w-65,y,45,48,"clear","清空");}
-            y+=62;left(query.isEmpty()?"搜索已导入的清单和本地音乐":"搜索结果",22,y+11,13,false,SECOND,w-46);y+=34;
+            y+=60;
+            int[] masks={0,Library.NETEASE,Library.QQ,Library.LOCAL};
+            String[] labels={"全部","网易云","QQ 音乐","本地"};
+            float step=(w-36)/4;
+            for(int i=0;i<4;i++){
+                float x=18+step*i;
+                boolean chosen=masks[i]==source;
+                if(chosen)glass(x,y,step,35,18,0x32b0d5ff,0x18a6c8f8);
+                center(labels[i],x+step/2,y+17,13,true,chosen?BLUE:SECOND,step);
+                hit(x,y-2,step,39,"source:"+masks[i],labels[i]);
+            }
+            y+=55;
+            left("搜索已导入的清单和本地音乐",22,y,12,false,SECOND,w-44);
+            y+=18;
         }else{
             String[] f={"全部","喜欢","最近","本地"};
             float unit=(w-38)/4;
@@ -235,7 +251,7 @@ final class Studio {
             }
             y+=61;
         }
-        ArrayList<Integer> ids=lib.shown(tab==1?query:"",tab==1?0:filter);
+        ArrayList<Integer> ids=browseItems();
         upper=y;g.save();g.clip(0,y,w,Math.max(1,mini-y),0);
         maxScroll=Math.max(0,66*ids.size()+y-mini+26);
         float base=y-Math.min(scroll,maxScroll);
@@ -305,7 +321,7 @@ final class Studio {
         hit(w-79,y-15,54,56,"like:"+lib.current,"喜欢");
         Library.FileRef f=s.files.get(Math.min(lib.activeFile,s.files.size()-1));
         String tier=f.tier();
-        String detail=(tier.isEmpty()?"":tier+"   ·   ")+(s.demo()?"流音原声":"本地音频");
+        String detail=(tier.isEmpty()?"":tier+"   ·   ")+(s.demo()?"流音原声":"本地音频")+(s.files.size()>1?"   ·   "+s.files.size()+" 个版本":"");
         center(detail,w/2,y+67+gap*.06f,12,true,0xcfffffff,w-44);
         hit(w/2-78,y+47,156,36,"quality","音质偏好");
         seekY=y+101+gap*.14f;
@@ -344,6 +360,10 @@ final class Studio {
         glass(0,y,w,h-y+33,30,0xff242934,0xff111218);
         g.fill(w/2-19,y+11,38,4,2,0x55ffffff);
         left(custom?"首页卡片":queue?"播放队列":quality?"音质偏好":"添加到资料库",23,y+48,22,true,WHITE,w-95);
+        if(custom){
+            center("＋ 本地音乐",w-130,y+47,14,true,BLUE,102);
+            hit(w-186,y+24,110,48,"addCard","添加本地音乐卡片");
+        }
         round(w-40,y+47,34);icon(X,w-40,y+47,16,2,WHITE);
         hit(w-66,y+22,52,50,"dismiss","关闭");
         y+=85;
