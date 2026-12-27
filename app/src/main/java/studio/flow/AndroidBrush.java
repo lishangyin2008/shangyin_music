@@ -13,6 +13,30 @@ final class AndroidBrush extends Brush {
     final HashMap<String,Path> cache=new HashMap<>();
     final LruCache<Bitmap,BitmapShader> shaderCache=new LruCache<>(24);
     final Path clipper=new Path();
+    // Reuse a bounded palette of shaders. Move gradients via their local transform.
+    private final LinearGradient[] ramps=new LinearGradient[128];
+    private final int[] colorA=new int[128],colorB=new int[128];
+    private final RadialGradient[] halos=new RadialGradient[24];
+    private final int[] colors=new int[24];
+    private final Matrix transform=new Matrix();
+    private final float[] coords={0,0,0,0,0,0,0,0,1};
+    private LinearGradient ramp(float x,float y,float dx,float dy,int a,int b){
+        int key=(a*31+b);int i=(key^(key>>>16))&127;
+        if(ramps[i]==null||colorA[i]!=a||colorB[i]!=b){
+            ramps[i]=new LinearGradient(0,0,1,0,a,b,Shader.TileMode.CLAMP);colorA[i]=a;colorB[i]=b;
+        }
+        coords[0]=coords[4]=dx;coords[1]=-dy;coords[3]=dy;coords[2]=x;coords[5]=y;
+        transform.setValues(coords);ramps[i].setLocalMatrix(transform);
+        return ramps[i];
+    }
+    private RadialGradient halo(float x,float y,float radius,int c){
+        int i=((c^(c>>>16))&0x7fffffff)%halos.length;
+        if(halos[i]==null||colors[i]!=c){
+            halos[i]=new RadialGradient(0,0,1,c,c&0xffffff,Shader.TileMode.CLAMP);colors[i]=c;
+        }
+        transform.setScale(radius,radius);transform.postTranslate(x,y);halos[i].setLocalMatrix(transform);
+        return halos[i];
+    }
     final Bitmap covers;
     final BitmapShader shader;
     final Matrix matrix=new Matrix();
@@ -46,21 +70,21 @@ final class AndroidBrush extends Brush {
     void edge(float x,float y,float w,float h,float r,float t,int c){paint(c,t);cv.drawRoundRect(x,y,x+w,y+h,r,r,p);}
     void edgeDiag(float x,float y,float w,float h,float r,float t,int a,int b){
         if(w<=0||h<=0)return;
-        paint(-1,t);p.setShader(new LinearGradient(x,y,x+w,y+h,a,b,Shader.TileMode.CLAMP));
+        paint(-1,t);p.setShader(ramp(x,y,w,h,a,b));
         cv.drawRoundRect(x,y,x+w,y+h,r,r,p);
     }
     void glow(float x,float y,float r,int c){
         if(r<=0||(c>>>24)==0)return;
-        paint(-1,0);p.setShader(new RadialGradient(x,y,r,c,c&0xffffff,Shader.TileMode.CLAMP));cv.drawCircle(x,y,r,p);
+        paint(-1,0);p.setShader(halo(x,y,r,c));cv.drawCircle(x,y,r,p);
     }
     void gradient(float x,float y,float w,float h,float r,int a,int b){
         if(w<=0||h<=0)return;
-        paint(-1,0);p.setShader(new LinearGradient(x,y,x,y+h,a,b,Shader.TileMode.CLAMP));
+        paint(-1,0);p.setShader(ramp(x,y,0,h,a,b));
         cv.drawRoundRect(x,y,x+w,y+h,r,r,p);
     }
     void gradientDiag(float x,float y,float w,float h,float r,int a,int b){
         if(w<=0||h<=0)return;
-        paint(-1,0);p.setShader(new LinearGradient(x,y,x+w,y+h,a,b,Shader.TileMode.CLAMP));
+        paint(-1,0);p.setShader(ramp(x,y,w,h,a,b));
         cv.drawRoundRect(x,y,x+w,y+h,r,r,p);
     }
     void art(int id,float x,float y,float w,float h,float r){
@@ -97,11 +121,14 @@ final class AndroidBrush extends Brush {
         save();cv.translate(x,y);cv.scale(size/24,size/24);
         paint(color,t*24/size);cv.drawPath(shape,p);restore();
     }
+    float measure(String s,float size,boolean bold){
+        tp.setTypeface(bold?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);tp.setTextSize(size);return tp.measureText(s);
+    }
     void text(String s,float x,float y,float size,boolean bold,int c,int align,float width){
         if(width<1||(c>>>24)==0)return;
         tp.setTypeface(bold?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);tp.setTextSize(size);tp.setColor(c);
         tp.setTextAlign(align==0?Paint.Align.LEFT:align==1?Paint.Align.CENTER:Paint.Align.RIGHT);
-        CharSequence text=TextUtils.ellipsize(s,tp,width,TextUtils.TruncateAt.END);
+        CharSequence text=tp.measureText(s)<=width?s:TextUtils.ellipsize(s,tp,width,TextUtils.TruncateAt.END);
         cv.drawText(text.toString(),x,y-(tp.ascent()+tp.descent())*.5f,tp);
     }
 }

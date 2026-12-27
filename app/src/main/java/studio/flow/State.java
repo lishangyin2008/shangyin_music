@@ -7,74 +7,38 @@ import studio.flow.Library.Song;
 import studio.flow.Library.FileRef;
 import studio.flow.Library.Playlist;
 
-/**
- * 资料库快照持久化：
- * - 写入前保留上一份通过校验的 snapshot_backup，防止单次异常清空用户数据；
- * - 持久化自建歌单（playlists）与在线平台关联 ID（neteaseId / qqMid / coverUrl）；
- * - 100% 兼容读取历史 library-v1 / 0.2.x 快照。
- */
+/** Backwards-compatible decoder for the legacy JSON backup and normalized SQLite rows. */
 final class State {
     private static final String PREFS="library-v1";
     private static final String KEY_MAIN="snapshot";
     private static final String KEY_BACKUP="snapshot_backup";
-    private static final String KEY_DOWNLOADED="downloaded_track_ids";
     static volatile String lastLoadMessage="";
 
-    static void save(Context app,Library db){
-        try{
-            JSONObject doc=new JSONObject();
-            doc.put("version",4);
-            doc.put("current",db.current).put("mode",db.mode).put("prefer",db.prefer);
-            doc.put("deck",new JSONArray(db.deck)).put("history",new JSONArray(db.history)).put("queue",new JSONArray(db.queue));
-            JSONArray songs=new JSONArray();
-            for(Song s:db.songs){
-                JSONObject o=new JSONObject().put("liked",s.liked);
-                if(s.uid!=null&&!s.uid.isEmpty())o.put("uid",s.uid);
-                if(!s.demo()){
-                    o.put("name",s.name).put("artist",s.artist).put("album",s.album).put("duration",s.time).put("origins",s.origins);
-                    if(s.neteaseId>0)o.put("neteaseId",s.neteaseId);
-                    if(s.qqMid!=null&&!s.qqMid.isEmpty())o.put("qqMid",s.qqMid);
-                    if(s.coverUrl!=null&&!s.coverUrl.isEmpty())o.put("coverUrl",s.coverUrl);
-                    if(s.preferredSource!=0)o.put("preferredSource",s.preferredSource);
-                    JSONArray files=new JSONArray();
-                    for(FileRef f:s.files)files.put(new JSONArray().put(f.uri).put(f.codec).put(f.rate).put(f.bits).put(f.kbps));
-                    o.put("files",files);
-                }
-                songs.put(o);
-            }
-            doc.put("songs",songs);
-            JSONArray pls=new JSONArray();
-            for(Playlist p:db.playlists){
-                pls.put(new JSONObject()
-                    .put("id",p.id)
-                    .put("name",p.name)
-                    .put("createdAt",p.createdAt)
-                    .put("songIds",new JSONArray(p.songIds)));
-            }
-            doc.put("playlists",pls);
-            SharedPreferences sp=app.getSharedPreferences(PREFS,0);
-            String previous=sp.getString(KEY_MAIN,null);
-            SharedPreferences.Editor ed=sp.edit();
-            if(previous!=null&&!previous.isEmpty()&&validJson(previous))ed.putString(KEY_BACKUP,previous);
-            ed.putString(KEY_MAIN,doc.toString()).apply();
-        }catch(JSONException e){android.util.Log.w("Flow","Cannot save local changes",e);}
+    // Pre-0.8 snapshots remain intact as a migration fallback.
+    static JSONObject songJson(Song s)throws JSONException{
+        JSONObject o=new JSONObject().put("liked",s.liked).put("uid",s.uid)
+            .put("lyricUri",s.lyricUri).put("preferredSource",s.preferredSource);
+        if(!s.demo()){
+            o.put("name",s.name).put("artist",s.artist).put("album",s.album).put("duration",s.time)
+                .put("origins",s.origins).put("neteaseId",s.neteaseId).put("qqMid",s.qqMid).put("coverUrl",s.coverUrl);
+            JSONArray files=new JSONArray();
+            for(FileRef f:s.files)files.put(new JSONArray().put(f.uri).put(f.codec).put(f.rate).put(f.bits).put(f.kbps));
+            o.put("files",files);
+        }
+        return o;
     }
-
-    private static boolean validJson(String raw){
-        try{new JSONObject(raw);return true;}catch(Exception e){return false;}
-    }
-
     static void indices(Library lib,JSONArray input,List<Integer> dest)throws JSONException{
-        dest.clear();
+        dest.clear(); HashSet<Integer> seen=new HashSet<>();
         for(int i=0;i<input.length();i++){
             int id=input.getInt(i);
-            if(id>=0&&id<lib.songs.size()&&lib.songs.get(id).playable()&&!dest.contains(id))dest.add(id);
+            if(id>=0&&id<lib.songs.size()&&lib.songs.get(id).playable()&&seen.add(id))dest.add(id);
         }
     }
 
-    private static Library parseSnapshot(String raw)throws Exception{
+    private static Library parseSnapshot(String raw)throws Exception{return decode(new JSONObject(raw));}
+    static Library decode(JSONObject doc)throws Exception{
         Library db=new Library();
-        JSONObject doc=new JSONObject(raw);
+
         JSONArray data=doc.getJSONArray("songs");
         for(int i=0;i<data.length();i++){
             JSONObject o=data.getJSONObject(i);
@@ -97,7 +61,12 @@ final class State {
                 }
                 db.songs.add(s);
             }
-            if(i<db.songs.size())db.songs.get(i).liked=o.optBoolean("liked",false);
+            if(i<db.songs.size()){
+                Song song=db.songs.get(i);song.liked=o.optBoolean("liked",false);
+                song.preferredSource=o.optInt("preferredSource",0);
+                String uri=o.optString("lyricUri","");
+                if(uri.startsWith("content://"))song.lyricUri=uri;
+            }
         }
         JSONArray pls=doc.optJSONArray("playlists");
         if(pls!=null){
@@ -105,11 +74,11 @@ final class State {
                 JSONObject po=pls.optJSONObject(i);
                 if(po==null)continue;
                 Playlist p=new Playlist(po.optString("id",""),po.optString("name","新建歌单"),po.optLong("createdAt",0));
-                JSONArray ids=po.optJSONArray("songIds");
+                HashSet<Integer> seen=new HashSet<>();JSONArray ids=po.optJSONArray("songIds");
                 if(ids!=null){
                     for(int j=0;j<ids.length();j++){
                         int sid=ids.optInt(j,-1);
-                        if(sid>=0&&sid<db.songs.size()&&!p.songIds.contains(sid))p.songIds.add(sid);
+                        if(sid>=0&&sid<db.songs.size()&&seen.add(sid))p.songIds.add(sid);
                     }
                 }
                 db.playlists.add(p);
@@ -122,6 +91,7 @@ final class State {
         if(db.queue.isEmpty())for(int i=0;i<db.songs.size();i++)if(db.songs.get(i).playable())db.queue.add(i);
         db.current=doc.optInt("current",0);
         if(db.current<0||db.current>=db.songs.size()||!db.queue.contains(db.current))db.current=db.queue.get(0);
+        db.resumeMs=Math.max(0,doc.optInt("resumeMs",0));
         int mode=doc.optInt("mode",0),prefer=doc.optInt("prefer",1);
         db.mode=mode>=0&&mode<=2?mode:0;
         db.prefer=prefer>=1&&prefer<=3?prefer:1;
@@ -152,21 +122,4 @@ final class State {
         }
     }
 
-    static Set<String> loadDownloadedIds(Context app){
-        Set<String> stored=app.getSharedPreferences(PREFS,0).getStringSet(KEY_DOWNLOADED,null);
-        return stored==null?new HashSet<String>():new HashSet<String>(stored);
-    }
-
-    static void recordDownloadedId(Context app,String key){
-        if(key==null||key.isEmpty())return;
-        SharedPreferences sp=app.getSharedPreferences(PREFS,0);
-        Set<String> next=loadDownloadedIds(app);
-        if(next.add(key)){
-            if(next.size()>10000){
-                Iterator<String> it=next.iterator();
-                if(it.hasNext()){it.next();it.remove();}
-            }
-            sp.edit().putStringSet(KEY_DOWNLOADED,next).apply();
-        }
-    }
 }

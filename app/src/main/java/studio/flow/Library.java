@@ -28,6 +28,7 @@ final class Library {
     static class Song {
         String uid="";
         String name,artist,album;
+        String lyricUri="";
         int time,art,origins;
         boolean liked;
         long neteaseId;
@@ -110,18 +111,27 @@ final class Library {
     }
     int addOnline(OnlineTrack t){
         if(t==null)return -1;
-        // 先按平台 ID 精确查重，避免同一首在线歌反复入库
-        for(int i=4;i<songs.size();i++){
-            Song s=songs.get(i);
-            if(t.neteaseId>0&&s.neteaseId==t.neteaseId){mergeOnlineMeta(s,t);return i;}
-            if(t.qqMid!=null&&!t.qqMid.isEmpty()&&t.qqMid.equals(s.qqMid)){mergeOnlineMeta(s,t);return i;}
+        indexPending();
+        Integer ne=t.neteaseId>0?byNe.get(t.neteaseId):null;
+        Integer qq=t.qqMid!=null&&!t.qqMid.isEmpty()?byQq.get(t.qqMid):null;
+        Integer known=ne==null?qq:qq==null?ne:Integer.valueOf(Math.min(ne,qq));
+        if(known!=null){
+            Song old=songs.get(known);
+            if((old.origins|t.origins)==old.origins&&(old.neteaseId>0||t.neteaseId<=0)&&
+                (!old.qqMid.isEmpty()||t.qqMid==null||t.qqMid.isEmpty())&&
+                (!old.coverUrl.isEmpty()||t.coverUrl==null||t.coverUrl.isEmpty())&&
+                (!old.album.isEmpty()||t.album==null||t.album.isEmpty())&&(old.time>0||t.durationMs<=0))return known;
+            mergeOnlineMeta(old,t);
+            indexId(known,old);
+            mark(known);
+            return known;
         }
         Song s=new Song(t.title,t.artist,t.album,t.durationMs,-1,t.origins);
         s.neteaseId=t.neteaseId;
         s.qqMid=t.qqMid==null?"":t.qqMid;
         s.coverUrl=t.coverUrl==null?"":t.coverUrl;
         int idx=add(s);
-        mergeOnlineMeta(songs.get(idx),t);
+        mergeOnlineMeta(songs.get(idx),t);indexId(idx,songs.get(idx));mark(idx);
         if(!songs.get(idx).demo())songs.get(idx).art=-1-idx;
         return idx;
     }
@@ -145,10 +155,30 @@ final class Library {
     }
     private final Map<String,List<Integer>> byTitle=new HashMap<>();
     private final Map<String,Integer> byUri=new HashMap<>();
+    private final HashMap<Long,Integer> byNe=new HashMap<>();
+    private final HashMap<String,Integer> byQq=new HashMap<>();
+    private final HashMap<Integer,String> searchKeys=new HashMap<>();
+    final LinkedHashSet<Integer> dirty=new LinkedHashSet<>();
+    long revision,queueVersion;
+    int resumeMs;
+    void mark(int i){dirty.add(i);searchKeys.remove(i);revision++;}
+    private void indexId(int i,Song song){
+        if(song.neteaseId>0)byNe.putIfAbsent(song.neteaseId,i);
+        if(song.qqMid!=null&&!song.qqMid.isEmpty())byQq.putIfAbsent(song.qqMid,i);
+    }
+    private String searchKey(int id){
+        String key=searchKeys.get(id);
+        if(key==null){
+            Song s=songs.get(id);
+            key=norm(s.name+" "+s.artist+" "+s.album+" "+s.sources());
+            searchKeys.put(id,key);
+        }
+        return key;
+    }
     private int indexed=4;
     private void indexPending(){
         while(indexed<songs.size()){
-            Song song=songs.get(indexed);
+            Song song=songs.get(indexed);indexId(indexed,song);
             String key=TrackMatcher.coreKey(song.name);
             byTitle.computeIfAbsent(key,k->new ArrayList<>()).add(indexed);
             for(FileRef f:song.files)byUri.put(f.uri,indexed);
@@ -170,7 +200,7 @@ final class Library {
         }
         if(found<0){
             if(in.uid==null||in.uid.isEmpty())in.uid=UUID.randomUUID().toString();
-            songs.add(in);
+            songs.add(in);mark(songs.size()-1);
             return songs.size()-1;
         }
         Song old=songs.get(found);
@@ -186,6 +216,7 @@ final class Library {
         }
         if(old.album.isEmpty())old.album=in.album;
         if(in.playable()&&in.time>0)old.time=in.time;
+        indexId(found,old);mark(found);
         return found;
     }
     /** 生成待导入清单与当前资料库的批量匹配报告，不修改资料库状态。 */
@@ -199,16 +230,16 @@ final class Library {
     ArrayList<Integer> candidates(Song song){
         ArrayList<Integer> ids=new ArrayList<>();
         for(int i=0;i<song.files.size();i++)ids.add(i);
-        int safePrefer=Math.max(0,Math.min(prefer,3));
-        String tier=new String[]{"","HD","无损","Hi-Res"}[safePrefer];
-        if(safePrefer!=0)Collections.sort(ids,(a,b)->Boolean.compare(song.files.get(b).tier().equals(tier),song.files.get(a).tier().equals(tier)));
+        Collections.sort(ids,(a,b)->Integer.compare(
+            QualityPlan.rank(QualityPlan.tier(song.files.get(a)),prefer),
+            QualityPlan.rank(QualityPlan.tier(song.files.get(b)),prefer)));
         return ids;
     }
     void remember(int i){
-        history.remove(Integer.valueOf(i));history.add(0,i);
+        revision++;history.remove(Integer.valueOf(i));history.add(0,i);
         if(history.size()>100)history.remove(history.size()-1);
     }
-    void clearHistory(){history.clear();}
+    void clearHistory(){revision++;history.clear();}
     ArrayList<Integer> shown(String q,int filter){
         String term=norm(q);
         ArrayList<Integer> res=new ArrayList<>();
@@ -218,14 +249,14 @@ final class Library {
             if(i<0||i>=songs.size())continue;
             Song s=songs.get(i);
             if(filter==1&&!s.liked||filter==3&&(s.origins&LOCAL)==0||filter==4&&s.exportable()==null)continue;
-            if(term.isEmpty()||norm(s.name+" "+s.artist+" "+s.album+" "+s.sources()).contains(term))res.add(i);
+            if(term.isEmpty()||searchKey(i).contains(term))res.add(i);
         }
         return res;
     }
     void setQueue(List<Integer> list){
         ArrayList<Integer> valid=new ArrayList<>();
         for(int id:list)if(id>=0&&id<songs.size()&&songs.get(id).playable())valid.add(id);
-        if(!valid.isEmpty()){queue.clear();queue.addAll(valid);}
+        if(!valid.isEmpty()){queue.clear();queue.addAll(valid);queueVersion++;}
     }
     int adjacent(int dir){
         int size=queue.size();

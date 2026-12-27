@@ -102,39 +102,8 @@ final class Files {
             file=String.format(Locale.ROOT,"%04d %s.mp3",n,base);uri=s.exportable().uri;
         }
     }
-    static String export(ContentResolver cr,Uri tree,List<Copy> copies)throws Exception{
-        String id=DocumentsContract.getTreeDocumentId(tree);
-        Uri root=DocumentsContract.buildDocumentUriUsingTree(tree,id);
-        Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id);
-        Set<String> seen=new HashSet<>();
-        try(Cursor c=cr.query(children,new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},null,null,null)){
-            if(c==null)throw new IOException();
-            while(c.moveToNext())if(c.getString(0)!=null)seen.add(c.getString(0).toLowerCase(Locale.ROOT));
-        }
-        int ok=0,skipped=0,bad=0;
-        byte[] buf=new byte[65536];
-        for(Copy item:copies){
-            if(!seen.add(item.file.toLowerCase(Locale.ROOT))){skipped++;continue;}
-            Uri dest=null;
-            try{
-                try(InputStream in=cr.openInputStream(Uri.parse(item.uri))){
-                    if(in==null)throw new IOException();
-                    dest=DocumentsContract.createDocument(cr,root,"audio/mpeg",item.file);
-                    if(dest==null)throw new IOException();
-                    try(OutputStream out=cr.openOutputStream(dest,"w")){
-                        if(out==null)throw new IOException();
-                        int count;long total=0;
-                        while((count=in.read(buf))!=-1){out.write(buf,0,count);total+=count;}
-                        if(total==0)throw new IOException();
-                    }
-                }
-                ok++;
-            }catch(Exception e){
-                bad++;
-                if(dest!=null)try{DocumentsContract.deleteDocument(cr,dest);}catch(Exception ignored){}
-            }
-        }
-        return "复制 "+ok+" 首，跳过 "+skipped+" 首，失败 "+bad+" 首";
+    static String export(Context app,Uri tree,List<Copy> copies)throws Exception{
+        return new DeviceExport(app,tree).write(copies);
     }
     /** A user-picked document tree; writes are streamed and verified against the source size. */
     static final class Tree {

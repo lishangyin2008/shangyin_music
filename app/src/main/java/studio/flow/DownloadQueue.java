@@ -25,7 +25,7 @@ final class DownloadQueue {
         String playlistInput = "";
         String qualityKey = "exhigh";
         String formatKey = "original";
-        boolean autoNcm = true;
+        String directory="";
         int state = QUEUED;
         int progress;
         int retries;
@@ -76,7 +76,7 @@ final class DownloadQueue {
     }
 
     synchronized Task upsertTrack(long trackId, String title, String artist, String playlistInput,
-                                  DownloadOptions.Quality q, DownloadOptions.Format f, boolean autoNcm) {
+                                  DownloadOptions.Quality q, DownloadOptions.Format f, boolean unused) {
         String qk = q == null ? "exhigh" : q.apiLevel;
         String fk = f == null ? "original" : f.key;
         String id = "ne:" + trackId + ":" + fk + ":" + qk;
@@ -85,7 +85,6 @@ final class DownloadQueue {
             existing.title = title == null ? existing.title : title;
             existing.artist = artist == null ? existing.artist : artist;
             existing.playlistInput = playlistInput == null ? existing.playlistInput : playlistInput;
-            existing.autoNcm = autoNcm;
             if (existing.state != DONE) existing.state = pausedAll ? PAUSED : QUEUED;
             existing.updatedAt = System.currentTimeMillis();
             return existing;
@@ -97,7 +96,6 @@ final class DownloadQueue {
         t.playlistInput = playlistInput == null ? "" : playlistInput;
         t.qualityKey = qk;
         t.formatKey = fk;
-        t.autoNcm = autoNcm;
         t.state = pausedAll ? PAUSED : QUEUED;
         t.message = pausedAll ? "等待继续" : "等待下载";
         items.add(t);
@@ -125,6 +123,8 @@ final class DownloadQueue {
         t.updatedAt = System.currentTimeMillis();
     }
 
+    synchronized boolean paused(String id){Task t=find(id);return t!=null&&t.state==PAUSED;}
+    synchronized void destination(Task t,String tree){t.directory=tree;}
     synchronized boolean togglePause(String id) {
         Task t = find(id);
         if (t == null) return false;
@@ -215,7 +215,7 @@ final class DownloadQueue {
             Task c = new Task(t.id);
             c.trackId = t.trackId; c.title = t.title; c.artist = t.artist;
             c.playlistInput = t.playlistInput; c.qualityKey = t.qualityKey;
-            c.formatKey = t.formatKey; c.autoNcm = t.autoNcm;
+            c.formatKey = t.formatKey; c.directory=t.directory;
             c.state = t.state; c.progress = t.progress; c.retries = t.retries;
             c.message = t.message; c.updatedAt = t.updatedAt;
             copy.add(c);

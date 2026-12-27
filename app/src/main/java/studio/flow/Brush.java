@@ -10,6 +10,7 @@ abstract class Brush {
     abstract void edgeDiag(float x,float y,float w,float h,float r,float thick,int topLeft,int bottomRight);
     abstract void art(int cover,float x,float y,float w,float h,float r);
     abstract void path(String d,float x,float y,float size,float stroke,int color);
+    float measure(String s,float size,boolean bold){return s.length()*size;}
     abstract void text(String s,float x,float y,float size,boolean bold,int c,int align,float width);
     abstract void save();
     abstract void saveAlpha(float x,float y,float w,float h,float alpha);

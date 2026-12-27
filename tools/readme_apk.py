@@ -47,6 +47,12 @@ if args.update:
     checker = "tools/check_apk.py" if Path("tools/check_apk.py").exists() else "tools/check-apk.sh"
     command = [sys.executable, checker, "out/android/Flow.apk"] if checker.endswith(".py") else ["bash", checker, "out/android/Flow.apk"]
     subprocess.run(command, check=True)
+    sdk = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ["ANDROID_HOME"])
+    signer = sdk / "build-tools/35.0.0/apksigner"
+    report = subprocess.check_output([str(signer), "verify", "--print-certs", "out/android/Flow.apk"], text=True)
+    fingerprints = re.findall(r"Signer #\d+ certificate SHA-256 digest: ([0-9A-Fa-f]+)", report)
+    if [digest.lower() for digest in fingerprints] != [read("tools/release-cert.sha256").decode().strip()]:
+        raise SystemExit("正式版签名不匹配，拒绝更新下载链接")
     data = read("out/android/Flow.apk")
     apk.parent.mkdir(exist_ok=True)
     if apk.exists() and read(apk) != data:
@@ -61,7 +67,7 @@ digest = hashlib.sha256(data).hexdigest()
 raw = "https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/" + apk.as_posix()
 block = (
     f"\n## [下载安卓安装包 · {apk.name}]({raw})\n\n"
-    f"Android 9 及以上　·　{len(data)/1048576:.1f} MiB　·　测试签名版　·　[打开文件页]({apk.as_posix()})\n"
+    f"Android 9 及以上　·　{len(data)/1048576:.1f} MiB　·　正式签名版　·　[打开文件页]({apk.as_posix()})\n"
     f"<!-- SHA-256 {digest} -->\n"
 )
 if args.update:

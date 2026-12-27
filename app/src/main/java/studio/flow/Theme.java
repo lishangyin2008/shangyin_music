@@ -1,10 +1,6 @@
 package studio.flow;
 
-/**
- * ShangyinMusic 0.5 视觉令牌：克制烟熏液态玻璃 + 封面自适应强调色。
- * 设计原则：去除浮夸蓝白渐变与塑料白光条，以深炭黑底色、0.5dp 细棱边、
- * 高对比排印与封面主色营造耐看的高级质感。
- */
+/** High contrast glass surfaces; accent follows the current cover. */
 final class Theme {
     // 强调色预设（存储在 Prefs 中）
     static final int ACCENT_COVER = 0;   // 跟随当前封面动态取色（默认）
@@ -18,21 +14,21 @@ final class Theme {
     static final int BG_ELEVATED = 0xff121216;
     static final int SURFACE_CARD = 0x1affffff;      // 分组卡片底
     static final int SURFACE_CARD_HI = 0x26ffffff;
-    static final int SURFACE_GLASS_TOP = 0xd81c1c21; // 烟熏悬浮栏/弹层
-    static final int SURFACE_GLASS_BOT = 0xe8101014;
+    static final int SURFACE_GLASS_TOP = 0xbf272831; // 烟熏悬浮栏/弹层
+    static final int SURFACE_GLASS_BOT = 0xda101119;
     static final int HAIRLINE = 0x1effffff;          // 极细分割线 / 玻璃棱边
-    static final int HAIRLINE_TOP = 0x30ffffff;
-    static final int HAIRLINE_BOT = 0x0affffff;
+    static final int HAIRLINE_TOP = 0x68ffffff;
+    static final int HAIRLINE_BOT = 0x20ffffff;
 
     static final int TEXT_PRIMARY = 0xfff5f5f7;
-    static final int TEXT_SECONDARY = 0xff9a9aa2;
-    static final int TEXT_TERTIARY = 0xff6e6e77;
+    static final int TEXT_SECONDARY = 0xffb6b8c3;
+    static final int TEXT_TERTIARY = 0xff999ca9;
     static final int DANGER = 0xffff4f64;
     static final int SUCCESS = 0xff34d399;
 
     // 封面对应低饱和深环境色与柔和强调色（避免廉价荧光蓝）
-    static final int[] AMBIENT = {0xff1e293b, 0xff33141c, 0xff182620, 0xff1c1c22};
-    static final int[] COVER_ACCENT = {0xffe4e9f2, 0xffff5c6c, 0xffb8d4be, 0xffd8d6de};
+    static final int[] AMBIENT = {0xff244465, 0xff66202f, 0xff24473e, 0xff393449};
+    static final int[] COVER_ACCENT = {0xffbfe3ff, 0xffff5c6c, 0xffabeddb, 0xffdfd0ff};
     static final int[] COVER_GLOW = {0xff5c7fa8, 0xffc84b52, 0xff5a8068, 0xff6e6d7d};
 
     static final int CORAL = 0xfffa2d48;

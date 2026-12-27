@@ -5,11 +5,7 @@ import java.awt.image.*;
 import java.io.*;
 import javax.imageio.ImageIO;
 
-/**
- * 60 fps 确定性动效演示（ShangyinMusic 0.3.1）：
- * 轻按缩一下松手弹起 → 无限循环齿轮咬合连续滑卡（0→1→2→3→4 回环至首张，零左侧残留）→
- * 底栏液态胶囊滑动 → 迷你播放器卡片式跃入展开至全屏播放页 → 齿轮切歌动画。
- */
+/** Shared production renderer. Offline 60 fps choreography, no audio. */
 public final class Walkthrough {
     public static void main(String[] args)throws Exception{
         Preview.covers=ImageIO.read(new File("app/src/main/assets/covers.png"));
@@ -29,39 +25,34 @@ public final class Walkthrough {
         Spring coverBreath=Spring.fromResponse(0.91f,0.38f,0.85f,0.001f);
         Spring trackSlide=Spring.fromResponse(0f,0.24f,0.88f,0.004f);
 
-        for(int i=0;i<fps*11;i++){
+        Spring lyrics=Spring.fromResponse(0,.42f,.94f,.001f);
+        Spring sheet=Spring.fromResponse(0,.34f,.89f,.001f);
+        u.lyricsSheet=Lyrics.guide(0);u.guide=true;
+        for(int i=0;i<fps*14;i++){
             float t=i/(float)fps;
 
-            // 轻按缩一下 → 松手 Q 弹回弹（无长按）
-            if(t>=0.40f&&t<0.58f){cardScale.setTarget(0.955f);u.shimmerX=0.28f;}
-            else{cardScale.setTarget(1f);}
-
-            // 无限循环齿轮一齿一齿咔哒咬合（0→1→2→3→4 回环至第 1 张，绝不残留半张）
-            if(Math.abs(t-0.78f)<0.009f){deckPos.setTarget(1f);deckPos.velocity=4.2f;cardTilt.setTarget(-2.4f);}
-            else if(Math.abs(t-1.02f)<0.009f){cardTilt.setTarget(0f);}
-            else if(Math.abs(t-1.48f)<0.009f){deckPos.setTarget(2f);deckPos.velocity=4.2f;}
-            else if(Math.abs(t-2.18f)<0.009f){deckPos.setTarget(3f);deckPos.velocity=4.2f;}
-            else if(Math.abs(t-2.88f)<0.009f){deckPos.setTarget(4f);deckPos.velocity=4.2f;}
-            else if(Math.abs(t-3.55f)<0.009f){deckPos.setTarget(3f);deckPos.velocity=-4.2f;}
-
-            // 底栏液态胶囊滑动
-            if(t>4.15f&&t<5.15f){u.tab=2;u.filter=2;tabPill.setTarget(2f);}
-            else if(t>=5.15f&&t<6.05f){u.tab=1;tabPill.setTarget(1f);}
-            else if(t>=6.05f){u.tab=0;tabPill.setTarget(0f);}
-
-            // 迷你播放器卡片式跃入展开至全屏播放页
-            if(t>6.55f){u.player=true;playerOpen.setTarget(1f);}
-            else{u.player=false;playerOpen.setTarget(0f);}
-            u.playing=t>7.05f;
-            coverBreath.setTarget(u.playing?1f:0.91f);
-            l.now().liked=t>8.15f;
-            if(u.playing)u.position=(int)((t-7.05f)*1000);
-
-            // 左滑换歌齿轮切入动画（t=9.25）
-            if(Math.abs(t-9.25f)<0.009f){
-                l.current=1;u.position=1200;
-                trackSlide.snap(0.62f);trackSlide.setTarget(0f);trackSlide.velocity=-2.2f;
-            }
+            cardScale.setTarget(t>.34f&&t<.52f?.955f:1);
+            if(i==36||i==87){deckPos.setTarget(i==36?1:0);deckPos.velocity=i==36?4.2f:-4.2f;}
+            u.player=t>=2.15f;playerOpen.setTarget(u.player?1:0);
+            u.playing=t>2.8f;coverBreath.setTarget(u.playing?1f:.91f);
+            l.now().liked=t>3.35f;
+            u.lyricsOpen=t>=4.0f&&t<12.8f;
+            lyrics.setTarget(u.lyricsOpen?1:0);lyrics.step(dt);u.lyricMix=lyrics.value;
+            if(t>2.8f)u.position=(int)((t-2.8f)*1000)+10850;
+            u.scrubbing=t>=6.15f&&t<7.3f;
+            if(u.scrubbing){
+                float p=Spring.clamp((t-6.15f)/1.15f,0,1);
+                u.position=Math.round(14200+9800*p*p*(3-2*p));
+                u.seekMix=(float)Math.sin(Math.PI*p);
+            }else if(t>=7.3f){u.position=(int)(24000+(t-7.3f)*1000);u.seekMix=0;}
+            if(i==492)u.stage.jump();
+            if(t>=8.2f)u.position=(int)(9000+(t-8.2f)*1000);
+            u.stage.step(dt,false);
+            boolean sound=t>9.65f&&t<12.15f;
+            u.sheet=sound?"sound":"";u.renderSheet="sound";
+            sheet.setTarget(sound?1:0);sheet.step(dt);u.sheetOpen=sheet.value;
+            if(i==632)u.sound.choose(1);
+            if(i==679)u.sound.choose(2);
 
             deckPos.step(dt);cardScale.step(dt);cardTilt.step(dt);
             tabPill.step(dt);playerOpen.step(dt);coverBreath.step(dt);trackSlide.step(dt);

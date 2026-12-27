@@ -7,13 +7,14 @@ android {
         applicationId 'studio.flow.music'
         minSdk 28
         targetSdk 35
-        versionCode 11
-        versionName '0.5.0'
+        versionCode 12
+        versionName '0.8.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
+    sourceSets.main.java.exclude '**/Ncm.java'
     androidResources { noCompress += ['mp3'] }
 }
 dependencies {

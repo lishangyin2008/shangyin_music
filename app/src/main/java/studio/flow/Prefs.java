@@ -17,11 +17,9 @@ final class Prefs {
     int accentMode;
     boolean hapticsEnabled;
     boolean autoSyncPlaylists;
-    boolean weakNetCacheFallback;
-    int globalSourceOrder; // 0=自动(本地→网易→QQ), 1=网易云优先, 2=QQ优先, 3=仅本地
+    volatile int globalSourceOrder; // 0=自动(本地→网易→QQ), 1=网易云优先, 2=QQ优先, 3=仅本地
     String defaultQualityKey;
     String defaultFormatKey;
-    boolean defaultAutoNcm;
     final DownloadQueue downloadQueue = new DownloadQueue();
 
     private Prefs(Context ctx) {
@@ -29,11 +27,9 @@ final class Prefs {
         accentMode = sp.getInt("accentMode", Theme.ACCENT_COVER);
         hapticsEnabled = sp.getBoolean("haptics", true);
         autoSyncPlaylists = sp.getBoolean("autoSyncPlaylists", true);
-        weakNetCacheFallback = sp.getBoolean("weakNetCacheFallback", true);
         globalSourceOrder = sp.getInt("globalSourceOrder", 0);
         defaultQualityKey = sp.getString("defaultQuality", "exhigh");
         defaultFormatKey = sp.getString("defaultFormat", "original");
-        defaultAutoNcm = sp.getBoolean("defaultAutoNcm", true);
         loadQueueJson(sp.getString("downloadQueue", ""));
     }
 
@@ -47,16 +43,14 @@ final class Prefs {
             .putInt("accentMode", accentMode)
             .putBoolean("haptics", hapticsEnabled)
             .putBoolean("autoSyncPlaylists", autoSyncPlaylists)
-            .putBoolean("weakNetCacheFallback", weakNetCacheFallback)
             .putInt("globalSourceOrder", globalSourceOrder)
             .putString("defaultQuality", defaultQualityKey)
             .putString("defaultFormat", defaultFormatKey)
-            .putBoolean("defaultAutoNcm", defaultAutoNcm)
             .putString("downloadQueue", queueToJson())
             .apply();
     }
 
-    void saveQueue() {
+    synchronized void saveQueue() {
         sp.edit().putString("downloadQueue", queueToJson()).apply();
     }
 
@@ -74,7 +68,7 @@ final class Prefs {
                     .put("playlistInput", t.playlistInput)
                     .put("qualityKey", t.qualityKey)
                     .put("formatKey", t.formatKey)
-                    .put("autoNcm", t.autoNcm)
+                    .put("directory", t.directory)
                     .put("state", t.state == DownloadQueue.RUNNING ? DownloadQueue.PAUSED : t.state)
                     .put("progress", t.progress)
                     .put("retries", t.retries)
@@ -103,9 +97,9 @@ final class Prefs {
                     t.playlistInput = o.optString("playlistInput", "");
                     t.qualityKey = o.optString("qualityKey", "exhigh");
                     t.formatKey = o.optString("formatKey", "original");
-                    t.autoNcm = o.optBoolean("autoNcm", true);
+                    t.directory = o.optString("directory","");
                     int st = o.optInt("state", DownloadQueue.PAUSED);
-                    t.state = st == DownloadQueue.RUNNING ? DownloadQueue.PAUSED : st;
+                    t.state = st == DownloadQueue.RUNNING || st == DownloadQueue.QUEUED ? DownloadQueue.PAUSED : st;
                     t.progress = Math.max(0, Math.min(100, o.optInt("progress", 0)));
                     t.retries = Math.max(0, o.optInt("retries", 0));
                     t.message = o.optString("message", "");

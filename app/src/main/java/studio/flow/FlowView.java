@@ -56,6 +56,11 @@ final class FlowView extends View {
     private final Spring bgSpring=Spring.fromResponse(1f,0.40f,1.0f,0.003f);
     private final Spring toastSpring=Spring.fromResponse(0f,0.24f,0.86f,0.004f);
     private final Spring pressSpring=Spring.fromResponse(1f,0.19f,0.58f,0.0015f); // 全按钮弹性回弹
+    private long sampleAt;
+    private int samplePos;
+    private boolean suspended;
+    private final Spring lyrics=Spring.fromResponse(0,.42f,.94f,.001f);
+    private final Spring knob=Spring.fromResponse(0,.21f,.82f,.001f);
     private final Spring overscrollSpring=Spring.fromResponse(0f,0.32f,0.88f,0.08f);
 
     private final Choreographer.FrameCallback frameCallback=new Choreographer.FrameCallback(){
@@ -68,7 +73,7 @@ final class FlowView extends View {
             pushToStudio();
             invalidate();
             if(active)ensureAnimating();
-            else lastFrameNanos=0L;
+            else if(!ui.player||!ui.playing)lastFrameNanos=0L;
         }
     };
 
@@ -126,7 +131,19 @@ final class FlowView extends View {
         ensureAnimating();
     }
 
+    void freeze(boolean stop){
+        suspended=stop;
+        if(stop){
+            removeCallbacks(ambientTick);
+            Choreographer.getInstance().removeFrameCallback(frameCallback);
+            choreographerActive=false;lastFrameNanos=0;removeCallbacks(longPressTask);
+        }else syncTargets();
+    }
     void syncTargets(){
+        sampleAt=0;
+        int wanted=ui.player?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+        if(activity.getRequestedOrientation()!=wanted)activity.setRequestedOrientation(wanted);
+        lyrics.setTarget(ui.lyricsOpen?1:0);
         playerSpring.setTarget(ui.player?1f:0f);
         if(!ui.sheet.isEmpty()){
             ui.renderSheet=ui.sheet;
@@ -152,8 +169,13 @@ final class FlowView extends View {
         ensureAnimating();
     }
 
+    private final Runnable ambientTick=this::wakePlayer;
+    private void wakePlayer(){
+        if(!suspended&&ui.player&&activity.media!=null&&activity.media.isPlaying())ensureAnimating();
+    };
     private void ensureAnimating(){
-        if(!choreographerActive){
+        if(!choreographerActive&&!suspended){
+            removeCallbacks(ambientTick);
             choreographerActive=true;
             Choreographer.getInstance().postFrameCallback(frameCallback);
         }
@@ -161,6 +183,16 @@ final class FlowView extends View {
 
     private boolean stepSprings(float dt){
         boolean active=false;
+        knob.setTarget(seeking?1:0);
+        if(ui.sound.reduceMotion){
+            if(!touchDown){
+                for(Spring a:new Spring[]{lyrics,knob,deckPosSpring,cardScaleSpring,cardTiltSpring,playerSpring,sheetSpring,
+                    tabSpring,filterSpring,coverSpring,trackSlideSpring,bgSpring,toastSpring,pressSpring,overscrollSpring})a.snap(a.target);
+            }
+        }
+        active|=lyrics.step(dt)|knob.step(dt);
+        ui.lyricMix=lyrics.value;ui.seekMix=knob.value;
+        if((ui.lyricsOpen||ui.w>ui.h)&&ui.player)active|=ui.stage.step(dt,ui.sound.reduceMotion);
         boolean holdDeck=touchDown&&gesture==1;
         boolean holdScroll=touchDown&&gesture==2;
         boolean holdTrack=touchDown&&gesture==4;
@@ -193,10 +225,11 @@ final class FlowView extends View {
         if(!holdScroll){
             active|=overscrollSpring.step(dt);
         }
-        if(ui.player&&activity.media!=null&&activity.media.isPlaying()){
+        if(!ui.sound.reduceMotion&&ui.sheet.isEmpty()&&ui.player&&activity.media!=null&&activity.media.isPlaying()){
+            if(ui.sound.vinyl)ui.spin=(ui.spin+dt*12)%360;
             ui.ambientPhase+=dt*0.35f;
             if(ui.ambientPhase>Math.PI*20)ui.ambientPhase=0f;
-            active=true;
+            if(!active&&!touchDown)postOnAnimationDelayed(ambientTick,16);
         }
         return active;
     }
@@ -289,14 +322,25 @@ final class FlowView extends View {
         float density=getResources().getDisplayMetrics().density;
         scale=Math.max(getWidth()/490f,Math.min(density,getWidth()/350f));
         if((getHeight()-head-foot)/scale<600)scale=Math.max(getWidth()/610f,(getHeight()-head-foot)/600);
+        if(getWidth()>getHeight())scale=Math.min(density,(getHeight()-head-foot)/410f);
         cv.save();cv.scale(scale,scale);brush.cv=cv;
-        ui.playing=activity.media.isPlaying();ui.length=activity.media.duration();
+        Playback media=activity.media;
+        ui.playing=media.isPlaying();ui.scrubbing=seeking;
+        long now=android.os.SystemClock.uptimeMillis();
+        if(!seeking){
+            if(sampleAt==0||now-sampleAt>=140){
+                ui.length=media.duration();samplePos=media.pos();sampleAt=now;
+            }
+            ui.position=Math.min(ui.length,samplePos+(media.playing?(int)(now-sampleAt):0));
+        }
+        ui.details=media.actualDetails;ui.actualTier=media.actualTier;ui.switching=media.switching;ui.guide=media.guide;
+        ui.effects=media.rack.info;
         ui.sourceLabel=activity.media.activeSourceLabel;
         ui.lyricsSheet=activity.media.activeLyrics;
         ui.downloadRunning=DownloadService.running;
         ui.downloadPaused=DownloadService.paused;
         ui.downloadQueue=Prefs.get(activity).downloadQueue;
-        if(!seeking)ui.position=activity.media.pos();
+
         ui.draw(brush,getWidth()/scale,getHeight()/scale,head/scale,foot/scale);
         cv.restore();brush.cv=null;
     }
@@ -317,6 +361,7 @@ final class FlowView extends View {
         removeCallbacks(longPressTask);
         touchDown=false;gesture=0;seeking=false;longPressFired=false;
         if(choreographerActive){
+            removeCallbacks(ambientTick);
             Choreographer.getInstance().removeFrameCallback(frameCallback);
             choreographerActive=false;
         }
@@ -341,10 +386,14 @@ final class FlowView extends View {
                 gesture=0;
                 // 以当前目标整数齿位为基准，确保连续快速滑动像齿轮一格格咬合绝不残留半张
                 dragStartCard=Math.round(deckPosSpring.target);
-                dragStartPos=dragStartCard;
-                if(key.equals("seek")){
+                dragStartPos=deckPosSpring.value;
+                if(key.startsWith("eq:")||key.equals("balance")){
+                    gesture=8;
+                    ui.audio.drag(ui.sound,key,x,y);invalidate();
+                }else if(key.equals("seek")){
+                    ui.stage.jump();
                     gesture=3;seeking=true;
-                    ui.position=(int)(ui.length*clamp((x-32)/(ui.w-64),1));
+                    ui.position=(int)(ui.length*clamp((x-ui.seekStart)/Math.max(1,ui.seekEnd-ui.seekStart),1));
                     ensureAnimating();
                 }else if("deck".equals(key)&&!overlay&&!ui.player&&ui.tab==0){
                     // 按下轻缩并启动零拖拽阻滞的长按换卡计时（一旦移动立刻取消，丝滑划卡）
@@ -375,6 +424,8 @@ final class FlowView extends View {
                         }else if(!overlay&&(ui.player||onMiniBar)){
                             gesture=4;
                         }else gesture=6;
+                    }else if(!overlay&&ui.player&&(ui.lyricsOpen||ui.w>ui.h)&&ui.stage.has(y0)&&(ui.w<=ui.h||x0>ui.w*.44f)){
+                        gesture=7;start=ui.stage.offset();
                     }else if(!overlay&&ui.player||overlay&&y0<ui.sheetY+80){
                         gesture=5;
                     }else if(overlay||y0<ui.mini){
@@ -389,7 +440,7 @@ final class FlowView extends View {
                     // 灵敏齿轮棘轮跟手（0.62 卡片宽即满一齿，软钳制在 [-1, 1] 绝不乱叠）
                     float span=Math.max(150f,ui.coverW*0.62f);
                     float deltaCards=Spring.clamp(-dx/span,-1.0f,1.0f);
-                    float nextPos=dragStartCard+deltaCards;
+                    float nextPos=dragStartPos+deltaCards;
                     deckPosSpring.snap(nextPos);
                     ui.deckPos=nextPos;
                     ui.shimmerX=Spring.clamp(0.5f+dx/Math.max(1f,ui.coverW)*0.6f,0f,1f);
@@ -418,7 +469,9 @@ final class FlowView extends View {
                         sheetSpring.snap(prog);
                     }
                 }
-                if(seeking)ui.position=(int)(ui.length*clamp((x-32)/(ui.w-64),1));
+                if(gesture==7)ui.stage.move(start,dy);
+                if(gesture==8)ui.audio.drag(ui.sound,key,x,y);
+                if(seeking)ui.position=(int)(ui.length*clamp((x-ui.seekStart)/Math.max(1,ui.seekEnd-ui.seekStart),1));
                 ensureAnimating();
                 return true;
 
@@ -475,7 +528,9 @@ final class FlowView extends View {
                     int vyClamped=(int)Spring.clamp(-vyDp,-3400f,3400f);
                     if(Math.abs(vyClamped)>180)scroller.fling(0,curS,0,vyClamped,0,0,0,maxS);
                 }
-                if(wasSeeking&&activity.media!=null)activity.media.seek(ui.position);
+                if(finishedGesture==7)ui.stage.release(vyDp);
+                if(finishedGesture==8&&activity.media!=null)activity.media.soundChanged();
+                if(wasSeeking&&activity.media!=null){ui.stage.jump();activity.media.seek(ui.position);sampleAt=0;}
                 if(finishedGesture==4){
                     int step=Spring.gearStep(dx,vxDp,26f,180f);
                     if(step!=0){
@@ -494,6 +549,8 @@ final class FlowView extends View {
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
+                if(gesture==7)ui.stage.release(0);
+                if(gesture==8&&activity.media!=null)activity.media.soundChanged();
                 removeCallbacks(longPressTask);
                 longPressFired=false;
                 touchDown=false;

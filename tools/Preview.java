@@ -85,6 +85,9 @@ public final class Preview extends Brush {
         else { g.setStroke(new BasicStroke(t * 24 / size, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)); g.draw(p); }
         restore();
     }
+    float measure(String s,float size,boolean bold){
+        return g.getFontMetrics(new Font(fontName,bold?Font.BOLD:Font.PLAIN,12).deriveFont(size)).stringWidth(s);
+    }
     void text(String s, float x, float y, float size, boolean bold, int c, int align, float width) {
         Font font = new Font(fontName, bold ? Font.BOLD : Font.PLAIN, 12).deriveFont(size);
         g.setFont(font); g.setColor(new Color(c, true));
@@ -111,7 +114,7 @@ public final class Preview extends Brush {
         File out = new File("docs/ui"); out.mkdirs();
 
         String[] views = {"home", "playing", "lyrics", "cards", "library", "device", "search",
-            "quality", "next", "playlists", "online-action", "import", "settings", "downloads"};
+            "quality", "next", "playlists", "online-action", "import", "settings", "downloads", "sound", "landscape"};
         for (String key : views) {
             ui.sheet = ""; ui.renderSheet = ""; ui.sheetOpen = -1f; ui.player = false;
             ui.tab = 0; ui.filter = 0; ui.lyricsOpen = false; ui.index = 0;
@@ -124,8 +127,10 @@ public final class Preview extends Brush {
             if (key.equals("playing")) ui.player = true;
             if (key.equals("lyrics")) {
                 ui.player = true; ui.lyricsOpen = true; ui.position = 11200;
-                ui.lyricsSheet = Lyrics.parse("[00:04.00]海风吹过窗台\n[00:08.50]信纸折成纸飞机\n[00:11.00]我们在黄昏里相遇\n[00:15.20]听云朵缓慢靠近\n[00:19.00]所有喧嚣都沉入海底", null);
+                ui.guide=true;ui.lyricsSheet=Lyrics.guide(0);ui.position=13900;
             }
+            if(key.equals("landscape")){ui.player=true;ui.lyricsOpen=true;ui.lyricsSheet=Lyrics.guide(0);ui.guide=true;}
+            if(key.equals("sound")){ui.player=true;ui.sheet="sound";ui.sound.choose(1);ui.output="机身扬声器";ui.effects="均衡器已启用";}
             if (key.equals("cards")) ui.sheet = "custom";
             if (key.equals("library")) ui.tab = 2;
             if (key.equals("device")) ui.tab = 3;
@@ -165,7 +170,7 @@ public final class Preview extends Brush {
                 ui.pendingOnlineTrack = demo;
                 ui.sheet = "onlineAction"; ui.renderSheet = "onlineAction"; ui.sheetOpen = 1f;
             }
-            BufferedImage img = screen(ui, 412, 892, sc);
+            BufferedImage img = key.equals("landscape")?screen(ui,892,456,sc):screen(ui, 412, 892, sc);
             ImageIO.write(img, "png", new File(out, key + ".png"));
         }
     }

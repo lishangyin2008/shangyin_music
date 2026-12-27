@@ -1,4 +1,5 @@
 package studio.flow;
+import studio.flow.provider.UnifiedSearch;
 import java.util.*;
 import java.nio.file.*;
 import studio.flow.Library.Song;
@@ -6,11 +7,10 @@ import studio.flow.Library.FileRef;
 import studio.flow.match.TrackMatcher;
 import studio.flow.provider.OnlineTrack;
 import studio.flow.provider.RemotePlaylist;
-import studio.flow.provider.UnifiedSearch;
-import javax.imageio.ImageIO;
 import java.io.File;
-import javax.crypto.Cipher;
-import javax.crypto.spec.SecretKeySpec;
+import javax.imageio.ImageIO;
+
+
 
 public final class FlowTest {
     static int checks;
@@ -25,43 +25,7 @@ public final class FlowTest {
     static List<Song> fixture(String name,int origin)throws Exception{
         return Library.parse(java.nio.file.Files.readString(Paths.get("examples",name+"-demo.csv")),origin);
     }
-    static byte[] aes(byte[] data,byte[] key,boolean encrypt)throws Exception{
-        Cipher c=Cipher.getInstance("AES/ECB/PKCS5Padding");
-        c.init(encrypt?Cipher.ENCRYPT_MODE:Cipher.DECRYPT_MODE,new SecretKeySpec(key,"AES"));
-        return c.doFinal(data);
-    }
-    static byte[] frameMask(byte[] key){
-        byte[] box=new byte[256];for(int i=0;i<256;i++)box[i]=(byte)i;
-        int j=0;for(int i=0;i<256;i++){j=(j+(box[i]&255)+(key[i%key.length]&255))&255;byte s=box[i];box[i]=box[j];box[j]=s;}
-        byte[] mask=new byte[256];
-        for(int i=0;i<256;i++){int index=(i+1)&255;int a=box[index]&255;mask[i]=box[(a+(box[(a+index)&255]&255))&255];}
-        return mask;
-    }
-    static void le(java.io.ByteArrayOutputStream out,int v){
-        out.write(v&255);out.write((v>>8)&255);out.write((v>>16)&255);out.write((v>>24)&255);
-    }
-    static byte[] ncmFixture(byte[] audio,String json,byte[] cover)throws Exception{
-        byte[] core={0x68,0x7A,0x48,0x52,0x41,0x6D,0x73,0x6F,0x35,0x6B,0x49,0x6E,0x62,0x61,0x78,0x57};
-        byte[] metaKey={0x23,0x31,0x34,0x6C,0x6A,0x6B,0x5F,0x21,0x5C,0x5D,0x26,0x30,0x55,0x3C,0x27,0x28};
-        byte[] stream="0123456789abcdef".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] keyPlain=("neteasecloudmusic"+new String(stream,java.nio.charset.StandardCharsets.UTF_8)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] keyData=aes(keyPlain,core,true);for(int i=0;i<keyData.length;i++)keyData[i]^=0x64;
-        byte[] metaPlain=("music:"+json).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] meta=java.util.Base64.getEncoder().encode(aes(metaPlain,metaKey,true));
-        byte[] prefix="163 key(Don't modify):".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-        check(prefix.length==22,"ncm metadata prefix");
-        byte[] block=new byte[prefix.length+meta.length];
-        System.arraycopy(prefix,0,block,0,prefix.length);System.arraycopy(meta,0,block,prefix.length,meta.length);
-        for(int i=0;i<block.length;i++)block[i]^=0x63;
-        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
-        out.write("CTENFDAM".getBytes(java.nio.charset.StandardCharsets.US_ASCII));out.write(0);out.write(0);
-        le(out,keyData.length);out.write(keyData);le(out,block.length);out.write(block);
-        out.write(new byte[5]);le(out,cover.length);le(out,cover.length);out.write(cover);
-        byte[] mask=frameMask(stream);
-        for(int i=0;i<audio.length;i++)out.write(audio[i]^mask[i&255]);
-        return out.toByteArray();
-    }
-    static void verifyNcmAndLinks()throws Exception{
+    static void verifyLinks()throws Exception{
         check(PlaylistLink.playlistId("https://music.163.com/playlist?id=3778678")==3778678L,"playlist link");
         check(PlaylistLink.playlistId("https://music.163.com/#/playlist?id=3778678&userid=1")==3778678L,"playlist fragment link");
         check(PlaylistLink.playlistId("分享歌单: https://y.music.163.com/m/playlist?id=3778678&userid=123 (来自@网易云音乐)")==3778678L,"playlist share text");
@@ -70,23 +34,6 @@ public final class FlowTest {
         check(PlaylistLink.cookie("abc").equals("MUSIC_U=abc"),"cookie value");
         check(PlaylistLink.cookie(" MUSIC_U=abc; __csrf=def ").equals("MUSIC_U=abc; __csrf=def"),"cookie header");
         check(PlaylistLink.cookie("Cookie: MUSIC_U=abc").equals("MUSIC_U=abc"),"cookie prefix");
-        byte[] audio=new byte[150000];audio[0]='f';audio[1]='L';audio[2]='a';audio[3]='C';
-        for(int i=4;i<audio.length;i++)audio[i]=(byte)(i*31+7);
-        String json="{\"musicName\":\"测试歌\",\"artist\":[[\"歌手A\",1],[\"歌手B\",2]],\"album\":\"测试专辑\",\"duration\":12345,\"bitrate\":320000,\"format\":\"flac\"}";
-        byte[] blob=ncmFixture(audio,json,new byte[]{(byte)0xff,(byte)0xd8,(byte)0xff,(byte)0xe0,1,2,3,4});
-        java.nio.file.Path dir=java.nio.file.Files.createTempDirectory("flow-ncm-test");
-        Ncm.Result result=Ncm.decrypt(new java.io.ByteArrayInputStream(blob),dir.toFile(),"fallback.ncm");
-        try{
-            check(result.ext.equals("flac"),"ncm output format");
-            check(result.title.equals("测试歌"),"ncm title");
-            check(result.artist.equals("歌手A / 歌手B"),"ncm artists");
-            check(result.album.equals("测试专辑"),"ncm album");
-            check(result.durationMs==12345&&result.bitrate==320,"ncm duration and bitrate");
-            check(java.util.Arrays.equals(audio,java.nio.file.Files.readAllBytes(result.file.toPath())),"ncm audio bytes");
-            check(Ncm.sniff(result.file).equals("flac"),"ncm sniff");
-        }finally{
-            result.file.delete();java.nio.file.Files.deleteIfExists(dir);
-        }
     }
     static void verifyData()throws Exception{
         Library lib=new Library();
@@ -167,9 +114,9 @@ public final class FlowTest {
         HashSet<String> impKeys=new HashSet<>();
         for(Studio.Hit t:ui.hits){
             impKeys.add(t.key);
-            if(t.key.equals("playlist")||t.key.equals("ncm"))check(t.y>=ui.top&&t.y+t.h<=h,"import button visible "+t.key);
+            if(t.key.equals("playlist")||t.key.equals("importLyrics"))check(t.y>=ui.top&&t.y+t.h<=h,"import button visible "+t.key);
         }
-        check(impKeys.contains("audio")&&impKeys.contains("playlist")&&impKeys.contains("ncm")
+        check(impKeys.contains("audio")&&impKeys.contains("playlist")&&impKeys.contains("importLyrics")
             &&impKeys.contains("newPlaylist")&&impKeys.contains("netease")&&impKeys.contains("qq")
             &&impKeys.contains("accounts")&&impKeys.contains("downloads"),"unified import Bento grid exposes all actions");
         ui.sheet="";ui.tab=0;
@@ -317,7 +264,7 @@ public final class FlowTest {
             enc.finish();
         }
         byte[] mp3Bytes=mp3Out.toByteArray();
-        check(mp3Bytes.length>1024&&Ncm.sniff(mp3Bytes,Math.min(16,mp3Bytes.length)).equals("mp3"),"pure Java jump3r encodes playable MP3");
+        check(mp3Bytes.length>1024&&MediaKind.sniff(mp3Bytes,Math.min(16,mp3Bytes.length)).equals("mp3"),"pure Java jump3r encodes playable MP3");
 
         // 3. 连续 deckPos 双向插值与背景色温实时融合
         Studio s=new Studio(new Library());s.length=32000;
@@ -493,14 +440,83 @@ public final class FlowTest {
                 &&dKeys.contains("dlTask:"+td.id),"downloads sheet exposes queue controls");
         }finally{brush.g.dispose();}
     }
+    static void verifyV080(){
+        Library lib=new Library();Studio ui=new Studio(lib);ui.tab=1;ui.query="海风";
+        ArrayList<Integer> cached=ui.browseItems();
+        check(cached==ui.browseItems()&&cached.size()==1,"search result reuse");
+        lib.mark(0);check(cached!=ui.browseItems(),"explicit invalidation");
+        Library.Song s=new Library.Song("录音","测试","",30000,-1,Library.LOCAL|Library.NETEASE|Library.QQ);
+        s.files.add(new Library.FileRef("content://example/0","audio/mpeg",44100,0,320));
+        s.files.add(new Library.FileRef("content://example/1","audio/flac",44100,16,0));
+        s.neteaseId=12345;s.qqMid="id";
+        lib.prefer=3;s.preferredSource=Library.QQ;
+        java.util.List<QualityPlan.Choice> opts=QualityPlan.options(lib,s,3);
+        check(opts.size()==2&&opts.get(0).index==1&&opts.get(1).index==0,"offline beats song override, descend from lossless");
+        opts=QualityPlan.options(lib,s,1);
+        check(opts.get(0).provider==2&&opts.get(1).provider==1,"same tier compare providers");
+        int rank=-1;
+        for(QualityPlan.Choice opt:opts){
+            int r=QualityPlan.rank(opt.quality,3);check(r>=rank,"quality fallback is monotone");rank=r;
+        }
+        check(QualityPlan.tier(new studio.flow.provider.MusicProvider.StreamSource("","hires","mp3",320000,true))==1,"lossy response never marked hi-res");
+        check(QualityPlan.tier(new studio.flow.provider.MusicProvider.StreamSource("","lossless","flac",0,true))==2,"provider level respected");
+        lib.prefer=1;check(QualityPlan.options(lib,s,3).get(0).index==0,"HD exactly matches");
+        s.preferredSource=Library.LOCAL;check(QualityPlan.options(lib,s,2).get(0).provider==0,"explicit local priority");
+        lib.add(s);
+        long rev=lib.revision;
+        check(lib.addOnline(OnlineTrack.netease(12345,"其他名称","测试","",30000,"",false))==4&&lib.songs.size()==5,"provider id reused");
+        Lyrics.Sheet timed=Lyrics.parse("[offset:+150]\n[00:01.00]<00:01.00>甲<00:02.00>乙<00:03.00>\n[00:05.1]行二");
+        check(timed.lines.size()==2&&timed.lines.get(0).timeMs==850,"LRC offset");
+        check(timed.lines.get(0).text.equals("甲乙")&&timed.lines.get(0).cursor(1350,4000)==.5f,"enhanced LRC word timing");
+        Lyrics.Sheet pair=Lyrics.parse("[00:00]第一行\n[00:00]First line");
+        check(pair.lines.size()==1&&pair.lines.get(0).trans.equals("First line"),"dual timestamp LRC");
+        check(timed.indexAt(849)==-1&&timed.indexAt(850)==0&&timed.indexAt(4950)==1,"time boundary");
+        check(MediaKind.sniff(new byte[0],0).isEmpty(),"empty input rejected");
+        check(MediaKind.sniff("fLaC".getBytes(),4).equals("flac"),"flac identification");
+        SoundProfile sound=ui.sound;sound.balance=100;
+        check(sound.channel(true)==0&&sound.channel(false)==1,"balance without boost");
+        SoundPanel.apply(sound,"audioReset",0);check(sound.balance==0&&!sound.eq&&sound.response(1000)==0,"neutral output");
+        for(int i=0;i<20;i++)SoundPanel.apply(sound,"peak",3);
+        check(sound.response(1000)==10&&sound.response(100)<1,"PEQ shape and cap");
+        for(int i=0;i<20;i++)SoundPanel.apply(sound,"peak",4);
+        check(sound.q10==2,"minimum Q");
+        Preview b=new Preview(new java.awt.image.BufferedImage(960,960,1).createGraphics());
+        try{
+            ui.tab=0;ui.player=true;ui.lyricsOpen=true;ui.lyricsSheet=Lyrics.guide(0);ui.position=13500;ui.length=32000;
+            for(int[] wh:new int[][]{{350,650},{412,892},{892,456}}){
+                ui.sheet="";ui.stage.jump();ui.draw(b,wh[0],wh[1],26,14);
+                boolean jump=false,seek=false,audio=false;
+                for(Studio.Hit h:ui.hits){
+                    float x=h.x+h.w/2,y=h.y+h.h/2;
+                    String key=ui.at(x,y);
+                    if(key.equals("lyric:13500"))jump=true;
+                    if(key.equals("seek"))seek=true;
+                    if(key.equals("sound"))audio=true;
+                }
+                check(jump&&seek&&audio,"lyric, seek and sound targets "+wh[0]);
+                ui.stage.move(ui.stage.offset(),-155);ui.stage.release(-500);ui.stage.step(.016f,false);
+                check(ui.stage.browsing(),"manual hold");
+                for(int i=0;i<300;i++)ui.stage.step(1/60f,false);
+                check(!ui.stage.browsing(),"auto follow after hold");
+                ui.sheet="sound";ui.draw(b,wh[0],wh[1],26,14);
+                check(ui.hits.stream().filter(h->h.key.startsWith("eq:")).count()==10,"ten draggable EQ targets");
+            }
+            ui.sheet="";ui.lyricsSheet=Lyrics.parse("无时间标记\n允许浏览");
+            ui.draw(b,412,892,26,14);
+            check(ui.hits.stream().noneMatch(h->h.key.startsWith("lyric:")),"plain lyrics never seek");
+            ui.lyricsSheet=Lyrics.EMPTY;ui.draw(b,412,892,26,14);
+            check(ui.hits.stream().anyMatch(h->h.key.equals("importLyrics")),"lyric import empty state");
+        }finally{b.g.dispose();}
+    }
     public static void main(String[] args)throws Exception{
         verifyData();Preview.covers=ImageIO.read(new File("app/src/main/assets/covers.png"));
-        verifyNcmAndLinks();
+        verifyLinks();
         verifyTrackMatcher();
         verifyMotionAndBugs();
         verifyDownloadOptionsAndDeckContinuity();
         verifyUnifiedSearchAndPlaylists();
         verifyV050Modules();
+        verifyV080();
         for(int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}})verifyLayout(size[0],size[1]);
         verifyInsets(24,48);
         verifyInsets(36,16);

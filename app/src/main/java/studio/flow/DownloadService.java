@@ -11,16 +11,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import studio.flow.Library.FileRef;
 import studio.flow.Library.Song;
 
-/** Runs playlist downloads (with auto NCM decryption & format conversion) and NCM decryption in a dataSync foreground service. */
 public final class DownloadService extends Service {
     private static final String CHANNEL="flow-download";
     private static final int NOTE=20;
     private static final String ACTION_PLAYLIST="studio.flow.action.DOWNLOAD_PLAYLIST";
-    private static final String ACTION_NCM="studio.flow.action.DECRYPT_NCM";
     private static final String ACTION_CANCEL="studio.flow.action.CANCEL_DOWNLOAD";
     private static final String ACTION_PAUSE="studio.flow.action.PAUSE_DOWNLOAD";
-    private static final String EXTRA_URL="url",EXTRA_COOKIE="cookie",EXTRA_TREE="tree",EXTRA_URIS="uris",EXTRA_GEN="gen";
-    private static final String EXTRA_QUALITY="quality",EXTRA_FORMAT="format",EXTRA_AUTO_NCM="auto_ncm";
+    private static final String EXTRA_URL="url",EXTRA_COOKIE="cookie",EXTRA_TREE="tree",EXTRA_GEN="gen";
+    private static final String EXTRA_QUALITY="quality",EXTRA_FORMAT="format";
 
     private static final Object STATE_LOCK=new Object();
     private static final ExecutorService WORKER=Executors.newSingleThreadExecutor();
@@ -51,25 +49,19 @@ public final class DownloadService extends Service {
     }
 
     static synchronized boolean startPlaylist(Context ctx,String url,String cookie,Uri tree,
-                                              DownloadOptions.Quality quality,DownloadOptions.Format format,boolean autoNcm){
-        if(running)return false;
+                                              DownloadOptions.Quality quality,DownloadOptions.Format format){
+        return startPlaylist(ctx,url,cookie,tree,quality,format,null);
+    }
+    static synchronized boolean startPlaylist(Context ctx,String url,String cookie,Uri tree,DownloadOptions.Quality quality,DownloadOptions.Format format,long[] subset){
+        if(running||Prefs.get(ctx).globalSourceOrder==3)return false;
+        Prefs.get(ctx).downloadQueue.setPausedAllFlag(false);
         CANCEL.set(false);PAUSE.set(false);paused=false;
         generation++;
         begin("网易云歌单下载");
         Intent i=new Intent(ctx,DownloadService.class).setAction(ACTION_PLAYLIST)
             .putExtra(EXTRA_URL,url).putExtra(EXTRA_COOKIE,cookie).putExtra(EXTRA_TREE,tree.toString())
-            .putExtra(EXTRA_QUALITY,quality.apiLevel).putExtra(EXTRA_FORMAT,format.key)
-            .putExtra(EXTRA_AUTO_NCM,autoNcm);
-        return launch(ctx,i);
-    }
-
-    static synchronized boolean startNcm(Context ctx,ArrayList<Uri> uris,Uri tree){
-        if(running)return false;
-        CANCEL.set(false);PAUSE.set(false);paused=false;
-        generation++;
-        begin("解密 NCM 文件");
-        Intent i=new Intent(ctx,DownloadService.class).setAction(ACTION_NCM)
-            .putParcelableArrayListExtra(EXTRA_URIS,uris).putExtra(EXTRA_TREE,tree.toString());
+            .putExtra(EXTRA_QUALITY,quality.apiLevel).putExtra(EXTRA_FORMAT,format.key);
+        if(subset!=null)i.putExtra("requested",subset);
         return launch(ctx,i);
     }
 
@@ -106,7 +98,7 @@ public final class DownloadService extends Service {
     @Override public void onCreate(){
         super.onCreate();
         notifications=getSystemService(NotificationManager.class);
-        notifications.createNotificationChannel(new NotificationChannel(CHANNEL,"歌单下载与解密",NotificationManager.IMPORTANCE_LOW));
+        notifications.createNotificationChannel(new NotificationChannel(CHANNEL,"歌单下载与转码",NotificationManager.IMPORTANCE_LOW));
     }
 
     @Override public IBinder onBind(Intent intent){return null;}
@@ -149,7 +141,6 @@ public final class DownloadService extends Service {
     private void execute(int gen,Intent intent){
         try{
             if(ACTION_PLAYLIST.equals(intent.getAction()))doPlaylist(gen,intent);
-            else if(ACTION_NCM.equals(intent.getAction()))doNcm(gen,intent);
             else throw new IOException("未知任务");
         }catch(Throwable t){
             if(gen==generation){
@@ -157,6 +148,7 @@ public final class DownloadService extends Service {
                 report=CANCEL.get()?"任务已取消，已保存的文件会保留。":friendly(t);
             }
         }finally{
+            if(gen==generation){Prefs pref=Prefs.get(this);pref.downloadQueue.pauseActiveOnStop();pref.saveQueue();}
             synchronized(completion){
                 if(gen==generation){
                     if(report==null||report.isEmpty())report="任务已结束";
@@ -175,24 +167,31 @@ public final class DownloadService extends Service {
         Uri tree=Uri.parse(intent.getStringExtra(EXTRA_TREE));
         DownloadOptions.Quality targetQuality=DownloadOptions.Quality.fromKey(intent.getStringExtra(EXTRA_QUALITY));
         DownloadOptions.Format targetFormat=DownloadOptions.Format.fromKey(intent.getStringExtra(EXTRA_FORMAT));
-        boolean autoNcm=intent.getBooleanExtra(EXTRA_AUTO_NCM,true);
 
+        if(Prefs.get(this).globalSourceOrder==3)throw new IOException("仅本地模式已开启");
+        long[] requested=intent.getLongArrayExtra("requested");
+        Set<Long> subset=new HashSet<>();
+        if(requested!=null)for(long k:requested)subset.add(k);
         update(gen,"正在读取歌单…",0,0);
         Netease.Playlist playlist=Netease.playlist(url,cookie);
         int count=playlist.tracks.size();
         Prefs prefs=Prefs.get(this);
         DownloadQueue dq=prefs.downloadQueue;
         for(Netease.Track tr:playlist.tracks){
-            dq.upsertTrack(tr.id,tr.name,tr.artist,url,targetQuality,targetFormat,autoNcm);
+            if(requested!=null&&!subset.contains(tr.id))continue;
+            DownloadQueue.Task task=dq.upsertTrack(tr.id,tr.name,tr.artist,url,targetQuality,targetFormat,false);
+            dq.destination(task,tree.toString());
         }
         prefs.saveQueue();
         Files.Tree folder=new Files.Tree(getContentResolver(),tree);
-        Set<String> seenIds=State.loadDownloadedIds(this);
-        int ok=0,exists=0,failed=0,canceled=0,ncmCount=0,convertedCount=0,fallbackCount=0,lossyKeptCount=0;
+
+        int ok=0,exists=0,failed=0,canceled=0,convertedCount=0,fallbackCount=0,lossyKeptCount=0;
         ArrayList<String> failures=new ArrayList<>();
         ArrayList<String> samples=new ArrayList<>();
 
         for(int i=0;i<count;i++){
+            if(requested!=null&&!subset.remove(playlist.tracks.get(i).id))continue;
+            if(prefs.globalSourceOrder==3){canceled=count-i;break;}
             while(PAUSE.get()&&!CANCEL.get()&&gen==generation){
                 status="已暂停 "+i+"/"+count+"（点继续恢复）";
                 try{Thread.sleep(350);}catch(InterruptedException ignored){break;}
@@ -200,22 +199,22 @@ public final class DownloadService extends Service {
             if(gen!=generation||CANCEL.get()){canceled=count-i;break;}
             Netease.Track track=playlist.tracks.get(i);
             String taskId="ne:"+track.id+":"+targetFormat.key+":"+targetQuality.apiLevel;
+            if(dq.paused(taskId))continue;
             dq.update(taskId,DownloadQueue.RUNNING,10,"解析地址");
             prefs.saveQueue();
             update(gen,"下载中 "+(i+1)+"/"+count+" · "+shortName(track.name),i,count);
-            String trackKey=DownloadOptions.dedupeKey(track.id,targetFormat,targetQuality);
+
             String base=Files.safeName(String.format(Locale.ROOT,"%04d %s",i+1,(track.artist.isEmpty()?"":track.artist+" - ")+track.name),110);
             boolean fileExists=targetFormat==DownloadOptions.Format.ORIGINAL
                 ?folder.containsBase(base)
                 :folder.contains(base+"."+targetFormat.ext);
-            if(seenIds.contains(trackKey)||fileExists){
+            if(fileExists){
                 exists++;
                 dq.update(taskId,DownloadQueue.DONE,100,"已存在");
                 continue;
             }
 
             File temp=null,converted=null;
-            Ncm.Result ncm=null;
             try{
                 Netease.Source source=Netease.resolve(track,cookie,targetQuality,targetFormat);
                 if(source.fellBack)fallbackCount++;
@@ -224,17 +223,7 @@ public final class DownloadService extends Service {
                 temp=File.createTempFile("flow-dl-",".part",getCacheDir());
                 Netease.download(source.url,"",temp,CANCEL);
                 File audio=temp;
-                boolean wasNcm=false;
-                if(Ncm.isNcm(temp)){
-                    if(!autoNcm)throw new IOException("返回为 NCM 文件（已关闭自动解密）");
-                    dq.update(taskId,DownloadQueue.RUNNING,70,"解密 NCM");
-                    update(gen,"解密 NCM "+(i+1)+"/"+count+" · "+shortName(track.name),i,count);
-                    try(InputStream in=new FileInputStream(temp)){ncm=Ncm.decrypt(in,getCacheDir(),track.name);}
-                    audio=ncm.file;
-                    wasNcm=true;
-                    ncmCount++;
-                }
-                String ext=Ncm.sniff(audio);
+                String ext=MediaKind.sniff(audio);
                 if(ext.isEmpty())throw new IOException("下载内容不是可识别的音频");
                 String finalExt=ext;
                 boolean wasConverted=false;
@@ -259,14 +248,14 @@ public final class DownloadService extends Service {
 
                 String name=base+"."+finalExt;
                 if(folder.contains(name)){
-                    exists++;State.recordDownloadedId(this,trackKey);
+                    exists++;
                     dq.update(taskId,DownloadQueue.DONE,100,"已存在");
                     continue;
                 }
-                Uri out=folder.write(name,Ncm.mime(finalExt),audio);
+                Uri out=folder.write(name,MediaKind.mime(finalExt),audio);
                 addResult(saved(out,track.name,track.artist,track.album,track.durationMs,Library.NETEASE,finalExt));
-                State.recordDownloadedId(this,trackKey);
-                seenIds.add(trackKey);
+
+
                 dq.update(taskId,DownloadQueue.DONE,100,finalExt.toUpperCase(Locale.ROOT));
                 ok++;
                 if(samples.size()<6){
@@ -275,7 +264,6 @@ public final class DownloadService extends Service {
                     note.append("（").append(DownloadOptions.levelLabel(source.level));
                     if(source.br>0&&!wasConverted)note.append(" ").append(source.br/1000).append("k");
                     if(wasConverted&&"mp3".equals(finalExt))note.append(" → ").append(targetQuality.targetMp3Kbps).append("k");
-                    if(wasNcm)note.append("·已解NCM");
                     if(keptLossy)note.append("·未伪升无损");
                     note.append("）");
                     samples.add(note.toString());
@@ -288,56 +276,26 @@ public final class DownloadService extends Service {
             }finally{
                 if(temp!=null)temp.delete();
                 if(converted!=null)converted.delete();
-                if(ncm!=null&&ncm.file!=null)ncm.file.delete();
             }
         }
         if(canceled>0)dq.pauseActiveOnStop();
+        else for(long missing:subset){
+            failed++;dq.update("ne:"+missing+":"+targetFormat.key+":"+targetQuality.apiLevel,DownloadQueue.FAILED,0,"歌单中未找到");
+        }
         prefs.saveQueue();
         reportTitle=canceled>0?"歌单下载已取消":"歌单下载完成";
         String subject="歌单「"+playlist.name+"」["+targetQuality.label+" → "+targetFormat.label+"]";
         if(playlist.declaredTotal>count)subject+="（共 "+playlist.declaredTotal+" 首，本次处理前 "+count+" 首）";
-        report=summary(subject,ok,exists,failed,canceled,ncmCount,convertedCount,fallbackCount,lossyKeptCount,samples,failures);
+        report=summary(subject,ok,exists,failed,canceled,convertedCount,fallbackCount,lossyKeptCount,samples,failures);
     }
 
-    private void doNcm(int gen,Intent intent)throws Exception{
-        ArrayList<Uri> uris=intent.getParcelableArrayListExtra(EXTRA_URIS);
-        if(uris==null||uris.isEmpty())throw new IOException("没有选择 NCM 文件");
-        Uri tree=Uri.parse(intent.getStringExtra(EXTRA_TREE));
-        Files.Tree folder=new Files.Tree(getContentResolver(),tree);
-        int ok=0,failed=0,canceled=0;
-        ArrayList<String> failures=new ArrayList<>();
-        ArrayList<String> samples=new ArrayList<>();
-        for(int i=0;i<uris.size();i++){
-            if(gen!=generation||CANCEL.get()){canceled=uris.size()-i;break;}
-            Uri uri=uris.get(i);
-            String label=Files.name(getContentResolver(),uri);
-            update(gen,"解密中 "+(i+1)+"/"+uris.size()+" · "+shortName(label),i,uris.size());
-            Ncm.Result result=null;
-            try(InputStream in=getContentResolver().openInputStream(uri)){
-                if(in==null)throw new IOException("无法读取文件");
-                result=Ncm.decrypt(in,getCacheDir(),label);
-                String base=Files.safeName((result.artist.isEmpty()?"":result.artist+" - ")+result.title,110);
-                String name=folder.unique(base,result.ext);
-                Uri out=folder.write(name,Ncm.mime(result.ext),result.file);
-                addResult(saved(out,result.title,result.artist,result.album,result.durationMs,Library.NETEASE,result.ext));
-                ok++;
-                if(samples.size()<6)samples.add(shortName(result.title)+" → "+result.ext.toUpperCase(Locale.ROOT));
-            }catch(Exception e){
-                failed++;failures.add(label+"："+friendly(e));
-            }finally{
-                if(result!=null&&result.file!=null)result.file.delete();
-            }
-        }
-        reportTitle=canceled>0?"NCM 解密已取消":"NCM 解密完成";
-        report=summary("NCM 文件",ok,0,failed,canceled,ok,0,0,0,samples,failures);
-    }
 
     private Song saved(Uri out,String title,String artist,String album,int durationMs,int origin,String ext){
         Song song=null;
         try{song=Files.read(this,out);}catch(Exception ignored){}
         if(song==null){
             song=new Song(title,artist,album,durationMs,-1,origin|Library.LOCAL);
-            song.files.add(new FileRef(out.toString(),Ncm.mime(ext),0,0,0));
+            song.files.add(new FileRef(out.toString(),MediaKind.mime(ext),0,0,0));
         }else{
             if(title!=null&&!title.isEmpty())song.name=title;
             if(artist!=null&&!artist.isEmpty())song.artist=artist;
@@ -349,11 +307,10 @@ public final class DownloadService extends Service {
     }
 
     private static String summary(String subject,int ok,int exists,int failed,int canceled,
-                                  int ncmCount,int convertedCount,int fallbackCount,int lossyKeptCount,
+                                  int convertedCount,int fallbackCount,int lossyKeptCount,
                                   ArrayList<String> samples,ArrayList<String> failures){
         StringBuilder b=new StringBuilder();
         b.append(subject).append("：成功 ").append(ok).append(" 首");
-        if(ncmCount>0)b.append("，自动解 NCM ").append(ncmCount).append(" 首");
         if(convertedCount>0)b.append("，格式转换 ").append(convertedCount).append(" 首");
         if(fallbackCount>0)b.append("，音质回退 ").append(fallbackCount).append(" 首");
         if(lossyKeptCount>0)b.append("，保留有损未伪升 ").append(lossyKeptCount).append(" 首");

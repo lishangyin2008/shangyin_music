@@ -12,3 +12,10 @@ out/
 .DS_Store
 .env*
 *.iml
+
+*.p12
+*.pfx
+*.pem
+*.pass
+*.idsig
+*Recovery*.txt

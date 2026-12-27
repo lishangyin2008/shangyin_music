@@ -22,14 +22,43 @@ final class Lyrics {
             }
         });
 
+    private static final Pattern WORD=Pattern.compile("<(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?>");
+    private static final Pattern OFFSET=Pattern.compile("(?i)\\[offset:\\s*([+-]?\\d+)\\s*]");
     static final class Line implements Comparable<Line> {
         final int timeMs;
         final String text;
         String trans = "";
 
-        Line(int timeMs, String text) {
-            this.timeMs = Math.max(0, timeMs);
-            this.text = text == null ? "" : text.trim();
+        int[] marks, offsets;
+        Line(int timeMs,String raw){this(timeMs,raw,0);}
+        Line(int timeMs,String raw,int shift){
+            this.timeMs=Math.max(0,timeMs);
+            String s=raw==null?"":raw.trim();
+            if(s.indexOf('<')<0){text=s;return;}
+            Matcher m=WORD.matcher(s);
+            StringBuilder b=new StringBuilder();int end=0;
+            ArrayList<Integer> times=new ArrayList<>(), chars=new ArrayList<>();
+            while(m.find()){
+                b.append(s,end,m.start());end=m.end();
+                String ms=m.group(3);
+                int t=parseInt(m.group(1))*60000+parseInt(m.group(2))*1000+shift+
+                    (ms==null?0:parseInt((ms+"000").substring(0,3)));
+                if(times.isEmpty()||t>times.get(times.size()-1)){times.add(t);chars.add(b.length());}
+            }
+            text=b.append(s,end,s.length()).toString();
+            if(!times.isEmpty()){
+                marks=new int[times.size()];offsets=new int[marks.length];
+                for(int i=0;i<marks.length;i++){marks[i]=times.get(i);offsets[i]=chars.get(i);}
+            }
+        }
+        float cursor(int ms,int until){
+            if(marks==null)return text.length();
+            int i=0;
+            while(i<marks.length&&marks[i]<=ms)i++;
+            if(i==0)return 0;
+            int to=i==marks.length?text.length():offsets[i];
+            int end=i==marks.length?until:marks[i];
+            return offsets[i-1]+(to-offsets[i-1])*Spring.clamp((ms-marks[i-1])/(float)Math.max(1,end-marks[i-1]),0,1);
         }
 
         @Override public int compareTo(Line other) {
@@ -68,6 +97,18 @@ final class Lyrics {
         }
     }
 
+    // Time-coded listening prompts for the four instrumental previews, not song lyrics.
+    static Sheet guide(int art){
+        String[][] lines={
+            {"海风来信","先听远处的声音","潮水慢慢靠岸","留一点空白给风","让思绪漂远一点","再回到这片海","听最后一层余韵"},
+            {"红色时差","把城市留在窗外","留意低频的起伏","跟着拍子呼吸","街灯从身旁掠过","听见远处的回声","夜色又安静下来"},
+            {"去山野","放慢脚步","把耳朵交给山谷","听轻重之间的变化","等云影走过","分辨远近的层次","在山风里停一停"},
+            {"月落之前","把灯调暗一点","听声音缓缓铺开","在空隙里呼吸","让时间慢下来","月光落在窗边","听它慢慢消散"}
+        };
+        ArrayList<Line> out=new ArrayList<>();int n=0;
+        for(String sentence:lines[Math.floorMod(art,4)])out.add(new Line(4500*n++,sentence));
+        return new Sheet(out,true);
+    }
     static final Sheet EMPTY = new Sheet(new ArrayList<>(), false);
 
     private Lyrics() {}
@@ -88,6 +129,9 @@ final class Lyrics {
         if (rawLrc == null || rawLrc.trim().isEmpty()) return EMPTY;
         ArrayList<Line> out = new ArrayList<>();
         ArrayList<String> plain = new ArrayList<>();
+        Matcher offset=OFFSET.matcher(rawLrc);
+        int shift=offset.find()?(int)Spring.clamp(-parseInt(offset.group(1)),-3600000,3600000):0;
+        int characters=0;
         String[] rows = rawLrc.split("\\r?\\n");
         for (String row : rows) {
             String trimmed = row.trim();
@@ -111,13 +155,26 @@ final class Lyrics {
             if (!stamps.isEmpty()) {
                 String text = trimmed.substring(lastEnd).trim();
                 if (text.isEmpty() || text.startsWith("作词") && text.length() < 4) continue;
-                for (int t : stamps) out.add(new Line(t, text));
+                for(int t:stamps){
+                    if(out.size()>=10000||text.length()>4096||(characters+=text.length())>262144)return EMPTY;
+                    out.add(new Line(t+shift,text,shift));
+                }
             } else if (!trimmed.startsWith("[")) {
+                if(trimmed.length()>4096||plain.size()>=10000||(characters+=trimmed.length())>262144)return EMPTY;
                 plain.add(trimmed);
             }
         }
         if (!out.isEmpty()) {
             Collections.sort(out);
+            // Many bilingual LRC files repeat the timestamp for the translation.
+            ArrayList<Line> aligned=new ArrayList<>(out.size());
+            for(Line line:out){
+                Line last=aligned.isEmpty()?null:aligned.get(aligned.size()-1);
+                if(last!=null&&last.timeMs==line.timeMs&&last.trans.isEmpty()){
+                    if(!line.text.equals(last.text))last.trans=line.text;
+                }else aligned.add(line);
+            }
+            out=aligned;
             if (rawTransLrc != null && !rawTransLrc.trim().isEmpty()) {
                 mergeTranslation(out, parse(rawTransLrc, null));
             }

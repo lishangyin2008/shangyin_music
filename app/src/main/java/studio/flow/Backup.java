@@ -86,7 +86,7 @@ final class Backup {
             boolean liked = o.optBoolean("liked", false);
             int prefSrc = o.optInt("preferredSource", 0);
             if (isDemo && i < 4) {
-                if (liked && !lib.songs.get(i).liked) { lib.songs.get(i).liked = true; likesMerged++; }
+                if (liked && !lib.songs.get(i).liked) { lib.songs.get(i).liked = true;lib.mark(i); likesMerged++; }
                 keyToIndex.put(key, i);
                 continue;
             }
@@ -108,7 +108,7 @@ final class Backup {
             if ((target.coverUrl == null || target.coverUrl.isEmpty()) && !s.coverUrl.isEmpty()) target.coverUrl = s.coverUrl;
             if (prefSrc != 0) target.preferredSource = prefSrc;
             if (liked && !target.liked) { target.liked = true; likesMerged++; }
-            keyToIndex.put(key, idx);
+            lib.mark(idx);keyToIndex.put(key, idx);
         }
 
         JSONArray pls = root.optJSONArray("playlists");
