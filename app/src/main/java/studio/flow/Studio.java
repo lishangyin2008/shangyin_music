@@ -383,21 +383,24 @@ final class Studio {
         g.restore();upper=0;
     }
 
-    /** 连续几何叠卡绘制：无长按、按下轻缩、松手回弹、直接丝滑滑动。 */
+    /** 连续几何叠卡绘制：无限循环齿轮咬合，彻底消灭左边残留。 */
     void drawCard(int id,float y,float effLevel,float detailAlpha,boolean applyPress,float dragAmt){
+        float out=effLevel<0f?-effLevel:0f;
+        // 飞出 ≥ 96% 直接跳过绘制，杜绝卡片边角残留在屏幕左侧
+        if(out>=0.96f)return;
         Song s=lib.songs.get(id);
         float backLevel=Math.max(0f,effLevel);
-        float out=effLevel<0f?-effLevel:0f;
-        float outEase=out*(0.88f+0.12f*out);
+        // 快速顺滑出画曲线：滑动过半就已干净利落飞向左侧边界
+        float outEase=1f-(float)Math.pow(1f-out,1.55);
 
         float a=coverW-backLevel*11f;
         float b=coverH-backLevel*29f;
-        float x=21f+backLevel*31f-outEase*(w+42f);
-        float v=y+backLevel*14.5f-out*10f;
+        float x=21f+backLevel*31f-outEase*(w+96f);
+        float v=y+backLevel*14.5f-out*12f;
         float cx=x+a/2f, cy=v+b/2f;
 
-        float sc=1f-out*0.055f;
-        float rot=backLevel*2.4f-out*10.5f;
+        float sc=1f-out*0.06f;
+        float rot=backLevel*2.4f-out*12f;
         if(applyPress&&effLevel<=0.02f){
             sc*=cardScale;
             rot+=cardTilt*(1f-out*0.4f);
@@ -473,8 +476,9 @@ final class Studio {
             glass(13,mini,w-26,60,30,0xe6363c4b,0xdf171a22,true);
             g.gradient(14,mini+1,w-28,58,29,(SKY[palette]&0xffffff)|0x62000000,0x001c2031);
 
-            float slidePx=trackSlide*84f;
-            float slideAlpha=Spring.clamp(1f-Math.abs(trackSlide)*0.75f,0.18f,1f);
+            float cleanSlide=Math.abs(trackSlide)<0.005f?0f:trackSlide;
+            float slidePx=cleanSlide*92f;
+            float slideAlpha=Spring.clamp(1f-Math.abs(cleanSlide)*0.78f,0.16f,1f);
             g.save();g.clip(18,mini+4,w-164,52,16);
             if(slideAlpha<0.98f)g.saveAlpha(18,mini+4,w-164,52,slideAlpha);
             g.translate(slidePx,0);
@@ -761,9 +765,10 @@ final class Studio {
         float a=fullCoverSize(),x=(w-a)/2,y=top+72;
         if(drawCover){
             float breath=resolvedCoverBreath();
-            float slidePx=trackSlide*w*0.58f;
-            float slideAlpha=Spring.clamp(1f-Math.abs(trackSlide)*0.75f,0.22f,1f);
-            float slideScale=1f-Math.min(0.10f,Math.abs(trackSlide)*0.10f);
+            float cleanSlide=Math.abs(trackSlide)<0.005f?0f:trackSlide;
+            float slidePx=cleanSlide*w*0.62f;
+            float slideAlpha=Spring.clamp(1f-Math.abs(cleanSlide)*0.78f,0.20f,1f);
+            float slideScale=1f-Math.min(0.10f,Math.abs(cleanSlide)*0.10f);
             float acx=x+a/2, acy=y+a/2;
             g.save();
             if(slideAlpha<0.98f)g.saveAlpha(0,y-20,w,a+40,slideAlpha);
@@ -780,7 +785,7 @@ final class Studio {
 
         float gap=Math.max(0,available-a-419);
         y+=a+42+gap*.29f;
-        float textShift=trackSlide*46f;
+        float textShift=(Math.abs(trackSlide)<0.005f?0f:trackSlide)*46f;
         g.save();g.translate(textShift,0);
         left(s.name,31,y,25,true,WHITE,w-116);left(s.artist,32,y+31,16,false,0xcdffffff,w-104);
         g.restore();

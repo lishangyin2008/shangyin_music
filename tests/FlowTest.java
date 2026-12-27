@@ -307,7 +307,7 @@ public final class FlowTest {
         Preview brush=new Preview(new java.awt.image.BufferedImage(412,892,1).createGraphics());
         try{
             int sky0=0,skyMid=0,sky1=0;
-            for(float p:new float[]{-0.4f,0.0f,0.35f,0.5f,0.78f,1.0f,1.4f,3.85f}){
+            for(float p:new float[]{-0.97f,-0.4f,0.0f,0.35f,0.5f,0.78f,0.96f,0.99f,1.0f,1.4f,1.97f,3.85f,3.96f,4.0f}){
                 s.deckPos=p;
                 s.draw(brush,412,892,26,14);
                 int blended=s.blendedSky(0);
@@ -317,7 +317,24 @@ public final class FlowTest {
                 check(!s.hits.isEmpty(),"deckPos="+p+" renders cleanly");
             }
             check(sky0==Studio.SKY[0]&&sky1==Studio.SKY[1]&&skyMid!=sky0&&skyMid!=sky1,"background sky blends continuously with deckPos");
+            // 齿轮切歌微小残差归零回归渲染
+            s.trackSlide=0.004f;s.draw(brush,412,892,26,14);
+            s.trackSlide=-0.004f;s.player=true;s.playerOpen=1f;s.draw(brush,412,892,26,14);
+            check(!s.hits.isEmpty(),"trackSlide micro-residual snaps cleanly");
         }finally{brush.g.dispose();}
+
+        // 4. 无限循环齿轮棘轮判定（轻拨距离 / 快速轻弹速度 / 微小抖动回弹）
+        check(Spring.gearStep(-28f,0f,28f,180f)==1,"gearStep left distance snaps next");
+        check(Spring.gearStep(-6f,-210f,28f,180f)==1,"gearStep left velocity flick snaps next");
+        check(Spring.gearStep(28f,0f,28f,180f)==-1,"gearStep right distance snaps prev");
+        check(Spring.gearStep(5f,210f,28f,180f)==-1,"gearStep right velocity flick snaps prev");
+        check(Spring.gearStep(-12f,-60f,28f,180f)==0,"gearStep tiny jitter returns 0");
+        check(Spring.gearStep(12f,60f,28f,180f)==0,"gearStep tiny right jitter returns 0");
+        // 齿轮弹簧在 0.35s 内应基本收敛，不卡一半
+        Spring gear=Spring.fromResponse(0.18f,0.25f,0.90f,0.004f);
+        gear.setTarget(1f);gear.velocity=3.6f;
+        for(int i=0;i<24;i++)gear.step(1f/60f); // 0.40s
+        check(Math.abs(gear.value-1f)<0.02f,"gear detent spring settles within 0.40s");
     }
     static void verifyUnifiedSearchAndPlaylists(){
         // 1. 双平台搜索合并：同曲自动合并保留双方 ID，Live 版本保留独立

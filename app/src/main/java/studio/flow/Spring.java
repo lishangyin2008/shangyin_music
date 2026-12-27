@@ -90,6 +90,13 @@ final class Spring {
         return true;
     }
 
+    /** 单步齿轮目标计算：轻拨达到距离或速度阈值即可咬合下一齿，杜绝残留半张。 */
+    static int gearStep(float dx, float vxDp, float distThreshold, float velThreshold) {
+        if (dx <= -distThreshold || vxDp <= -velThreshold) return 1;
+        if (dx >= distThreshold || vxDp >= velThreshold) return -1;
+        return 0;
+    }
+
     static float clamp(float v, float lo, float hi) {
         return Math.max(lo, Math.min(hi, v));
     }

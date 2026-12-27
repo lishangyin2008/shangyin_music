@@ -294,6 +294,18 @@ public final class Main extends Activity {
         nTitle.setTypeface(Typeface.DEFAULT_BOLD);
         box.addView(nTitle);
 
+        Button nWeb=new Button(this);
+        nWeb.setText("扫码 / 手机号登录（推荐）");nWeb.setAllCaps(false);
+        nWeb.setTextColor(0xff0f1a2e);nWeb.setBackgroundColor(0xff9cc7ff);
+        nWeb.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams nwlp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,(int)(42*d));
+        nwlp.topMargin=(int)(8*d);nwlp.bottomMargin=(int)(6*d);
+        box.addView(nWeb,nwlp);
+
+        TextView nHint=new TextView(this);
+        nHint.setText("或手动粘贴 Cookie（备用）：");nHint.setTextSize(11.5f);nHint.setTextColor(Studio.SECOND);
+        box.addView(nHint);
+
         LinearLayout nRow=new LinearLayout(this);nRow.setOrientation(LinearLayout.HORIZONTAL);
         EditText nInput=new EditText(this);nInput.setSingleLine(true);
         nInput.setHint(ns.cookie.isEmpty()?"填入 MUSIC_U=… 或完整 Cookie":"已绑定："+AuthManager.mask(ns.cookie)+"（留空保持不变）");
@@ -324,6 +336,18 @@ public final class Main extends Activity {
         qTitle.setTypeface(Typeface.DEFAULT_BOLD);
         box.addView(qTitle);
 
+        Button qWeb=new Button(this);
+        qWeb.setText("QQ / 微信扫码登录（推荐）");qWeb.setAllCaps(false);
+        qWeb.setTextColor(0xff0f1a2e);qWeb.setBackgroundColor(0xff9cc7ff);
+        qWeb.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams qwlp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,(int)(42*d));
+        qwlp.topMargin=(int)(8*d);qwlp.bottomMargin=(int)(6*d);
+        box.addView(qWeb,qwlp);
+
+        TextView qHint=new TextView(this);
+        qHint.setText("或手动粘贴 Cookie（备用）：");qHint.setTextSize(11.5f);qHint.setTextColor(Studio.SECOND);
+        box.addView(qHint);
+
         LinearLayout qRow=new LinearLayout(this);qRow.setOrientation(LinearLayout.HORIZONTAL);
         EditText qInput=new EditText(this);qInput.setSingleLine(true);
         qInput.setHint(qs.cookie.isEmpty()?"填入 uin=…; qqmusic_key=… Cookie":"已绑定："+AuthManager.mask(qs.cookie)+"（留空保持不变）");
@@ -349,12 +373,25 @@ public final class Main extends Activity {
         box.addView(remember);
 
         TextView note=new TextView(this);
-        note.setText("说明：凭证仅向对应官方 API 域名发送，绝不传给音频 CDN 或写入日志。QQ 音乐受平台授权限制，在线播放无直链时将自动切换至已匹配的网易云或本地音源。");
+        note.setText("说明：扫码 / 手机号登录通过应用内官方网页完成，本机仅读取对应官方域名的登录 Cookie，绝不传给音频 CDN 或写入日志。QQ 音乐受平台授权限制，在线播放无直链时将自动切换至已匹配的网易云或本地音源。");
         note.setTextSize(11.5f);note.setTextColor(Studio.SECOND);note.setPadding(0,(int)(8*d),0,(int)(4*d));
         box.addView(note);
 
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
             .setTitle("账号与音源绑定").setView(scroll).setPositiveButton("完成",null).create();
+
+        nWeb.setOnClickListener(v->{
+            dialog.dismiss();
+            startActivityForResult(new Intent(this,LoginActivity.class)
+                .putExtra(LoginActivity.EXTRA_PLATFORM,"NETEASE")
+                .putExtra(LoginActivity.EXTRA_PERSIST,remember.isChecked()),9);
+        });
+        qWeb.setOnClickListener(v->{
+            dialog.dismiss();
+            startActivityForResult(new Intent(this,LoginActivity.class)
+                .putExtra(LoginActivity.EXTRA_PLATFORM,"QQ")
+                .putExtra(LoginActivity.EXTRA_PERSIST,remember.isChecked()),9);
+        });
 
         nVerify.setOnClickListener(v->{
             String raw=nInput.getText().toString().trim();
@@ -683,6 +720,13 @@ public final class Main extends Activity {
         Runnable r=()->receive(code,data);if(media==null)awaiting=r;else r.run();
     }
     void receive(int code,Intent intent){
+        if(code==9){
+            syncAccountFlag();
+            if(canvas!=null)canvas.invalidate();
+            String p=intent.getStringExtra(LoginActivity.EXTRA_PLATFORM);
+            notice("QQ".equalsIgnoreCase(p)?"QQ 音乐账号已绑定":"网易云音乐账号已绑定");
+            return;
+        }
         Uri one=intent.getData();
         if(code==6){
             if(one==null||pendingPlaylist.isEmpty())return;

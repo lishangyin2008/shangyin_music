@@ -54,6 +54,18 @@
 - QueueCoordinator 是唯一的媒体按键入口。先确认下一首的可播放状态，再移交音频焦点，界面只订阅统一状态。不得同时播放两个 SDK 的声音。授权过期与网络超时分开显示。
 - 若 SDK 支持接入统一播放器，优先评估 [Media3 后台播放](https://developer.android.com/media/media3/session/background-playback)。独立播放器仍需遵守 [Android 音频焦点](https://developer.android.com/media/optimize/audio-focus) 和 [系统文档选择](https://developer.android.com/training/data-storage/shared/documents-files) 约束。
 
+### 扫码与手机号登录开源项目调研（0.3.1）
+
+为消除手动抓包粘贴 Cookie 的门槛，0.3.1 调研了社区常见扫码/手机号登录开源项目与协议要点（均仅作协议研究，未复制上游代码或引入私有签名库）：
+
+| 平台 | 开源参考项目 | 协议机制摘要 | 风控与维护风险 |
+| --- | --- | --- | --- |
+| 网易云音乐（扫码） | `Binaryify/NeteaseCloudMusicApi`（`login_qr_key.js` / `login_qr_check.js`）、`NeteaseCloudMusicApiEnhanced/api-enhanced`、`chaunsin/netease-cloud-music`（Go）、`SPlayer-Dev/ncm-api-rs`（Rust） | 调用 `weapi/login/qrcode/unikey` 获取 `unikey` → 生成二维码 `https://music.163.com/login?codekey=<unikey>` → 轮询 `weapi/login/qrcode/client/login`（`800` 过期、`801` 待扫、`802` 待确认、`803` 成功返回 `MUSIC_U`） | 需实现 `weapi`（AES-128-CBC + RSA-2048）加密；跨 IP/新设备偶发 `-462` / `8821` 校验 |
+| 网易云音乐（手机号验证码） | 同上开源项目（`/captcha/sent`、`/login/cellphone`） | 传入手机号触发短信验证码，再以手机号 + 验证码换取 `MUSIC_U` | 频次与风控极严，频繁触发 `-462` 滑动验证或 `503` 拦截 |
+| QQ 音乐（QQ / 微信扫码） | `yakult-green-tea/qq-music-api`（`Rain120/qq-music-api` 分支）、`ylw1997/qqmusic-api` | 访问 `https://ssl.ptlogin2.qq.com/ptqrshow?appid=716027609&...` 获取二维码与 `qrsig` → 计算 `ptqrtoken = hash33(qrsig)`（`e += (e << 5) + ord(c); e & 2147483647`）→ 轮询 `ptqrlogin`（`65` 待扫、`67` 待确认、`0` 成功返回跳转链接）→ 跟随 302 提取 `uin`、`qqmusic_key`、`qm_keyst` | 腾讯风控与跳转链路会不定期调整，脱离官方网页容易失效 |
+
+**本版选型（`LoginActivity`）**：0.3.1 优先采用**应用内官方网页登录页**（[LoginActivity.java](../app/src/main/java/studio/flow/LoginActivity.java)），默认桌面 UA 以完整呈现网易云扫码/手机号验证码入口及 QQ 音乐 QQ/微信扫码入口，并保留切换移动版按钮。用户直接在官方页面内完成人机校验与扫码，免除维护逆向加密协议的脆弱性；登录成功后仅读取 `music.163.com`、`y.qq.com` / `u.y.qq.com` 的目标 Cookie 交由 `AuthManager` 管理（默认仅内存保存，可选 Android Keystore AES/GCM 加密持久化）。手动粘贴 Cookie 保留为备用入口。
+
 ### 验收清单
 
 测试账号各选择一首获准播放的录音和一首两边都有的录音。按 A → B → A 播放，再从锁屏和蓝牙耳机各做一轮。检查系统活动页没有拉起另一音乐应用，通知保持单一，曲目标题、进度与实际档位一致。然后测一个平台退出登录、网络中断、版本冲突、单端返回试听、连续快速切歌和用户取消授权。只有全部通过并保存实测记录后，才可将对应能力标为已接入。
