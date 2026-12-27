@@ -44,7 +44,7 @@ final class QqMusic {
 
     static String extractUin(String cookie) {
         if (cookie == null || cookie.isEmpty()) return "0";
-        Matcher m = Pattern.compile("(?:^|;\\s*)(?:p_uin|uin)=o?0*(\\d{5,})").matcher(cookie);
+        Matcher m = Pattern.compile("(?:^|;\\s*)(?:p_uin|uin|wxuin|qqmusic_uin|login_uin)=o?0*(\\d{5,})").matcher(cookie);
         return m.find() ? m.group(1) : "0";
     }
 
@@ -345,8 +345,8 @@ final class QqMusic {
         String host=conn.getURL().getHost().toLowerCase(Locale.ROOT);
         if(!host.endsWith(".y.qq.com")&&!host.equals("y.qq.com"))cookie="";
         conn.setRequestMethod(method);
-        conn.setConnectTimeout(10000);
-        conn.setReadTimeout(12000);
+        conn.setConnectTimeout(url.contains("/lyric/")?4000:10000);
+        conn.setReadTimeout(url.contains("/lyric/")?6000:12000);
         conn.setInstanceFollowRedirects(false);
         conn.setUseCaches(false);
         conn.setRequestProperty("User-Agent", UA);

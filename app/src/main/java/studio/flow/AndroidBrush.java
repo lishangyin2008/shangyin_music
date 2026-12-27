@@ -8,6 +8,28 @@ import java.io.*;
 
 final class AndroidBrush extends Brush {
     Canvas cv;
+    private Frost frost;
+    @Override boolean beginBackdrop(float w,float h){
+        if(android.os.Build.VERSION.SDK_INT<31||!cv.isHardwareAccelerated())return false;
+        if(frost==null)frost=new Frost();
+        cv=frost.begin(cv,w,h);
+        return true;
+    }
+    @Override void endBackdrop(){if(android.os.Build.VERSION.SDK_INT>=31&&frost!=null)cv=frost.finish();}
+    // Record only the background with a logical-pixel surface. Text in the sheet stays sharp.
+    private static final class Frost {
+        private final RenderNode node=new RenderNode("Shangyin backdrop");
+        private Canvas parent;
+        Frost(){node.setRenderEffect(RenderEffect.createBlurEffect(14,14,Shader.TileMode.CLAMP));}
+        Canvas begin(Canvas canvas,float w,float h){
+            parent=canvas;node.setPosition(0,0,(int)Math.ceil(w),(int)Math.ceil(h));
+            return node.beginRecording();
+        }
+        Canvas finish(){
+            node.endRecording();Canvas canvas=parent;parent=null;
+            canvas.drawRenderNode(node);return canvas;
+        }
+    }
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     final TextPaint tp=new TextPaint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
     final HashMap<String,Path> cache=new HashMap<>();

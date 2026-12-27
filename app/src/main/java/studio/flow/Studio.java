@@ -88,6 +88,7 @@ final class Studio {
     float coverBreath = -1f;
     float trackSlide = 0f;
     int bgFrom = SKY[0], bgTo = SKY[0], glowFrom = GLOW[0], glowTo = GLOW[0];
+    boolean frosted,adaptiveTone;
     float bgMix = 1f, ambientPhase = 0f;
     float toastAlpha = -1f;
     String pressedKey = "";
@@ -171,7 +172,7 @@ final class Studio {
 
     /** 通透折射选中胶囊（玻璃镜片质感）。 */
     void liquidCapsule(float x, float y, float a, float b, float r) {
-        g.gradient(x, y, a, b, r, 0x33ffffff, 0x09ffffff);
+        g.gradient(x, y, a, b, r, 0x30ffffff, 0x07ffffff);
         g.edgeDiag(x + 0.35f, y + 0.35f, a - 0.7f, b - 0.7f, Math.max(0f, r - 0.35f),
             0.70f, 0x8cffffff, 0x26dcecff);
     }
@@ -200,7 +201,7 @@ final class Studio {
             int b = artIndex(lib.songs.get(lib.deck.get(wrapIndex(base + 1, n))));
             return Spring.lerpColor(SKY[a], SKY[b], Spring.clamp(frac, 0f, 1f));
         }
-        return bgMix >= 0.995f ? SKY[fallbackTone] : Spring.lerpColor(bgFrom, bgTo, bgMix);
+        return bgMix >= 0.995f ? (adaptiveTone?bgTo:SKY[fallbackTone]) : Spring.lerpColor(bgFrom, bgTo, bgMix);
     }
 
     int blendedGlow(int fallbackTone) {
@@ -212,7 +213,7 @@ final class Studio {
             int b = artIndex(lib.songs.get(lib.deck.get(wrapIndex(base + 1, n))));
             return Spring.lerpColor(GLOW[a], GLOW[b], Spring.clamp(frac, 0f, 1f));
         }
-        return bgMix >= 0.995f ? GLOW[fallbackTone] : Spring.lerpColor(glowFrom, glowTo, bgMix);
+        return bgMix >= 0.995f ? (adaptiveTone?glowTo:GLOW[fallbackTone]) : Spring.lerpColor(glowFrom, glowTo, bgMix);
     }
 
     float fullCoverSize() {
@@ -228,6 +229,9 @@ final class Studio {
         int bgTop = tab == 0 ? blendedSky(tone) : Theme.BG_VOID;
         int bgGlow = blendedGlow(tone);
 
+        float sOpen=resolvedSheet();
+        String sName=activeSheet();
+        frosted=sOpen>.03f&&!sName.isEmpty()&&g.beginBackdrop(w,h);
         float pRaw = rawPlayer();
         float pOpen = Spring.clamp(pRaw, 0f, 1.06f);
         float closeRecoil = pRaw < 0f ? Math.max(-0.08f, pRaw) : 0f;
@@ -238,8 +242,7 @@ final class Studio {
         }
 
         }
-        float sOpen = resolvedSheet();
-        String sName = activeSheet();
+
 
         if (pOpen < 0.995f && w<=h) {
             float bgScale = 1f - Math.min(0.03f, pOpen * 0.03f);
@@ -260,6 +263,7 @@ final class Studio {
                 drawMorphPlayer(pOpen);
             }
         }
+        if(frosted)g.endBackdrop();
         if (sOpen > 0.005f && !sName.isEmpty()) panel(sName, sOpen);
 
         float tAlpha = resolvedToastAlpha();
@@ -544,6 +548,10 @@ final class Studio {
         Song s = lib.now();
         int acc = accent();
         float y = mini + 30;
+        if(miniAlpha>.04f){
+            g.glow(w*.2f+tabPill*21,mini+61,154,Spring.withAlpha(acc,.082f*miniAlpha));
+            g.glow(w*.92f,nav+20,129,Spring.withAlpha(blendedGlow(artIndex(s)),.13f*miniAlpha));
+        }
         if (miniAlpha > 0.02f) {
             float fullScale = pressFactor("full") * (1f + closeRecoil * 0.42f);
             float bounceY = -closeRecoil * 42f;
@@ -584,7 +592,7 @@ final class Studio {
         glass(14, nav, w - 28, 62, 31, Theme.SURFACE_GLASS_TOP, Theme.SURFACE_GLASS_BOT, true);
         float span = (w - 44) / 4f;
         float pillPos = resolvedTabPill();
-        float stretch = Math.min(14f, Math.abs(tabStretch) * 0.5f);
+        float stretch = Math.min(24f, Math.abs(tabStretch)*1.6f);
         float pillX = 22 + span * pillPos - stretch * 0.5f;
         liquidCapsule(pillX, nav + 5, span + stretch, 52, 26);
         for (int i = 0; i < 4; i++) {
@@ -1017,7 +1025,7 @@ final class Studio {
     void panel(String name, float open) {
         hits.clear(); lower = h;
         float cl = Spring.clamp(open, 0f, 1f);
-        g.fill(0, 0, w, h, 0, Spring.withAlpha(0xff000000, 0.54f * cl));
+        g.fill(0, 0, w, h, 0, Spring.withAlpha(0xff000000, (frosted?.26f:.5f) * cl));
         boolean custom = name.equals("custom"), queue = name.equals("queue"), quality = name.equals("quality");
         boolean playlistView = name.equals("playlistView"), onlineAction = name.equals("onlineAction");
         boolean pickPlaylist = name.equals("pickPlaylist"), extPlaylist = name.equals("extPlaylist");
@@ -1037,7 +1045,7 @@ final class Studio {
         else if (pickPlaylist) wanted = Math.min(480, 178 + 86 * ((lib.playlists.size() + 2) / 2));
         else if (settings) wanted = h - top - 52;
         else if (downloads) wanted = Math.min(h - top - 64, 210 + 70 * Math.max(2, downloadQueue.items.size()));
-        else if (extPlaylist) wanted = Math.min(h - top - 72, 224 + 66 * Math.max(2, activeExtPlaylist == null ? 2 : activeExtPlaylist.tracks.size()));
+        else if (extPlaylist) wanted = extTracksLoading?h-top-72:Math.min(h - top - 72, 224 + 66 * Math.max(2, activeExtPlaylist == null ? 2 : activeExtPlaylist.tracks.size()));
         else if (queue || custom || playlistView) wanted = 176 + 66 * Math.max(1, items.size());
         else wanted = 456; // import 统一添加中心（2×2 Bento + 2-up CSV + 2 行入口）
 
@@ -1049,7 +1057,8 @@ final class Studio {
         g.save();
         g.translate(0, slideOffset);
         float y = targetY;
-        glass(0, y, w, h - y + 40, 28, Theme.SHEET_GLASS_TOP, Theme.SHEET_GLASS_BOT, true);
+        glass(0, y, w, h - y + 40, 28,frosted?0x66182132:0xde141721,frosted?0x9e0a0f1b:0xee0e1019,true);
+        g.edgeDiag(.6f,y+.6f,w-1.2f,h-y+36,28,1.1f,0x68ffffff,0x0cffffff);
         g.fill(w / 2 - 18, y + 10, 36, 4, 2, 0x48ffffff);
         String title = collection.handles(name)?collection.title(name):custom ? "更换首页卡片"
             : queue ? "播放队列"
@@ -1307,10 +1316,10 @@ final class Studio {
         cy += 168;
 
         glass(20,cy,w-40,100,18,Theme.SURFACE_CARD,0x0c141418,false);
-        settingsRow(20,cy,w-40,"在 GitHub 查看更新","0.8.1","updates",true,true);
+        settingsRow(20,cy,w-40,"在 GitHub 查看更新","0.8.2","updates",true,true);
         settingsRow(20,cy+50,w-40,"检查本地安装包","签名与版本","verifyApp",false,true);
         cy+=118;
-        center("ShangyinMusic  0.8.1  ·  离线曲目 " + offlineCacheText + "  ·  " + backupStatusText, w / 2, cy + 10, 11.2f, false, Theme.TEXT_TERTIARY, w - 40);
+        center("ShangyinMusic  0.8.2  ·  离线曲目 " + offlineCacheText + "  ·  " + backupStatusText, w / 2, cy + 10, 11.2f, false, Theme.TEXT_TERTIARY, w - 40);
         g.restore(); upper = 0; lower = h;
     }
 

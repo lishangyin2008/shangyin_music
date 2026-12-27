@@ -550,6 +550,49 @@ public final class FlowTest {
             check(ui.hits.stream().anyMatch(h->h.key.equals("audioMotion")),"reduce motion toggle visible without clipping on 412x892");
         }finally{b.g.dispose();}
     }
+    static void verifyV082(){
+        Listening time=new Listening();
+        java.time.LocalDate d=java.time.LocalDate.of(2026,12,28);
+        java.time.ZoneId zone=java.time.ZoneId.of("Asia/Shanghai");
+        long end=d.atStartOfDay(zone).toInstant().toEpochMilli()+45000;
+        time.add(end,105000,zone);
+        check(time.day(d)==45000&&time.day(d.minusDays(1))==60000,"split at local midnight");
+        check(time.range(d.minusDays(1),d)==105000,"inclusive listening days");
+        check(Listening.shade(0)==0&&Listening.shade(7200000)==5,"calendar range");
+        check(!QualityPlan.complete(45000,220000)&&!QualityPlan.complete(30000,120000),"preview is not a cache");
+        check(QualityPlan.complete(207000,210000),"allow small encoder drift");
+        DownloadQueue q=new DownloadQueue();DownloadQueue.Task task=new DownloadQueue.Task("ne:1:cache:hd");
+        q.enqueueCache(task);q.setPausedAll(true);q.pauseActiveOnStop();
+        check(q.find(task.id).state==DownloadQueue.QUEUED,"playlist pause independent of cache");
+        Library lib=new Library();Studio u=new Studio(lib);
+        RemotePlaylist list=new RemotePlaylist();
+        for(int i=0;i<2181;i++)list.tracks.add(OnlineTrack.netease(i+1,"测试 "+i,"艺人","专辑",160000,"",false));
+        list.trackCount=list.tracks.size();u.activeExtPlaylist=list;u.extTracksLoading=true;
+        Preview b=new Preview(new java.awt.image.BufferedImage(448,1000,1).createGraphics());
+        try{
+            for(int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}}){
+                int w=size[0],h=size[1];u.sheet="extPlaylist";u.sheetScroll=0;
+                u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("extTrack:0")),"first page playable while loading");
+                check(u.hits.stream().anyMatch(t->t.key.equals("moreextTrack:0")),"separate action menu");
+                u.sheetScroll=u.sheetMax;u.draw(b,w,h,26,14);
+                check(u.hits.size()<44&&u.hits.stream().anyMatch(t->t.key.equals("extTrack:2180")),"virtualized last row");
+                u.sheetScroll=0;u.sheet="playOptions";u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("usb")),"USB control");
+                u.sheetScroll=u.sheetMax;u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("offlineSongs")),"scrollable offline link");
+                u.sheetScroll=0;u.sheet="calendar";u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("month:-1")),"calendar paging");
+                u.sheet="records";u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("saveAlbum")),"collect album");
+                u.sheet="queue";u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("moveQueue:0")),"queue handle");
+                u.sheet="";u.tab=2;u.filter=4;u.offlineIds.clear();u.offlineIds.add(1);u.sizes.put(1,"2 MB");
+                u.draw(b,w,h,26,14);
+                check(u.hits.stream().anyMatch(t->t.key.equals("filter:4"))&&u.hits.stream().anyMatch(t->t.key.equals("removeOffline:1")),"cache tab and removal");
+            }
+        }finally{b.g.dispose();}
+    }
     public static void main(String[] args)throws Exception{
         verifyData();Preview.covers=ImageIO.read(new File("app/src/main/assets/covers.png"));
         verifyLinks();
@@ -559,7 +602,7 @@ public final class FlowTest {
         verifyUnifiedSearchAndPlaylists();
         verifyV050Modules();
         verifyV080();
-        verifyV081();
+        verifyV081();verifyV082();
         for(int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}})verifyLayout(size[0],size[1]);
         verifyInsets(24,48);
         verifyInsets(36,16);

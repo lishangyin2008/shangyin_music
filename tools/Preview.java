@@ -25,6 +25,24 @@ public final class Preview extends Brush {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
     }
 
+    private Graphics2D parent;
+    private BufferedImage background;
+    private int bw,bh;
+    @Override boolean beginBackdrop(float w,float h){
+        parent=g;bw=(int)w;bh=(int)h;
+        int cols=Math.max(1,bw/5),rows=Math.max(1,bh/5);
+        background=new BufferedImage(cols,rows,BufferedImage.TYPE_INT_RGB);
+        g=background.createGraphics();g.setRenderingHints(parent.getRenderingHints());
+        g.scale(cols/(double)bw,rows/(double)bh);return true;
+    }
+    @Override void endBackdrop(){
+        g.dispose();g=parent;parent=null;
+        float[] weights={1f/16,4f/16,6f/16,4f/16,1f/16};
+        java.awt.image.ConvolveOp horizontal=new java.awt.image.ConvolveOp(new java.awt.image.Kernel(5,1,weights),java.awt.image.ConvolveOp.EDGE_NO_OP,null);
+        java.awt.image.ConvolveOp vertical=new java.awt.image.ConvolveOp(new java.awt.image.Kernel(1,5,weights),java.awt.image.ConvolveOp.EDGE_NO_OP,null);
+        for(int i=0;i<3;i++)background=vertical.filter(horizontal.filter(background,null),null);
+        g.drawImage(background,0,0,bw,bh,null);background=null;
+    }
     void save() { stack.push(g); g = (Graphics2D) g.create(); }
     void saveAlpha(float x, float y, float w, float h, float alpha) {
         stack.push(g); g = (Graphics2D) g.create();
@@ -106,6 +124,16 @@ public final class Preview extends Brush {
         brush.g.dispose(); return img;
     }
 
+    static void sampleLibrary(Studio ui){
+        for(int i=0;i<35;i++){
+            ui.listening.days.put(java.time.LocalDate.now().minusDays(i).toEpochDay(),(long)((5+i*i*11+i*9)%135)*60000L);
+        }
+        ui.listening.revision++;
+        ui.sleeves.clear();
+        for(int i=0;i<4;i++){
+            ui.lib.songs.get(i).album=ui.lib.songs.get(i).name;ui.sleeves.add(i);
+        }
+    }
     public static void main(String[] args) throws Exception {
         covers = ImageIO.read(new File("app/src/main/assets/covers.png"));
         Library lib = new Library();
@@ -114,7 +142,7 @@ public final class Preview extends Brush {
         File out = new File("docs/ui"); out.mkdirs();
 
         String[] views = {"home", "playing", "lyrics", "lyrics-guide", "lyrics-zen", "cards", "library", "device", "search",
-            "quality", "next", "playlists", "online-action", "import", "settings", "downloads", "sound", "landscape"};
+            "quality", "next", "playlists", "online-action", "import", "settings", "downloads", "sound", "landscape", "calendar", "playOptions", "records"};
         for (String key : views) {
             ui.sheet = ""; ui.renderSheet = ""; ui.sheetOpen = -1f; ui.player = false;
             ui.tab = 0; ui.filter = 0; ui.lyricsOpen = false; ui.lyricMix = -1f; ui.lyricFocus = 0f; ui.index = 0;
@@ -125,6 +153,10 @@ public final class Preview extends Brush {
             lib.playlists.clear();
 
             if (!key.equals("home")) { ui.playing = true; ui.position = 11000; lib.now().liked = true; }
+            if(ui.collection.handles(key)){
+                ui.sheet=key;ui.tab=2;
+                sampleLibrary(ui);
+            }
             if (key.equals("playing")) ui.player = true;
             if (key.equals("lyrics") || key.equals("lyrics-guide") || key.equals("lyrics-zen")) {
                 ui.player = true; ui.lyricsOpen = true; ui.lyricMix = 1f;

@@ -258,6 +258,7 @@ public final class Main extends Activity {
             int i=lib.addOnline(p.tracks.get(queued++));
             if(i>=0&&lib.songs.get(i).playable())assembled.add(i);
         }while(System.nanoTime()<end);
+        if(lib.dirty.size()>=64)CatalogDb.get(this).save(lib,false);
         if(queued<p.tracks.size()){
             extending=true;
             main.postDelayed(()->{extending=false;if(queueOrigin!=null)extendQueue(queueOrigin);},12);

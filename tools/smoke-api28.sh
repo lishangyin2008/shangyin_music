@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Only run against a disposable API 28 CI emulator.
+set -euo pipefail
+test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 28
+test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+pkg=studio.flow.music
+version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
+mkdir -p out/api28
+adb shell wm size 412x892
+adb shell wm density 160
+adb shell input keyevent 82
+adb logcat -c
+launch(){
+    adb shell am start -W -n "$pkg/studio.flow.Main"
+    sleep 3
+    adb shell pidof "$pkg"
+}
+capture(){
+    adb exec-out screencap -p >"out/api28/$1.png"
+    test -s "out/api28/$1.png"
+}
+identity(){
+    adb shell dumpsys package "$pkg" | grep -E 'firstInstallTime=|userId=' | tr -d '\r'
+}
+adb install downloads/Flow-0.8.0.apk
+launch
+before=$(identity)
+test -n "$before"
+# Toggle the first demo's favorite on the old build, then restart after update.
+adb shell input tap 282 775
+sleep 2
+capture baseline
+adb shell am force-stop "$pkg"
+adb install -r "downloads/Flow-$version.apk"
+test "$before" = "$(identity)"
+adb shell dumpsys package "$pkg" | grep -F "versionName=$version"
+launch
+capture upgraded
+adb shell input tap 180 245
+sleep 3
+capture player
+adb shell dumpsys media_session >out/api28/session.txt
+grep -F "$pkg" out/api28/session.txt
+grep -E 'state=PlaybackState .*state=3|state=3,|state=3 ' out/api28/session.txt
+adb shell input tap 375 80
+sleep 1
+capture menu
+adb shell input keyevent 4
+sleep 1
+adb shell input keyevent 4
+sleep 1
+adb shell input tap 374 54
+sleep 1
+capture settings
+adb shell pidof "$pkg"
+adb logcat -b crash -d >out/api28/crash.txt
+if grep -F "$pkg" out/api28/crash.txt; then exit 1; fi
+echo "PASS API 28 upgrade, stable package identity, playback session and UI smoke"

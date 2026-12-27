@@ -1,6 +1,14 @@
-# 接手商隐音乐 0.8.0
+# 接手商隐音乐 0.8.2
 
-请从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，versionCode 12。最低 API 28，目标 API 35。0.5 使用另一张证书，本次按用户选择全新安装。此后的同包名升级要沿用 0.8 的签名。
+从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，versionCode 14，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8.0 正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
+
+## 0.8.2 交接
+
+- Main 独立调度推荐、歌单、搜索和分页。切账号、离线或退出时作废旧回调。网易云首批 64 条，其后每批最多 120 条。QQ 另查个人目录，视权限尝试读取我喜欢。
+- Playback 独立加载歌词并检查切歌序号。AudioDownloads 按曲目管理任务，StreamCache 维护内存索引，校验音轨和时长后原子替换。任务可暂停并从头重试。第三方歌曲只处理账号允许的普通音频。
+- Listening 按当地午夜分日。PlayLog 用单调时钟和媒体进度较小值采样，约每 5 秒持久化。意外终止时末尾少量进度可能丢失。专辑架、听歌记录、歌词偏好和离线文件不在原 JSON 歌单备份内。
+- AndroidBrush 在 API 31 以上使用 RenderNode 和 RenderEffect 处理弹层后的画布。UsbOutput 把 API 34 专用调用隔离到内部类，按系统路由和格式申请偏好，暂停与释放时清除。
+- Actions 验证仓库内 APK 并在空白 Android 9 模拟器上尝试覆盖安装。另行构建的预览包使用一次性密钥，严禁将其复制到 downloads。
 
 ## 先跑起来
 

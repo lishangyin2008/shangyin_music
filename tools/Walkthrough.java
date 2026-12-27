@@ -17,7 +17,7 @@ public final class Walkthrough {
         int fps=60;
         float dt=1f/fps;
 
-        Spring deckPos=Spring.fromResponse(0f,0.25f,0.90f,0.004f);
+        Spring deckPos=Spring.fromResponse(0f,0.29f,0.73f,0.004f);
         Spring cardScale=Spring.fromResponse(1f,0.20f,0.62f,0.001f);
         Spring cardTilt=Spring.fromResponse(0f,0.22f,0.86f,0.02f);
         Spring tabPill=Spring.fromResponse(0f,0.28f,0.84f,0.002f);
@@ -25,36 +25,32 @@ public final class Walkthrough {
         Spring coverBreath=Spring.fromResponse(0.91f,0.38f,0.85f,0.001f);
         Spring trackSlide=Spring.fromResponse(0f,0.24f,0.88f,0.004f);
 
-        Spring lyrics=Spring.fromResponse(0,.42f,.94f,.001f);
-        Spring sheet=Spring.fromResponse(0,.34f,.89f,.001f);
+        Spring lyrics=Spring.fromResponse(0,.38f,.78f,.001f);
+        Spring sheet=Spring.fromResponse(0,.37f,.71f,.001f);
         u.lyricsSheet=Lyrics.guide(0);u.guide=true;
-        for(int i=0;i<fps*14;i++){
+        Spring focus=Spring.fromResponse(0,.42f,.81f,.001f);
+        for(int i=0;i<fps*16;i++){
             float t=i/(float)fps;
 
             cardScale.setTarget(t>.34f&&t<.52f?.955f:1);
             if(i==36||i==87){deckPos.setTarget(i==36?1:0);deckPos.velocity=i==36?4.2f:-4.2f;}
-            u.player=t>=2.15f;
-            playerOpen.setResponse(u.player?0.38f:0.36f,u.player?0.86f:0.72f);
+            u.player=t>=2.15f&&t<9.65f;
+            playerOpen.setResponse(u.player?0.40f:0.38f,u.player?0.74f:0.62f);
             playerOpen.setTarget(u.player?1:0);
             u.playing=t>2.8f;coverBreath.setTarget(u.playing?1f:.91f);
             l.now().liked=t>3.35f;
-            u.lyricsOpen=t>=4.0f&&t<12.8f;
+            u.lyricsOpen=t>=4.0f&&t<9.30f;
             lyrics.setTarget(u.lyricsOpen?1:0);lyrics.step(dt);u.lyricMix=lyrics.value;
             if(t>2.8f)u.position=(int)((t-2.8f)*1000)+10850;
-            u.scrubbing=t>=6.15f&&t<7.3f;
-            if(u.scrubbing){
-                float p=Spring.clamp((t-6.15f)/1.15f,0,1);
-                u.position=Math.round(14200+9800*p*p*(3-2*p));
-                u.seekMix=(float)Math.sin(Math.PI*p);
-            }else if(t>=7.3f){u.position=(int)(24000+(t-7.3f)*1000);u.seekMix=0;}
-            if(i==492)u.stage.jump();
-            if(t>=8.2f)u.position=(int)(9000+(t-8.2f)*1000);
+            focus.setTarget(t>=6.2f&&t<7.6f?1:0);focus.step(dt);u.lyricFocus=focus.value;
+            if(i==480)u.stage.move(u.stage.offset(),-142);
+            if(i==548)u.stage.follow();
             u.stage.step(dt,false);
-            boolean sound=t>9.65f&&t<12.15f;
-            u.sheet=sound?"sound":"";u.renderSheet="sound";
-            sheet.setTarget(sound?1:0);sheet.step(dt);u.sheetOpen=sheet.value;
-            if(i==632)u.sound.choose(1);
-            if(i==679)u.sound.choose(2);
+            if(i==605)Preview.sampleLibrary(u);
+            boolean calendar=t>10.2f&&t<12.45f,records=t>13.1f&&t<15.45f;
+            u.sheet=calendar?"calendar":records?"records":"";
+            u.renderSheet=t<13?"calendar":"records";
+            sheet.setTarget(calendar||records?1:0);sheet.step(dt);u.sheetOpen=sheet.value;
 
             deckPos.step(dt);cardScale.step(dt);cardTilt.step(dt);
             tabPill.step(dt);playerOpen.step(dt);coverBreath.step(dt);trackSlide.step(dt);

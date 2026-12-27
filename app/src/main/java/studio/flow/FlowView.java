@@ -116,7 +116,7 @@ final class FlowView extends View {
         if(ui.player)p=Studio.artIndex(ui.lib.now());
         int tone=CoverLoader.tone(ui.player?ui.lib.now():ui.lib.songs.get(ui.lib.deck.get(idx)));
         if(p==lastPalette&&tone==lastColor&&!instant)return;
-        lastColor=tone;
+        lastColor=tone;ui.adaptiveTone=tone!=0;
         int sky=tone==0?Studio.SKY[p]:Spring.lerpColor(0xff0b0b10,tone,.42f);
         int glow=tone==0?Studio.GLOW[p]:tone;
         if(lastPalette<0||instant){

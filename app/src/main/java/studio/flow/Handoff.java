@@ -202,7 +202,7 @@ final class Handoff {
         if (g != generation) return;
         limit(g, 12000);
         try {
-                final MediaPlayer p = new MediaPlayer();
+            final MediaPlayer p = new MediaPlayer();
             standby = p;
             p.setAudioAttributes(host.attrs);
             p.setOnErrorListener((m, a, b) -> { if (g == generation && m == standby) retry(g); return true; });

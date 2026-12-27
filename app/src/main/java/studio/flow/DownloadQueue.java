@@ -216,7 +216,7 @@ final class DownloadQueue {
         ArrayList<Task> copy = new ArrayList<>(items.size());
         for (Task t : items) {
             Task c = new Task(t.id);
-            c.trackId = t.trackId; c.title = t.title; c.artist = t.artist;
+            c.uid=t.uid;c.trackId = t.trackId; c.title = t.title; c.artist = t.artist;
             c.playlistInput = t.playlistInput; c.qualityKey = t.qualityKey;
             c.formatKey = t.formatKey; c.directory=t.directory;
             c.state = t.state; c.progress = t.progress; c.retries = t.retries;
@@ -232,7 +232,8 @@ final class DownloadQueue {
             for (int i = 0; i < items.size(); i++) {
                 if (items.get(i).state == DONE || items.get(i).state == CANCELLED) { drop = i; break; }
             }
-            items.remove(drop >= 0 ? drop : 0);
+            if(drop<0)for(int i=0;i<items.size();i++)if(!items.get(i).cache()){drop=i;break;}
+            items.remove(drop>=0?drop:0);
         }
     }
 

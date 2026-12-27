@@ -223,7 +223,11 @@ public final class Playback extends Service {
             int i=lib.queue.indexOf(lib.current);
             for(int j=1;j<lib.queue.size();j++){
                 int id=lib.queue.get((i+j)%lib.queue.size());
-                if(lib.songs.get(id).playable()){startTrack(id,0);return;}
+                Song next=lib.songs.get(id);
+                if(next.playable()&&(!offline()||!next.files.isEmpty()||StreamCache.get(next)!=null)){
+                    main.post(()->{if(requested&&!dead&&player==null)startTrack(id,0);});
+                    return;
+                }
             }
         }
         actualDetails="";actualTier=0;
@@ -403,7 +407,7 @@ public final class Playback extends Service {
         requested=false;interrupted=false;
         if(playing&&ready&&player!=null)try{player.pause();}catch(Exception ignored){}
         log.sample(pos(),true);playing=false;usb.reset();main.removeCallbacks(heartbeat);checkpoint(false);
-        if(ready&&!switching)handoff.cancel();
+        handoff.cancel();
         if(hasFocus&&abandon){manager.abandonAudioFocusRequest(focus);hasFocus=false;}
         if(session.isActive())publish();
         if(foreground&&abandon){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
