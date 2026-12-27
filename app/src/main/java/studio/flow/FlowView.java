@@ -47,10 +47,10 @@ final class FlowView extends View {
     private final Spring deckPosSpring=Spring.fromResponse(0f,0.25f,0.90f,0.004f); // 齿轮咔哒咬合
     private final Spring cardScaleSpring=Spring.fromResponse(1f,0.20f,0.62f,0.001f); // Q 弹回弹
     private final Spring cardTiltSpring=Spring.fromResponse(0f,0.22f,0.86f,0.02f);
-    private final Spring playerSpring=Spring.fromResponse(0f,0.36f,0.89f,0.002f);
-    private final Spring sheetSpring=Spring.fromResponse(0f,0.34f,0.89f,0.002f);
-    private final Spring tabSpring=Spring.fromResponse(0f,0.28f,0.84f,0.002f);
-    private final Spring filterSpring=Spring.fromResponse(0f,0.26f,0.85f,0.002f);
+    private final Spring playerSpring=Spring.fromResponse(0f,0.36f,0.86f,0.002f);
+    private final Spring sheetSpring=Spring.fromResponse(0f,0.34f,0.84f,0.002f);
+    private final Spring tabSpring=Spring.fromResponse(0f,0.28f,0.82f,0.002f);
+    private final Spring filterSpring=Spring.fromResponse(0f,0.26f,0.84f,0.002f);
     private final Spring coverSpring=Spring.fromResponse(0.93f,0.38f,0.85f,0.001f);
     private final Spring trackSlideSpring=Spring.fromResponse(0f,0.24f,0.88f,0.004f); // 切歌干脆归零
     private final Spring bgSpring=Spring.fromResponse(1f,0.40f,1.0f,0.003f);
@@ -60,6 +60,8 @@ final class FlowView extends View {
     private int samplePos;
     private boolean suspended;
     private final Spring lyrics=Spring.fromResponse(0,.42f,.94f,.001f);
+    private final Spring lyricFocus=Spring.fromResponse(0,.46f,.90f,.001f);
+    private float lyricIdle=0f;
     private final Spring knob=Spring.fromResponse(0,.21f,.82f,.001f);
     private final Spring overscrollSpring=Spring.fromResponse(0f,0.32f,0.88f,0.08f);
 
@@ -80,6 +82,11 @@ final class FlowView extends View {
     FlowView(Main context,Studio state){
         super(context);activity=context;ui=state;
         brush=new AndroidBrush(context,ui.lib);
+        ui.coverHook=songIdx->{
+            if(songIdx>=0&&songIdx<ui.lib.songs.size()){
+                CoverLoader.requestSongCover(ui.lib.songs.get(songIdx));
+            }
+        };
         scroller=new OverScroller(context);
         ViewConfiguration vc=ViewConfiguration.get(context);
         touchSlop=Math.max(5f,vc.getScaledTouchSlop());
@@ -144,6 +151,16 @@ final class FlowView extends View {
         int wanted=ui.player?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
         if(activity.getRequestedOrientation()!=wanted)activity.setRequestedOrientation(wanted);
         lyrics.setTarget(ui.lyricsOpen?1:0);
+        if(!ui.lyricsOpen||!ui.player||!ui.sheet.isEmpty()){
+            lyricIdle=0f;
+            lyricFocus.setTarget(0f);
+        }
+        // 打开播放页干脆利落；缩小回到底栏时采用轻微欠阻尼物理回弹（damping 0.72），告别僵硬急停
+        if(ui.player){
+            playerSpring.setResponse(0.38f,0.86f);
+        }else{
+            playerSpring.setResponse(0.36f,0.72f);
+        }
         playerSpring.setTarget(ui.player?1f:0f);
         if(!ui.sheet.isEmpty()){
             ui.renderSheet=ui.sheet;
@@ -186,12 +203,23 @@ final class FlowView extends View {
         knob.setTarget(seeking?1:0);
         if(ui.sound.reduceMotion){
             if(!touchDown){
-                for(Spring a:new Spring[]{lyrics,knob,deckPosSpring,cardScaleSpring,cardTiltSpring,playerSpring,sheetSpring,
+                for(Spring a:new Spring[]{lyrics,lyricFocus,knob,deckPosSpring,cardScaleSpring,cardTiltSpring,playerSpring,sheetSpring,
                     tabSpring,filterSpring,coverSpring,trackSlideSpring,bgSpring,toastSpring,pressSpring,overscrollSpring})a.snap(a.target);
             }
         }
         active|=lyrics.step(dt)|knob.step(dt);
-        ui.lyricMix=lyrics.value;ui.seekMix=knob.value;
+        boolean canZen=!ui.sound.reduceMotion&&ui.player&&ui.lyricsOpen&&ui.sheet.isEmpty()
+            &&!touchDown&&!seeking&&!ui.stage.browsing()&&ui.w<=ui.h&&activity.media!=null&&activity.media.isPlaying();
+        if(canZen){
+            lyricIdle+=dt;
+            if(lyricIdle>=4.2f)lyricFocus.setTarget(1f);
+            else active=true;
+        }else if(!ui.player||!ui.lyricsOpen||!ui.sheet.isEmpty()||ui.stage.browsing()||seeking){
+            lyricIdle=0f;
+            lyricFocus.setTarget(0f);
+        }
+        active|=lyricFocus.step(dt);
+        ui.lyricMix=lyrics.value;ui.lyricFocus=lyricFocus.value;ui.seekMix=knob.value;
         if((ui.lyricsOpen||ui.w>ui.h)&&ui.player)active|=ui.stage.step(dt,ui.sound.reduceMotion);
         boolean holdDeck=touchDown&&gesture==1;
         boolean holdScroll=touchDown&&gesture==2;
@@ -340,6 +368,10 @@ final class FlowView extends View {
         ui.downloadRunning=DownloadService.running;
         ui.downloadPaused=DownloadService.paused;
         ui.downloadQueue=Prefs.get(activity).downloadQueue;
+        Library.Song cur=ui.lib.now();
+        ui.currentLocal=cur.demo()||!cur.files.isEmpty();
+        ui.currentCached=!ui.currentLocal&&StreamCache.isCached(activity,cur);
+        ui.currentCaching=media.cachingCurrent;
 
         ui.draw(brush,getWidth()/scale,getHeight()/scale,head/scale,foot/scale);
         cv.restore();brush.cv=null;
@@ -380,6 +412,8 @@ final class FlowView extends View {
             case MotionEvent.ACTION_DOWN:
                 removeCallbacks(longPressTask);
                 scroller.forceFinished(true);
+                lyricIdle=0f;
+                lyricFocus.setTarget(0f);
                 x0=x;y0=y;start=overlay?ui.sheetScroll:ui.scroll;key=ui.at(x,y);
                 touchDown=true;
                 longPressFired=false;

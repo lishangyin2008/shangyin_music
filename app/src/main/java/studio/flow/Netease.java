@@ -298,32 +298,68 @@ final class Netease {
         return resolve(track, cookie, DownloadOptions.Quality.EXHIGH, DownloadOptions.Format.ORIGINAL);
     }
 
+    /** 播放专用快速单档解析（避免 Handoff 分级回退时重复发 4×3 次请求导致超时误报没音源）。 */
+    static Source resolveForPlayback(Track track, String cookie, DownloadOptions.Quality quality) throws IOException {
+        boolean trialSeen = false;
+        String safeCookie = PlaylistLink.cookie(cookie);
+        DownloadOptions.Quality q = quality == null ? DownloadOptions.Quality.EXHIGH : quality;
+        String targetLevel = q.apiLevel;
+        String targetEnc = q.isLosslessOrAbove() ? "flac" : "mp3";
+        ArrayList<DownloadOptions.RequestSpec> specs = new ArrayList<>();
+        specs.add(new DownloadOptions.RequestSpec(targetLevel, targetEnc));
+        if (!"exhigh".equals(targetLevel)) specs.add(new DownloadOptions.RequestSpec("exhigh", "mp3"));
+        if (!"standard".equals(targetLevel)) specs.add(new DownloadOptions.RequestSpec("standard", "mp3"));
+        IOException lastErr = null;
+        for (DownloadOptions.RequestSpec spec : specs) {
+            try {
+                Source s = fetchPlayUrl(track.id, safeCookie, spec.level, spec.encodeType, targetLevel);
+                if (s != null) return s;
+                trialSeen = trialSeen || lastTrialFlag;
+            } catch (IOException e) {
+                lastErr = e;
+            }
+        }
+        if (trialSeen) throw new IOException("仅提供试听片段（需要登录或会员）");
+        if (lastErr != null) throw lastErr;
+        throw new IOException("没有可用的完整音源（可能无版权或已下架）");
+    }
+
+    private static volatile boolean lastTrialFlag;
+
+    private static Source fetchPlayUrl(long trackId, String cookie, String level, String encodeType, String targetLevel) throws IOException {
+        lastTrialFlag = false;
+        String ids = URLEncoder.encode("[" + trackId + "]", "UTF-8");
+        JSONObject root = json(BASE + "/api/song/enhance/player/url/v1?ids=" + ids
+                + "&level=" + level + "&encodeType=" + encodeType, cookie);
+        JSONArray data = root.optJSONArray("data");
+        if (data == null || data.length() == 0) return null;
+        JSONObject item = data.optJSONObject(0);
+        if (item == null) return null;
+        String url = item.optString("url", "");
+        if (url == null || url.isEmpty()) return null;
+        if (!item.isNull("freeTrialInfo")) { lastTrialFlag = true; return null; }
+        if (url.startsWith("http://")) url = "https://" + url.substring(7);
+        if (!url.startsWith("https://")) return null;
+        Source source = new Source();
+        source.url = url;
+        source.level = item.optString("level", level);
+        source.type = item.optString("type", encodeType).toLowerCase(Locale.ROOT);
+        source.fellBack = !source.level.equalsIgnoreCase(targetLevel);
+        source.size = item.optLong("size", 0);
+        source.br = item.optInt("br", 0);
+        return source;
+    }
+
     static Source resolve(Track track, String cookie,
                           DownloadOptions.Quality quality, DownloadOptions.Format format) throws IOException {
         boolean trialSeen = false;
+        String safeCookie = PlaylistLink.cookie(cookie);
         List<DownloadOptions.RequestSpec> plan = DownloadOptions.requestPlan(quality, format);
         String targetLevel = quality == null ? DownloadOptions.Quality.EXHIGH.apiLevel : quality.apiLevel;
         for (DownloadOptions.RequestSpec spec : plan) {
-            String ids = URLEncoder.encode("[" + track.id + "]", "UTF-8");
-            JSONObject root = json(BASE + "/api/song/enhance/player/url/v1?ids=" + ids
-                    + "&level=" + spec.level + "&encodeType=" + spec.encodeType, cookie);
-            JSONArray data = root.optJSONArray("data");
-            if (data == null || data.length() == 0) continue;
-            JSONObject item = data.optJSONObject(0);
-            if (item == null) continue;
-            String url = item.optString("url", "");
-            if (url == null || url.isEmpty()) continue;
-            if (!item.isNull("freeTrialInfo")) { trialSeen = true; continue; }
-            if (url.startsWith("http://")) url = "https://" + url.substring(7);
-            if (!url.startsWith("https://")) continue;
-            Source source = new Source();
-            source.url = url;
-            source.level = item.optString("level", spec.level);
-            source.type = item.optString("type", spec.encodeType).toLowerCase(Locale.ROOT);
-            source.fellBack = !source.level.equalsIgnoreCase(targetLevel);
-            source.size = item.optLong("size", 0);
-            source.br = item.optInt("br", 0);
-            return source;
+            Source source = fetchPlayUrl(track.id, safeCookie, spec.level, spec.encodeType, targetLevel);
+            if (source != null) return source;
+            if (lastTrialFlag) trialSeen = true;
         }
         throw new IOException(trialSeen ? "仅提供试听片段（需要登录或会员）" : "没有可下载的完整音源（可能已下架或无版权）");
     }
@@ -364,7 +400,7 @@ final class Netease {
     private static JSONObject json(String url, String cookie) throws IOException {
         HttpURLConnection connection = null;
         try {
-            connection = openFollowingRedirects(url, cookie, 30000, "application/json, text/plain, */*", null);
+            connection = openFollowingRedirects(url, cookie, 15000, "application/json, text/plain, */*", null);
             int code = connection.getResponseCode();
             InputStream in = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
             String body = text(in, 8 * 1024 * 1024);
@@ -419,7 +455,7 @@ final class Netease {
 
     private static HttpURLConnection open(URL url, String cookie, int readTimeout, String accept) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-        connection.setConnectTimeout(15000);
+        connection.setConnectTimeout(10000);
         connection.setReadTimeout(readTimeout);
         connection.setInstanceFollowRedirects(false);
         connection.setUseCaches(false);

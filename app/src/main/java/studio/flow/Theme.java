@@ -9,16 +9,18 @@ final class Theme {
 
     static final String[] ACCENT_LABELS = {"跟随封面", "珊瑚红", "极简银白"};
 
-    // 中性深炭黑与烟熏灰阶（低饱和度、高阅读对比）
+    // 中性深炭黑与更通透的烟熏液态玻璃（让封面环境光柔和穿透，高对比度易读）
     static final int BG_VOID = 0xff09090b;
     static final int BG_ELEVATED = 0xff121216;
-    static final int SURFACE_CARD = 0x1affffff;      // 分组卡片底
-    static final int SURFACE_CARD_HI = 0x26ffffff;
-    static final int SURFACE_GLASS_TOP = 0xbf272831; // 烟熏悬浮栏/弹层
-    static final int SURFACE_GLASS_BOT = 0xda101119;
-    static final int HAIRLINE = 0x1effffff;          // 极细分割线 / 玻璃棱边
-    static final int HAIRLINE_TOP = 0x68ffffff;
-    static final int HAIRLINE_BOT = 0x20ffffff;
+    static final int SURFACE_CARD = 0x18ffffff;      // 分组卡片底（轻薄透气）
+    static final int SURFACE_CARD_HI = 0x24ffffff;
+    static final int SURFACE_GLASS_TOP = 0x5c2a2e3a; // 更通透液态玻璃悬浮栏（~36% 不透明）
+    static final int SURFACE_GLASS_BOT = 0x7212141e; // (~45% 不透明)
+    static final int SHEET_GLASS_TOP = 0xb4191b24;   // 弹层玻璃（~70% 不透明，透出底层氛围）
+    static final int SHEET_GLASS_BOT = 0xcc0d0e16;   // (~80% 不透明)
+    static final int HAIRLINE = 0x1cffffff;          // 极细分割线 / 玻璃棱边
+    static final int HAIRLINE_TOP = 0x86ffffff;      // 折射高光顶边
+    static final int HAIRLINE_BOT = 0x26dbe8ff;      // 冷雾底边反光
 
     static final int TEXT_PRIMARY = 0xfff5f5f7;
     static final int TEXT_SECONDARY = 0xffb6b8c3;

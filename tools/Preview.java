@@ -113,11 +113,12 @@ public final class Preview extends Brush {
         int sc = args.length > 0 ? Integer.parseInt(args[0]) : 2;
         File out = new File("docs/ui"); out.mkdirs();
 
-        String[] views = {"home", "playing", "lyrics", "cards", "library", "device", "search",
+        String[] views = {"home", "playing", "lyrics", "lyrics-guide", "lyrics-zen", "cards", "library", "device", "search",
             "quality", "next", "playlists", "online-action", "import", "settings", "downloads", "sound", "landscape"};
         for (String key : views) {
             ui.sheet = ""; ui.renderSheet = ""; ui.sheetOpen = -1f; ui.player = false;
-            ui.tab = 0; ui.filter = 0; ui.lyricsOpen = false; ui.index = 0;
+            ui.tab = 0; ui.filter = 0; ui.lyricsOpen = false; ui.lyricMix = -1f; ui.lyricFocus = 0f; ui.index = 0;
+            ui.stage.jump();
             ui.neteaseBound = false; ui.qqBound = false; ui.accountActive = false;
             ui.neteaseCreated.clear(); ui.neteaseSubscribed.clear(); ui.qqPlaylists.clear();
             ui.onlineResults.clear(); ui.query = ""; ui.downloadQueue = new DownloadQueue();
@@ -125,9 +126,10 @@ public final class Preview extends Brush {
 
             if (!key.equals("home")) { ui.playing = true; ui.position = 11000; lib.now().liked = true; }
             if (key.equals("playing")) ui.player = true;
-            if (key.equals("lyrics")) {
-                ui.player = true; ui.lyricsOpen = true; ui.position = 11200;
-                ui.guide=true;ui.lyricsSheet=Lyrics.guide(0);ui.position=13900;
+            if (key.equals("lyrics") || key.equals("lyrics-guide") || key.equals("lyrics-zen")) {
+                ui.player = true; ui.lyricsOpen = true; ui.lyricMix = 1f;
+                ui.guide = true; ui.lyricsSheet = Lyrics.guide(0); ui.position = 13900;
+                if (key.equals("lyrics-zen")) ui.lyricFocus = 1f;
             }
             if(key.equals("landscape")){ui.player=true;ui.lyricsOpen=true;ui.lyricsSheet=Lyrics.guide(0);ui.guide=true;}
             if(key.equals("sound")){ui.player=true;ui.sheet="sound";ui.sound.choose(1);ui.output="机身扬声器";ui.effects="均衡器已启用";}
@@ -143,7 +145,7 @@ public final class Preview extends Brush {
             }
             if (key.equals("settings")) {
                 ui.sheet = "settings"; ui.neteaseBound = true; ui.accountActive = true;
-                ui.neteaseBadge = "已绑定 · 示例账号"; ui.cacheSizeText = "12.4 MB";
+                ui.neteaseBadge = "已绑定 · 示例账号"; ui.cacheSizeText = "12.4 MB"; ui.offlineCacheText = "8.6 MB";
             }
             if (key.equals("downloads")) {
                 ui.sheet = "downloads";
@@ -169,6 +171,12 @@ public final class Preview extends Brush {
                 ui.onlineStatus = "网易云 15 首 · QQ 音乐 12 首";
                 ui.pendingOnlineTrack = demo;
                 ui.sheet = "onlineAction"; ui.renderSheet = "onlineAction"; ui.sheetOpen = 1f;
+            }
+            if (key.equals("lyrics-guide")) {
+                // 先按静止态排版，再向下滚动模拟拖拽浏览歌词触发时间指示线与虚化目标进度条
+                screen(ui, 412, 892, sc);
+                ui.stage.move(ui.stage.offset(), -126f);
+                ui.stage.step(0.016f, false);
             }
             BufferedImage img = key.equals("landscape")?screen(ui,892,456,sc):screen(ui, 412, 892, sc);
             ImageIO.write(img, "png", new File(out, key + ".png"));

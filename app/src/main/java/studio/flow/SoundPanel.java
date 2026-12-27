@@ -10,55 +10,55 @@ final class SoundPanel {
         Brush g=u.g;
         SoundProfile p=u.sound;
         float w=u.w;
-        u.upper=y;u.lower=u.h-foot-6;u.sheetMax=Math.max(0,y+702-u.lower);
+        u.upper=y;u.lower=u.h-foot-6;u.sheetMax=Math.max(0,y+660-u.lower);
         g.save();g.clip(0,y,w,u.lower-y,0);
         y-=Math.min(u.sheetScroll,u.sheetMax);
-        u.left(u.output+"   ·   "+u.effects,26,y+10,12,true,TEXT_SECONDARY,w-52);
-        y+=32;int acc=u.accent();
+        u.left(u.output+"   ·   "+u.effects,26,y+6,12,true,TEXT_SECONDARY,w-52);
+        y+=24;int acc=u.accent();
         float seg=(w-40)/4f;
         for(int i=0;i<4;i++){
             float x=20+i*seg;
-            if(p.preset==i)g.fill(x+2,y,seg-4,38,19,acc);
-            else u.glass(x+2,y,seg-4,38,19,0x23ffffff,0x0bffffff);
-            u.center(SoundProfile.NAMES[i],x+seg/2,y+19,14,true,p.preset==i?Theme.onAccent(acc):TEXT_PRIMARY,seg);
-            u.hit(x,y,seg,38,"preset:"+i,SoundProfile.NAMES[i]);
+            if(p.preset==i)g.fill(x+3,y,seg-6,36,18,acc);
+            else u.glass(x+3,y,seg-6,36,18,0x23ffffff,0x0bffffff);
+            u.center(SoundProfile.NAMES[i],x+seg/2,y+18,13.5f,true,p.preset==i?Theme.onAccent(acc):TEXT_PRIMARY,seg-4);
+            u.hit(x,y,seg,36,"preset:"+i,SoundProfile.NAMES[i]);
         }
-        y+=53;u.glass(18,y,w-36,167,22,0x1dffffff,0x0affffff);
-        mid=y+84;seg=(w-54)/10;
-        g.fill(31,mid,w-62,1,0,0x24ffffff);
+        y+=48;u.glass(20,y,w-40,152,20,0x1dffffff,0x0affffff);
+        mid=y+76;seg=(w-56)/10;
+        g.fill(32,mid,w-64,1,0,0x24ffffff);
         for(int i=0;i<10;i++){
-            float x=27+(i+.5f)*seg,sy=mid-p.gains[i]*5;
-            u.center((p.gains[i]>0?"+":"")+p.gains[i],x,y+14,10,true,p.gains[i]==0?TEXT_TERTIARY:acc,seg);
-            g.fill(x-1.6f,mid-50,3.2f,100,2,0x29ffffff);
+            float x=28+(i+.5f)*seg,sy=mid-p.gains[i]*4.4f;
+            u.center((p.gains[i]>0?"+":"")+p.gains[i],x,y+13,9.5f,true,p.gains[i]==0?TEXT_TERTIARY:acc,seg);
+            g.fill(x-1.6f,mid-44,3.2f,88,2,0x29ffffff);
             g.fill(x-1.6f,Math.min(mid,sy),3.2f,Math.abs(mid-sy),2,acc);
-            g.fill(x-6,sy-6,12,12,6,0xffffffff);
-            u.center(SoundProfile.LABEL[i],x,y+150,10,false,TEXT_SECONDARY,seg+2);
-            u.hit(x-seg/2,mid-57,seg,114,"eq:"+i,SoundProfile.LABEL[i]+" Hz");
+            g.fill(x-5.5f,sy-5.5f,11,11,5.5f,0xffffffff);
+            u.center(SoundProfile.LABEL[i],x,y+138,9.5f,false,TEXT_SECONDARY,seg+2);
+            u.hit(x-seg/2,mid-52,seg,104,"eq:"+i,SoundProfile.LABEL[i]+" Hz");
         }
-        y+=182;
-        u.left("参数均衡  ·  单峰",25,y+9,12,true,TEXT_SECONDARY,w-150);
-        u.right("重置",w-26,y+9,13,true,acc,85);
-        u.hit(w-101,y-9,84,36,"audioReset","重置均衡器");
-        y+=28;seg=(w-40)/3f;
+        y+=168;
+        u.left("参数均衡  ·  单峰",26,y+8,12,true,TEXT_SECONDARY,w-150);
+        u.right("重置",w-26,y+8,12.5f,true,acc,85);
+        u.hit(w-101,y-9,84,34,"audioReset","重置均衡器");
+        y+=24;seg=(w-40)/3f;
         String[] data={p.peakHz+" Hz",p.peakDb+" dB",Float.toString(p.q10/10f)};
         for(int i=0;i<3;i++){
             float x=20+seg*i;
-            u.glass(x+2,y,seg-4,73,16,0x23ffffff,0x0affffff);
-            u.center(TITLE[i],x+seg/2,y+14,11,false,TEXT_SECONDARY,seg);
-            u.center(data[i],x+seg/2,y+33,13,true,TEXT_PRIMARY,seg);
+            u.glass(x+3,y,seg-6,68,16,0x23ffffff,0x0affffff);
+            u.center(TITLE[i],x+seg/2,y+13,11,false,TEXT_SECONDARY,seg);
+            u.center(data[i],x+seg/2,y+31,13,true,TEXT_PRIMARY,seg);
             for(int k=0;k<2;k++){
-                u.center(k==0?"−":"+",x+seg*(.25f+.5f*k),y+55,17,true,acc,seg/2);
-                u.hit(x+seg*.5f*k,y+36,seg/2,37,"peak:"+(i*2+k),TITLE[i]+(k==0?"降低":"提高"));
+                u.center(k==0?"−":"+",x+seg*(.25f+.5f*k),y+52,17,true,acc,seg/2);
+                u.hit(x+seg*.5f*k,y+34,seg/2,34,"peak:"+(i*2+k),TITLE[i]+(k==0?"降低":"提高"));
             }
         }
-        y+=101;
-        u.left("左",25,y,13,true,TEXT_SECONDARY,32);u.right("右",w-25,y,13,true,TEXT_SECONDARY,32);
+        y+=86;
+        u.left("左",26,y,12.5f,true,TEXT_SECONDARY,32);u.right("右",w-26,y,12.5f,true,TEXT_SECONDARY,32);
         left=62;right=w-62;
         g.fill(left,y-2,right-left,4,2,0x3fffffff);
         g.fill(w/2-1,y-6,2,12,1,TEXT_SECONDARY);
         g.fill(w/2+p.balance*(right-left)/200-7,y-7,14,14,7,acc);
-        u.hit(left-13,y-19,right-left+26,39,"balance","左右声道平衡");
-        y+=29;
+        u.hit(left-13,y-18,right-left+26,36,"balance","左右声道平衡");
+        y+=22;
         u.glass(20,y,w-40,250,20,SURFACE_CARD,0x0bffffff);
         u.toggleRow(20,y,w-40,"动态音量均衡",p.autoLevel,"audioLevel",true);
         u.toggleRow(20,y+50,w-40,"本地连播预载",p.gapless,"audioGap",true);
@@ -73,7 +73,7 @@ final class SoundPanel {
             if(Math.abs(p.balance)<5)p.balance=0;
         }else{
             int band=Integer.parseInt(k.substring(3));
-            p.gains[band]=Math.round(clamp((mid-y)/5,-10,10));p.preset=-1;p.eq=true;
+            p.gains[band]=Math.round(clamp((mid-y)/4.4f,-10,10));p.preset=-1;p.eq=true;
         }
     }
     static void apply(SoundProfile p,String key,int n){

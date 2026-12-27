@@ -33,10 +33,20 @@ public final class Playback extends Service {
     volatile String activeSourceLabel="";
     volatile Lyrics.Sheet activeLyrics=Lyrics.EMPTY;
     volatile long activeLyricsSongId=-1;
+    volatile boolean cachingCurrent;
+    private final java.util.concurrent.atomic.AtomicBoolean cacheCancel=new java.util.concurrent.atomic.AtomicBoolean(false);
     private volatile int playToken;
     private MediaSession session;
     MediaPlayer player;
+    private FileInputStream activeFd;
     final Handoff handoff=new Handoff(this);
+    void attachFd(FileInputStream fd){
+        closeActiveFd();
+        activeFd=fd;
+    }
+    private void closeActiveFd(){
+        if(activeFd!=null){try{activeFd.close();}catch(Exception ignored){}activeFd=null;}
+    }
     AudioRack rack;
     boolean online,switching,guide;
     float duck=1;
@@ -108,6 +118,7 @@ public final class Playback extends Service {
         if(Build.VERSION.SDK_INT>=33)registerReceiver(unplug,filter,RECEIVER_NOT_EXPORTED);
         else registerReceiver(unplug,filter);
         for(int i:lib.deck)if(i!=lib.current)fetchArt(i);
+        CoverLoader.init(this,()->main.post(()->{if(changed!=null)changed.run();}));
         trackMetadata(lib.current);
     }
     private void updateDefaultSourceLabel(){
@@ -251,8 +262,9 @@ public final class Playback extends Service {
             }
         }
         actualDetails="";actualTier=0;
-        activeSourceLabel=offline()?"未找到可用的本地文件":"暂无可用音源";
-        pause();Toast.makeText(this,activeSourceLabel,Toast.LENGTH_SHORT).show();refresh();
+        String detail=handoff.lastError;
+        activeSourceLabel=offline()?"未找到可用的本地文件":(detail==null||detail.isEmpty()?"暂无可用音源":detail);
+        pause();Toast.makeText(this,activeSourceLabel,Toast.LENGTH_LONG).show();refresh();
     }
     void adopt(MediaPlayer mp,QualityPlan.Choice c,String label,String details,int tier,boolean hot,boolean gapless){
         MediaPlayer old=player;
@@ -311,7 +323,13 @@ public final class Playback extends Service {
         long sum=0;
         File[] files=getCacheDir().listFiles();
         if(files!=null)for(File f:files)if(f.isFile()&&f.getName().startsWith("online_stream_"))sum+=f.length();
+        File covers=new File(getCacheDir(),"covers");
+        File[] cfiles=covers.listFiles();
+        if(cfiles!=null)for(File f:cfiles)if(f.isFile())sum+=f.length();
         return sum;
+    }
+    long offlineAudioBytes(){
+        return StreamCache.totalBytes(this);
     }
     int clearStreamCache(){
         int count=0;
@@ -321,7 +339,107 @@ public final class Playback extends Service {
                 if(f.isFile()&&f.getName().startsWith("online_stream_")&&f.delete())count++;
             }
         }
+        File covers=new File(getCacheDir(),"covers");
+        File[] cfiles=covers.listFiles();
+        if(cfiles!=null)for(File f:cfiles)if(f.isFile()&&f.delete())count++;
+        CoverLoader.clearFailed();
         return count;
+    }
+    /** 播放页菜单一键缓存当前歌曲（仅处理平台允许返回的普通完整音频）。 */
+    void cacheCurrentSong(Runnable onDone){
+        cacheSong(lib.now(),onDone);
+    }
+    /** 缓存指定在线歌曲到应用私有离线目录（不影响当前正在播放的曲目）。 */
+    void cacheSong(final Song s,Runnable onDone){
+        if(s==null)return;
+        if(s.demo()||!s.files.isEmpty()){
+            main.post(()->Toast.makeText(this,"已在本地，无需缓存",Toast.LENGTH_SHORT).show());
+            return;
+        }
+        if(StreamCache.isCached(this,s)){
+            main.post(()->Toast.makeText(this,"本曲已缓存到本地",Toast.LENGTH_SHORT).show());
+            return;
+        }
+        if(offline()){
+            main.post(()->Toast.makeText(this,"当前为仅本地离线模式",Toast.LENGTH_SHORT).show());
+            return;
+        }
+        if(cachingCurrent){
+            main.post(()->Toast.makeText(this,"正在缓存当前歌曲…",Toast.LENGTH_SHORT).show());
+            return;
+        }
+        if(s.neteaseId<=0&&(s.qqMid==null||s.qqMid.isEmpty())){
+            main.post(()->Toast.makeText(this,"当前歌曲暂无可缓存的在线源",Toast.LENGTH_SHORT).show());
+            return;
+        }
+        cachingCurrent=true;
+        cacheCancel.set(false);
+        final Prefs prefs=Prefs.get(this);
+        final DownloadOptions.Quality q=DownloadOptions.Quality.values()[Math.max(1,Math.min(3,lib.prefer))];
+        final String taskId=(s.neteaseId>0?"ne:"+s.neteaseId:"qq:"+s.qqMid)+":cache:"+q.apiLevel;
+        final DownloadQueue.Task task=new DownloadQueue.Task(taskId);
+        task.trackId=s.neteaseId;
+        task.title=s.name;
+        task.artist=s.artist;
+        task.qualityKey=q.apiLevel;
+        task.formatKey="original";
+        task.state=DownloadQueue.RUNNING;
+        task.progress=10;
+        task.message="解析音源";
+        if(prefs.downloadQueue.find(taskId)==null)prefs.downloadQueue.restoreTask(task);
+        else prefs.downloadQueue.update(taskId,DownloadQueue.RUNNING,10,"解析音源");
+        prefs.saveQueue();
+        refresh();
+        Files.worker.execute(()->{
+            File temp=null;
+            String toastMsg="缓存失败";
+            try{
+                String url="";
+                String ext="mp3";
+                int usedPlatform=0;
+                if(s.neteaseId>0&&prefs.globalSourceOrder!=2){
+                    String cookie=AuthManager.get(Playback.this).cookie(OnlineTrack.Platform.NETEASE);
+                    Netease.Track nt=new Netease.Track();nt.id=s.neteaseId;nt.name=s.name;
+                    Netease.Source ns=Netease.resolveForPlayback(nt,cookie,q);
+                    url=ns.url;ext=ns.type;usedPlatform=1;
+                }
+                if(url.isEmpty()&&s.qqMid!=null&&!s.qqMid.isEmpty()){
+                    String cookie=AuthManager.get(Playback.this).cookie(OnlineTrack.Platform.QQ);
+                    url=QqMusic.resolveUrl(s.qqMid,cookie);ext="m4a";usedPlatform=2;
+                }
+                if(url.isEmpty()&&s.neteaseId>0){
+                    String cookie=AuthManager.get(Playback.this).cookie(OnlineTrack.Platform.NETEASE);
+                    Netease.Track nt=new Netease.Track();nt.id=s.neteaseId;nt.name=s.name;
+                    Netease.Source ns=Netease.resolveForPlayback(nt,cookie,q);
+                    url=ns.url;ext=ns.type;usedPlatform=1;
+                }
+                if(url.isEmpty())throw new IOException("当前无可用的完整直链");
+                prefs.downloadQueue.update(taskId,DownloadQueue.RUNNING,45,"下载中");
+                prefs.saveQueue();
+                main.post(this::refresh);
+                temp=File.createTempFile("flow-cache-",".part",getCacheDir());
+                StreamCache.downloadToTemp(Playback.this,url,usedPlatform,temp,cacheCancel);
+                String sniff=MediaKind.sniff(temp);
+                String finalExt=sniff.isEmpty()?ext:sniff;
+                StreamCache.saveFrom(Playback.this,s,temp,finalExt);
+                prefs.downloadQueue.update(taskId,DownloadQueue.DONE,100,"已缓存 · "+finalExt.toUpperCase(Locale.ROOT));
+                toastMsg="已缓存「"+s.name+"」("+finalExt.toUpperCase(Locale.ROOT)+")";
+            }catch(Exception e){
+                if(temp!=null)temp.delete();
+                String em=e.getMessage()==null?"无法下载完整音频":e.getMessage();
+                prefs.downloadQueue.update(taskId,DownloadQueue.FAILED,0,em);
+                toastMsg="缓存未完成："+em;
+            }finally{
+                cachingCurrent=false;
+                prefs.saveQueue();
+                final String msg=toastMsg;
+                main.post(()->{
+                    Toast.makeText(Playback.this,msg,Toast.LENGTH_SHORT).show();
+                    refresh();
+                    if(onDone!=null)onDone.run();
+                });
+            }
+        });
     }
     private void promote(){
         session.setActive(true);
@@ -362,6 +480,7 @@ public final class Playback extends Service {
         main.removeCallbacks(heartbeat);seekUntil=0;
         ready=false;playing=false;
         MediaPlayer prior=player;player=null;if(prior!=null)try{prior.release();}catch(Exception ignored){}
+        closeActiveFd();
         online=false;rack.detach();
     }
     private void finishPlayback(){

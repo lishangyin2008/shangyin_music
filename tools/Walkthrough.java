@@ -33,7 +33,9 @@ public final class Walkthrough {
 
             cardScale.setTarget(t>.34f&&t<.52f?.955f:1);
             if(i==36||i==87){deckPos.setTarget(i==36?1:0);deckPos.velocity=i==36?4.2f:-4.2f;}
-            u.player=t>=2.15f;playerOpen.setTarget(u.player?1:0);
+            u.player=t>=2.15f;
+            playerOpen.setResponse(u.player?0.38f:0.36f,u.player?0.86f:0.72f);
+            playerOpen.setTarget(u.player?1:0);
             u.playing=t>2.8f;coverBreath.setTarget(u.playing?1f:.91f);
             l.now().liked=t>3.35f;
             u.lyricsOpen=t>=4.0f&&t<12.8f;

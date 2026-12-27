@@ -92,6 +92,8 @@ public final class Main extends Activity {
         if(media!=null){
             long bytes=media.cacheSizeBytes();
             ui.cacheSizeText=String.format(Locale.ROOT,"%.1f MB",bytes/(1024.0*1024.0));
+            long offBytes=media.offlineAudioBytes();
+            ui.offlineCacheText=String.format(Locale.ROOT,"%.1f MB",offBytes/(1024.0*1024.0));
         }
     }
     private String lastExtSyncKey="";
@@ -468,8 +470,13 @@ public final class Main extends Activity {
             case "settings":syncPrefsToUi();showSheet("settings");break;
             case "downloads":syncPrefsToUi();showSheet("downloads");break;
             case "toggleLyrics":ui.stage.jump();ui.lyricsOpen=!ui.lyricsOpen;break;
+            case "wakeLyrics":break;
             case "follow":ui.stage.follow();break;
             case "lyric":ui.stage.jump();media.seek(value);break;
+            case "cacheCurrent":
+                media.cacheCurrentSong(()->{syncPrefsToUi();if(canvas!=null)canvas.invalidate();});
+                break;
+            case "addCurrentPlaylist":pickPlaylistForSong(lib.current);break;
             case "importLyrics":showSheet("");lyricSong=lib.current;pick(12);break;
             case "sound":ui.output=AudioRack.route(media.player);showSheet("sound");break;
             case "preset":case "peak":case "audioLevel":case "audioGap":case "audioFade":case "audioMotion":
@@ -495,7 +502,7 @@ public final class Main extends Activity {
                 Prefs p=Prefs.get(this);p.globalSourceOrder=(p.globalSourceOrder+1)%4;p.save();
                 syncPrefsToUi();scheduleOnlineSearch();
                 if(p.globalSourceOrder==3){if(DownloadService.running)DownloadService.requestCancel(this);lastExtSyncKey="";ui.onlineResults.clear();ui.extLoading=false;}
-                else syncAccountFlag();
+                else {CoverLoader.clearFailed();syncAccountFlag();}
                 media.reloadLyrics();
                 if(media.ready||media.isPlaying())media.changeQuality(lib.prefer);
                 notice("音源顺序："+Prefs.sourceOrderLabel(p.globalSourceOrder));break;
@@ -621,6 +628,15 @@ public final class Main extends Activity {
                 }
                 break;
             case "oaDownload":showSheet("");dialogs.playlistPrompt();break;
+            case "oaCache":
+                if(ui.pendingOnlineTrack!=null){
+                    int sIdx=lib.addOnline(ui.pendingOnlineTrack);
+                    if(sIdx>=0){
+                        media.store();showSheet("");
+                        media.cacheSong(lib.songs.get(sIdx),()->{syncPrefsToUi();if(canvas!=null)canvas.invalidate();});
+                    }
+                }
+                break;
             case "pickPl":
                 if(ui.pendingPickSongIdx>=0&&ui.pendingPickSongIdx<lib.songs.size()){
                     Playlist tp=lib.findPlaylist(arg);
