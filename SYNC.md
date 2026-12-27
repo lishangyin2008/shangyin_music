@@ -1,6 +1,6 @@
 # 同步与接手记录
 
-更新于 2026-12-27　·　Android 0.3.3（ShangyinMusic）　·　主分支 main
+更新于 2026-12-27　·　Android 0.5.0（ShangyinMusic）　·　主分支 main
 
 **接手入口**　[工程交接](docs/HANDOFF.md)　[验证报告](docs/QA.md)　[策划书](docs/PLAN.md)　[移植研究](docs/PORTING.md)　[清单样例](examples/README.md)　[素材与隐私](NOTICES.md)
 
@@ -8,8 +8,9 @@
 
 | 项目 | 现状 |
 | --- | --- |
-| 品牌与主包 | **ShangyinMusic**（原 Flow / 流音），猫耳耳机自适应图标；[从 README 下载](README.md) · Flow-0.3.3.apk，`studio.flow.music`，`versionCode 10`，Android 9 起，云编译临时测试签名 |
-| 动效与界面 | 0.3.2 根治松手 `gesture` 未重置卡死 Bug；**0.3.3 新增液态玻璃 `onlineAction`、`pickPlaylist`、`extPlaylist` 底部面板**，并统一暗色圆角玻璃风格弹窗（替换系统灰框） |
+| 品牌与主包 | **ShangyinMusic**（原 Flow / 流音），猫耳耳机自适应图标；[从 README 下载](README.md) · Flow-0.5.0.apk，`studio.flow.music`，`versionCode 11`，Android 9 起，云编译临时测试签名 |
+| 视觉与交互 | **0.5.0 克制烟熏液态玻璃重构（`Theme.java`）**：去除夸张蓝白高光、塑料角标与卡通随身听图形；支持**跟随当前封面动态取色** / 珊瑚红 / 极简银白；去掉首页多余 `＋` 号，改为零拖拽延迟长按主卡（`460ms`，滑动立即取消）弹出「更换首页卡片」；`import`（2×2 Bento）、`onlineAction`（主按钮 + 3-up + 4 段音源条）、`quality`（3-up 音质卡）、`pickPlaylist`（2 列网格）全面告别单调竖排按钮 |
+| 设置、队列与歌词 | **新增统一「设置中心」（Apple Inset Grouped）与 `Prefs.java`**、**持久化下载队列 `DownloadQueue.java`（暂停/继续/失败重试/单曲进度/清理已完成）**、**全屏同步 LRC 歌词 `Lyrics.java`（点封面或底部「词」切换）**、**单曲手动音源偏好（消除位掩码冲突）**、**JSON 收藏与歌单增量备份/恢复 `Backup.java`**（绝不含账号凭证） |
 | 歌单与在线播放 | **0.3.3 在「资料库 → 歌单」分栏展示自建歌单、网易云创建/收藏歌单与 QQ 歌单**（点开可看曲目/播放全部/下载整张）；`Playback` 补齐 `User-Agent`+`Referer`、音轨校验、音量为 0 提醒、缓冲状态与**单曲缓存本地解码回退**；`Netease.search` 改用 `cloudsearch` 并补抓封面；`QqMusic` 补齐 `comm` 与 `name` 字段解析 |
 | 登录与账号 | **0.3.1 新增内置官方网页登录页 `LoginActivity`**（网易云扫码 / 手机号验证码登录，QQ 音乐 QQ / 微信扫码登录，支持桌面扫码版/移动版切换、Android 15 安全区避让与预测性返回），仅读取 `music.163.com` / `y.qq.com` / `u.y.qq.com` 登录 Cookie 交由 `AuthManager` 管理（默认仅内存、可选 Keystore AES/GCM 加密记住）；保留手动粘贴 Cookie 备用入口 |
 | 接口、搜索与歌单 | 独立 `QqMusic.java`、`Netease.provider()`、`UnifiedSearch` 并发双平台检索与 `TrackMatcher` 智能合并、自建歌单 CRUD（创建/重命名/删除/加歌/播放）与 `Playback` 自动音源切换（本地 → 网易云 → QQ） |
@@ -36,10 +37,11 @@
 | `985c336` | **0.3.1** 内置官方网页登录页 `LoginActivity`（扫码 / 手机号验证码）、`Spring.gearStep` 无限循环齿轮棘轮切卡与切歌、零左侧残留修复与社区登录开源项目调研 |
 | `792f897` | **0.3.2** 紧急修复 `FlowView` 在 `ACTION_UP`/`ACTION_CANCEL` 未重置 `gesture` 导致的卡片/切歌封面冻结半路 Bug，并修正 `pressedKey` 清理条件 |
 | `b72208d` | **0.3.3** 在线播放缓存回退/封面补抓/音量为 0 提示、QQ 搜索 `comm`/`name` 修复、网易云创建与收藏外部歌单接入、液态玻璃 `onlineAction`/`pickPlaylist`/`extPlaylist` 面板与暗色玻璃弹窗 |
+| `548e5a0` | **0.5.0** 烟熏液态玻璃视觉重构、封面自适应强调色、Bento 选项面板、长按换卡去多余 `＋`、Inset Grouped 设置中心、`DownloadQueue` 队列、`Lyrics` 同步歌词、`Backup` JSON 备份恢复与音源枚举冲突修复 |
 
 ## 最近一次回归
 
-0.3.3 云编译验证（GitHub Actions Run `52068997016`）：`FlowTest` **398 项断言通过**（较 0.3.2 新增 6 项：外部歌单模型、`资料库 → 歌单` 三栏命中、`onlineAction`/`pickPlaylist`/`extPlaylist` 液态玻璃面板渲染与按钮命中）；APK（8,492,384 字节）通过签名、对齐、权限白名单、自适应图标与未压缩 MP3 检查；已目检 `playlists.png`、`online-action.png` 与 `quality.png`。**0.3.3 待用户 Galaxy S23 Ultra 真机复测**（重点确认在线播放出声与封面加载、网易云个人与收藏歌单同步、QQ 搜歌结果数与新液态玻璃弹窗观感）。
+0.5.0 云编译验证（GitHub Actions Run `52076227979`）：`FlowTest` **558 项断言通过**（较 0.3.3 新增 160 项：涵盖 `Theme` 动态强调色与对比度、`Lyrics` 多时间戳/排序/二分查找/译文合并、`DownloadQueue` 入队/去重/暂停/继续/重试/清理已完成、极简首页无多余 `＋` 号、统一 `import` Bento、`settings` 全区滚动命中、`downloads` 队列控制与歌词视图绘制）；APK（8,525,152 字节）通过签名、对齐、权限白名单、自适应图标与未压缩 MP3 检查；已逐张目检 12 张核心预览图（`home`/`next`/`playing`/`lyrics`/`import`/`online-action`/`quality`/`settings`/`downloads`/`playlists`/`device`/`search`），确认无裁切、无重叠、视觉高级克制。**0.5.0 待用户 Galaxy S23 Ultra 真机复测**。
 
 ## 当前优先级
 

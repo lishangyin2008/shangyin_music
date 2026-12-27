@@ -1,6 +1,6 @@
 # 工程交接手册
 
-适用版本 0.3.3（ShangyinMusic）　·　Android　·　2026-12-27
+适用版本 0.5.0（ShangyinMusic）　·　Android　·　2026-12-27
 
 接手先看 [SYNC.md](../SYNC.md) 与 [验证报告](QA.md)，再看 [策划书](PLAN.md) 和 [音源移植研究](PORTING.md)。请在现有项目上迭代，保持用户已有的收藏与首页布局。
 
@@ -81,6 +81,11 @@ README 第一屏放置 GitHub 下载直链和相对文件链接。使用仓库�
 | LoginActivity.java | 应用内官方网页登录页（网易云扫码/手机号、QQ/微信扫码，非导出 Activity） | Android 15 边到边安全区、预测性返回、禁用文件/内容访问、仅读目标域非空 Cookie |
 | provider/OnlineTrack.java、MusicProvider.java、UnifiedSearch.java | 统一在线歌曲模型、平台接口契约与双平台并发搜索合并 | `TrackMatcher` 智能合并保留双方 ID、单端故障不阻塞另一端 |
 | provider/RemotePlaylist.java | 外部平台歌单摘要模型（创建/收藏区分、曲目列表与下载链接） | 网易云 `/api/user/playlist` 拆分为我创建/我收藏，QQ 尽力读取 |
+| Theme.java | 克制烟熏液态玻璃设计令牌与封面自适应强调色（跟随封面 / 珊瑚红 / 极简银白） | 对比度自动反色 `onAccent`，零浮夸蓝白渐变 |
+| Lyrics.java | 纯 Java LRC 歌词解析、排序、多时间戳与译文合并 + 内存 LRU 缓存 | 二分定位毫秒索引，空/纯文本安全回退 |
+| DownloadQueue.java | 纯 Java 下载任务队列状态机（零 `org.json` 依赖） | 排队/进行/暂停/完成/失败/取消、重试与清理已完成 |
+| Prefs.java | 统一设置项与 `DownloadQueue` JSON 持久化 | 仅存非敏感偏好，账号凭证由 `AuthManager` 隔离管理 |
+| Backup.java | 收藏与自建歌单增量 JSON 备份/恢复 | 绝不导出 Cookie/私钥/私密 URI，合并导入不清空原数据 |
 | QqMusic.java | 独立 QQ 音乐接口模块（链接解析、Cookie 归一化、公开检索、`vkey` 直链尝试） | 无版权/受限诚实报错并交给自动换源，不泄露 Cookie |
 
 ### 0.2.0 下载与解密数据流

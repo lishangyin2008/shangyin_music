@@ -1,17 +1,17 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.3.3.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.3.3.apk)
+## [下载安卓安装包 · Flow-0.5.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.5.0.apk)
 
-Android 9 及以上　·　8.1 MiB　·　测试签名版　·　[打开文件页](downloads/Flow-0.3.3.apk)
-<!-- SHA-256 cbcc12464a94d577156dd02b55f24bc9a0e6ecc22f11e67176f7f0de7f20d369 -->
+Android 9 及以上　·　8.1 MiB　·　测试签名版　·　[打开文件页](downloads/Flow-0.5.0.apk)
+<!-- SHA-256 7f2fd9e086a1d8a6fa7924f9c284be636f660122f6fba2f41a03399d01d4b282 -->
 <!-- flow-apk:end -->
 
 私有仓库，请先登录有访问权限的 GitHub 账号。如果手机没有自动下载，打开上方文件页，点右上角的下载图标。
 
 <img src="docs/ui/app-icon.png" width="76" align="left" alt="ShangyinMusic 图标">
 
-竖屏听歌、管理收藏、**统一查看本机自建 / 网易云创建与收藏 / QQ 音乐歌单**、双平台账号绑定（内置官方网页扫码 / 手机号登录）与同时在线搜索，再把本地 MP3 带到随身听。**0.3.3 增强在线播放稳定性（`User-Agent`+`Referer`、音轨校验、媒体音量为 0 提醒、直连失败自动单曲缓存本地解码播放）与真实专辑封面补齐；修复 QQ 音乐搜出 0 首问题；在「资料库 → 歌单」分栏展示自建歌单、网易云创建/收藏歌单与 QQ 歌单；并将歌曲操作与加歌单弹窗全面重设计为液态玻璃底部面板。**
+竖屏听歌、同步滚动歌词、管理收藏、统一查看本机自建 / 网易云创建与收藏 / QQ 音乐歌单，再把本地 MP3 带到随身听。**0.5.0 全面重构克制烟熏液态玻璃视觉（告别浮夸浅蓝高光，支持跟随当前封面动态取色 / 珊瑚红 / 极简银白）；去掉首页多余 `＋` 号改为零延迟长按主卡换卡；所有弹层重设计为 2×2 / 3-up Bento 网格与 Apple Inset Grouped 分组样式；新增完整「设置中心」、持久化「下载任务队列（暂停/继续/重试/进度条）」、播放页「同步 LRC 歌词」、单曲手动音源切换与 JSON 备份导入导出。**
 
 <br clear="left"/>
 
@@ -27,7 +27,7 @@ Android 9 及以上　·　8.1 MiB　·　测试签名版　·　[打开文件�
 
 ## 手机安装
 
-打开下载的 APK，按系统提示安装「ShangyinMusic」。这是测试签名版，签名冲突时请保留旧应用和里面的资料。[文件摘要和证书信息](docs/QA.md) 可用于核验。0.3.3 云编译预览包使用临时测试签名，不能直接覆盖安装旧版；全新安装不受影响。如需固定覆盖升级，请仓库所有者在 GitHub Secrets 中配置签名密钥。
+打开下载的 APK，按系统提示安装「ShangyinMusic」。这是测试签名版，签名冲突时请保留旧应用和里面的资料。[文件摘要和证书信息](docs/QA.md) 可用于核验。0.5.0 云编译预览包使用临时测试签名，不能直接覆盖安装旧版；全新安装不受影响。如需固定覆盖升级，请仓库所有者在 GitHub Secrets 中配置签名密钥。
 
 如果想试双来源收藏，用 [两份模拟清单](examples/README.md) 就能体验完整匹配流程，无需提供账号信息。
 
@@ -77,8 +77,8 @@ bash tools/render.sh 1
 没有 Bash 时可以用 `python tools/check_apk.py out/android/Flow.apk` 做同样的离线检查（需要设置 `ANDROID_SDK_ROOT` 或 `ANDROID_HOME` 以及 `JAVA_HOME`）。
 
 <p align="center">
-<img src="docs/ui/playlists.png" width="23%" alt="自建与外部歌单总览">
-<img src="docs/ui/online-action.png" width="23%" alt="液态玻璃歌曲操作面板">
-<img src="docs/ui/search.png" width="23%" alt="跨清单搜索">
-<img src="docs/ui/device.png" width="23%" alt="设备">
+<img src="docs/ui/settings.png" width="23%" alt="设置中心">
+<img src="docs/ui/import.png" width="23%" alt="统一添加 Bento 面板">
+<img src="docs/ui/downloads.png" width="23%" alt="下载任务队列">
+<img src="docs/ui/lyrics.png" width="23%" alt="同步歌词视图">
 </p>
