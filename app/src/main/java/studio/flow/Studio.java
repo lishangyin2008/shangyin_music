@@ -19,7 +19,7 @@ final class Studio {
     }
     final ArrayList<Hit> hits=new ArrayList<>();
     int tab,index,filter,position,length;
-    boolean playing,player;
+    boolean playing,player,editing;
     String query="",sheet="",status="";
     final Set<Integer> selected=new LinkedHashSet<>();
     float w,h,scroll,maxScroll,top,nav,mini,coverH,coverW,deckY,drag,seekY,sheetY,sheetScroll,sheetMax,lower,upper;
@@ -99,6 +99,7 @@ final class Studio {
         }
         if(k<0&&n>1)drawCard(lib.deck.get((index+n-1)%n),t,0,1+k,true);
         hit(18,t,w-31,coverH,"deck","打开推荐卡片");
+        hit(coverW-57,t+coverH-76,66,65,"deckPlay","播放或暂停推荐曲目");
         if(n>1)hit(25+coverW,t+14,w-coverW-27,coverH-28,"nextCard","下一张卡片");
         float dotsY=t+coverH+19;
         int count=Math.min(n,8),dotId=Math.min(count-1,index),start=Math.max(0,index-count+1);
@@ -218,7 +219,7 @@ final class Studio {
         if(tab==1){
             glass(19,y,w-38,48,23,0x20ffffff,0x10ffffff);
             icon(FIND,43,y+24,20,1.9f,SECOND);
-            left(query.isEmpty()?"歌曲、歌手、专辑或平台":query,65,y+24,15,false,query.isEmpty()?SECOND:WHITE,w-116);
+            if(!editing)left(query.isEmpty()?"歌曲、歌手、专辑或平台":query,65,y+24,15,false,query.isEmpty()?SECOND:WHITE,w-116);
             hit(19,y,w-38,48,"input","输入搜索内容");
             if(!query.isEmpty()){icon(X,w-42,y+24,18,2,SECOND);hit(w-65,y,45,48,"clear","清空");}
             y+=62;left(query.isEmpty()?"搜索已导入的清单和本地音乐":"搜索结果",22,y+11,13,false,SECOND,w-46);y+=34;
