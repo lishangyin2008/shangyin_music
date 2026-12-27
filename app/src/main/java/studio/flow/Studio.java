@@ -25,6 +25,7 @@ final class Studio {
     float w,h,scroll,maxScroll,top,nav,mini,coverH,coverW,deckY,drag,seekY,sheetY,sheetScroll,sheetMax,lower,upper;
 
     // ===== 苹果式物理动画状态（默认值均为静止终态，保证无头测试与静态预览兼容） =====
+    float deckPos=Float.NaN;  // 连续浮点卡片游标；NaN 表示静止跟随 index + drag
     float cardScale=1f, cardLiftY=0f, cardTilt=0f, shimmerX=0.35f;
     boolean cardLifted;
     float tabPill=-1f, tabStretch=0f;
@@ -115,11 +116,34 @@ final class Studio {
         for(int i=0;i<5;i++)g.fill(x+i*5.8f,y-lengths[i]*.5f,3.6f,lengths[i],2,col);
     }
 
+    private int wrapIndex(int i,int n){return ((i%n)+n)%n;}
+    float resolvedDeckPos(int n){
+        if(n<=0)return 0f;
+        if(!Float.isNaN(deckPos))return deckPos;
+        return index+Math.max(-1.05f,Math.min(1.05f,drag));
+    }
+
     int blendedSky(int fallbackPalette){
+        if(tab==0&&!lib.deck.isEmpty()&&!Float.isNaN(deckPos)){
+            int n=lib.deck.size();
+            int b=(int)Math.floor(deckPos);
+            float f=deckPos-(float)Math.floor(deckPos);
+            int p0=artIndex(lib.songs.get(lib.deck.get(wrapIndex(b,n))));
+            int p1=artIndex(lib.songs.get(lib.deck.get(wrapIndex(b+1,n))));
+            return Spring.lerpColor(SKY[p0],SKY[p1],f);
+        }
         if(bgMix<0.999f)return Spring.lerpColor(bgFrom,bgTo,bgMix);
         return SKY[fallbackPalette];
     }
     int blendedGlow(int fallbackPalette){
+        if(tab==0&&!lib.deck.isEmpty()&&!Float.isNaN(deckPos)){
+            int n=lib.deck.size();
+            int b=(int)Math.floor(deckPos);
+            float f=deckPos-(float)Math.floor(deckPos);
+            int p0=artIndex(lib.songs.get(lib.deck.get(wrapIndex(b,n))));
+            int p1=artIndex(lib.songs.get(lib.deck.get(wrapIndex(b+1,n))));
+            return Spring.lerpColor(GLOW[p0],GLOW[p1],f);
+        }
         if(bgMix<0.999f)return Spring.lerpColor(glowFrom,glowTo,bgMix);
         return GLOW[fallbackPalette];
     }
@@ -210,7 +234,8 @@ final class Studio {
     }
 
     private boolean DownloadServiceRunningHint(){
-        return status.startsWith("下载中")||status.startsWith("解密中")||status.startsWith("正在读取歌单");
+        return status.startsWith("下载中")||status.startsWith("解密中")||status.startsWith("解密 NCM")
+            ||status.startsWith("转码")||status.startsWith("正在读取歌单");
     }
 
     void header(String name,boolean main){
@@ -240,28 +265,45 @@ final class Studio {
         float t=deckY-scroll+overscrollY;
         g.save();upper=top+58;g.clip(0,upper,w,mini-upper,0);
         int n=lib.deck.size();
-        float k=Math.max(-1.05f,Math.min(1.05f,drag)),delta=Math.max(0,k);
-        float absK=Math.min(1f,Math.abs(k));
+        float pos=resolvedDeckPos(n);
+        int base=(int)Math.floor(pos);
+        float frac=pos-(float)Math.floor(pos); // 绝对连续 [0, 1)，双向滑卡零跳变
+        int shownIdx=wrapIndex(Math.round(pos),n);
+
+        // 由远到近绘制 4 张卡，层级完全由连续 effLevel = layer - frac 决定
         for(int layer=Math.min(n-1,3);layer>=0;layer--){
-            int id=lib.deck.get((index+layer)%n);
-            float level=layer==0?0:layer-delta;
-            if(level>2.9f)continue;
-            if(level>2)level=2;
-            float out=layer==0?delta:0;
-            boolean isFront=layer==0;
-            drawCard(id,t,level,out,layer==0||layer==1&&k>0,isFront,absK);
+            int deckIdx=wrapIndex(base+layer,n);
+            int id=lib.deck.get(deckIdx);
+            float effLevel=layer-frac;
+            if(effLevel>2.99f)continue;
+            float detailAlpha=effLevel<=0f?1f:Spring.clamp(1f-effLevel*1.22f,0f,1f);
+            boolean isPrimary=layer==0;
+            boolean applyPress=(effLevel<=0.02f&&effLevel>-0.98f&&isPrimary)||(layer==1&&frac>0.55f);
+            drawCard(id,t,effLevel,detailAlpha,applyPress,Math.abs(frac));
         }
-        if(k<0&&n>1)drawCard(lib.deck.get((index+n-1)%n),t,0,1+k,true,false,absK);
+        // 当 n==1 时不重复绘；n>1 时若向右略滑出 base 边界，base 已经包含前一张！
         hit(18,t,w-31,coverH,"deck","打开推荐卡片");
         hit(coverW-57,t+coverH-76,66,65,"deckPlay","播放或暂停推荐曲目");
         if(n>1)hit(25+coverW,t+14,w-coverW-27,coverH-28,"nextCard","下一张卡片");
+
+        // 圆点指示器随连续 frac 丝滑伸缩过渡
         float dotsY=t+coverH+19;
-        int count=Math.min(n,8),dotId=Math.min(count-1,index),start=Math.max(0,index-count+1);
-        float cX=(w-12*(count-1)-20)/2;
+        int count=Math.min(n,8),dotId=Math.min(count-1,shownIdx),start=Math.max(0,shownIdx-count+1);
+        float dotUnit=12f;
+        float totalDotsW=(count-1)*dotUnit+20f;
+        float cX=(w-totalDotsW)/2f;
         for(int i=0;i<count;i++){
-            float size=i==dotId?20:5.5f;
-            g.fill(cX,dotsY-2.75f,size,5.5f,3,i==dotId?WHITE:0x55ffffff);
-            hit(cX-3,dotsY-14,size+6,28,"card:"+((start+i)%n),"查看第 "+(start+i+1)+" 张卡片");
+            int targetCard=(start+i)%n;
+            float dist=Math.min(Math.abs(pos-Math.floor(pos)-((targetCard-base+n)%n)),
+                                Math.abs(((targetCard-base+n)%n)-(pos-Math.floor(pos))));
+            if(n>1&&targetCard==wrapIndex(base,n))dist=frac;
+            else if(n>1&&targetCard==wrapIndex(base+1,n))dist=1f-frac;
+            else dist=1f;
+            float active=Spring.clamp(1f-dist,0f,1f);
+            float size=Spring.lerp(5.5f,20f,active);
+            int dc=Spring.lerpColor(0x55ffffff,WHITE,active);
+            g.fill(cX,dotsY-2.75f,size,5.5f,3,dc);
+            hit(cX-3,dotsY-14,size+6,28,"card:"+targetCard,"查看第 "+(targetCard+1)+" 张卡片");
             cX+=size+6.5f;
         }
         float y=dotsY+39;
@@ -275,7 +317,7 @@ final class Studio {
         float unit=Math.min((w-51)*.552f,Math.max(160,mini-30-(y+28+scroll-overscrollY)));
         float wide=(w-51)*.53f;
         y+=28;
-        int featured=lib.deck.get(index);
+        int featured=lib.deck.get(shownIdx);
         int first=featured<4?(featured+1)%4:1;
         tile(21,y,wide,unit,first,true);
         tile(31+wide,y,w-52-wide,(unit-10)/2,(first+1)%4,false);
@@ -289,61 +331,81 @@ final class Studio {
         g.restore();upper=0;
     }
 
-    void drawCard(int id,float y,float level,float out,boolean detail,boolean isFront,float dragAmt){
+    /** 连续几何叠卡绘制：effLevel ∈ (-1, 3]，零 clipPath，GPU 120Hz 丝滑无抖动。 */
+    void drawCard(int id,float y,float effLevel,float detailAlpha,boolean applyPress,float dragAmt){
         Song s=lib.songs.get(id);
-        float a=coverW-level*11,b=coverH-level*29;
-        float x=21+level*31-out*(w+25),v=y+level*14.5f;
-        float cx=x+a/2, cy=v+b/2;
-        float sc=1f, extraY=0f, extraRot=0f;
+        float backLevel=Math.max(0f,effLevel);
+        float out=effLevel<0f?-effLevel:0f; // 飞出左侧进度 (0..1]
+        // 抛物缓动：飞出时轻快加速上扬
+        float outEase=out*(0.88f+0.12f*out);
+
+        float a=coverW-backLevel*11f;
+        float b=coverH-backLevel*29f;
+        float x=21f+backLevel*31f-outEase*(w+42f);
+        float v=y+backLevel*14.5f-out*12f;
+        float cx=x+a/2f, cy=v+b/2f;
+
+        float sc=1f-out*0.055f;
+        float extraY=0f;
+        float rot=backLevel*2.4f-out*10.5f;
         boolean liftedNow=false;
-        if(isFront&&level<0.05f){
-            sc=cardScale;
+        if(applyPress&&effLevel<=0.02f){
+            sc*=cardScale;
             extraY=cardLiftY;
-            extraRot=cardTilt;
+            rot+=cardTilt*(1f-out*0.4f);
             liftedNow=cardLifted;
-        }else if(level>0&&dragAmt>0.01f){
-            // 后层卡片随拖拽微微放大迎面浮起，营造真实叠卡空间感
-            sc=1f+dragAmt*0.012f;
         }
+
         g.save();
-        g.translate(0,extraY);
-        g.scale(sc,sc,cx,cy);
-        g.rotate(level*2.4f-out*7f+extraRot,cx,cy);
+        if(extraY!=0f)g.translate(0,extraY);
+        if(Math.abs(sc-1f)>0.001f)g.scale(sc,sc,cx,cy);
+        if(Math.abs(rot)>0.02f)g.rotate(rot,cx,cy);
 
         int idx=artIndex(s);
-        // 动态多层阴影：按压收紧、长按浮起扩散加深
-        float shadowDrop=liftedNow?16f:(isFront&&sc<0.99f?2f:5f);
+        // 动态柔和阴影：按压收紧、长按浮起扩散
+        float shadowDrop=liftedNow?15f:(applyPress&&cardScale<0.99f?2f:5f);
         float shadowSpread=liftedNow?6f:2.5f;
-        int shadowColor=liftedNow?0x66000000:(isFront&&sc<0.99f?0x2e000000:0x3e000000);
-        g.fill(x-shadowSpread*0.3f+2,v+shadowDrop,a+shadowSpread*0.6f,b+2,27,shadowColor);
+        int shadowColor=liftedNow?0x58000000:(applyPress&&cardScale<0.99f?0x26000000:0x36000000);
+        g.fill(x-shadowSpread*0.3f+2,v+shadowDrop,a+shadowSpread*0.6f,b+1,27,shadowColor);
 
         g.art(s.art,x,v,a,b,26);
-        if(detail){
-            g.save();g.clip(x,v,a,b,26);
-            g.gradient(x,v+b*.44f,a,b*.56f,0,SKY[idx]&0x00ffffff,0xf2070b19);
-            g.gradient(x,v,a,72,0,0x30000000,0x00000000);
-            // 卡片表层液态玻璃动态高光（径向柔光随 shimmerX 流动，无硬矩形边界）
-            if(isFront){
-                float highlightStrength=liftedNow?0.24f:(Math.abs(sc-1f)>0.008f||Math.abs(out)>0.01f?0.18f:0.10f);
-                float sx=x+a*(0.18f+shimmerX*0.64f);
-                g.glow(sx,v+b*0.20f,a*0.72f,Spring.withAlpha(0xffffffff,highlightStrength));
-            }
-            g.restore();
 
+        // 后层卡片暗化遮罩随层级连续渐变（无 clipPath，零性能开销）
+        if(backLevel>0.01f){
+            float shade=Math.min(0.28f,backLevel*0.13f);
+            g.fill(x,v,a,b,26,Spring.withAlpha(0xff000000,shade));
+        }
+
+        // 细节层（歌名、标签、播放按钮）随 detailAlpha 柔和淡入，不再突然蹦出来
+        if(detailAlpha>0.02f){
+            // 用圆角渐变替代重型 clipPath，GPU 帧率提升显著
+            g.gradient(x,v+b*.42f,a,b*.58f,26,SKY[idx]&0x00ffffff,Spring.withAlpha(0xf2070b19,detailAlpha));
+            g.gradient(x,v,a,68,26,Spring.withAlpha(0x28000000,detailAlpha),0x00000000);
+
+            // 仅在按压/浮起/滑动时叠加轻量高光，静止时零多余 Shader 分配
+            if(applyPress&&(liftedNow||Math.abs(cardScale-1f)>0.008f||out>0.01f||dragAmt>0.01f)){
+                float highlightStrength=liftedNow?0.20f:0.12f;
+                float sx=x+a*(0.18f+shimmerX*0.64f);
+                g.glow(sx,v+b*0.22f,a*0.68f,Spring.withAlpha(0xffffffff,highlightStrength));
+            }
+
+            boolean useAlpha=detailAlpha<0.97f;
+            if(useAlpha)g.saveAlpha(x,v,a,b,detailAlpha);
             glass(x+16,v+16,99,32,16,0x78344768,0x6a202b40,liftedNow);
             icon(STAR,x+33,v+32,16,0,WHITE);left(s.demo()?Library.LABELS[id]:"我的单曲",x+47,v+32,13,true,WHITE,63);
             left(s.name,x+21,v+b-59,28,true,WHITE,a-102);
             left(s.artist+(s.demo()?"  ·  "+Library.MOODS[id]:""),x+22,v+b-27,13.5f,false,0xe8ffffff,a-98);
 
             float px=x+a-45,py=v+b-46;
-            float pScale=isFront?pressFactor("deckPlay"):1f;
-            g.save();g.scale(pScale,pScale,px,py);
+            float pScale=applyPress?pressFactor("deckPlay"):1f;
+            if(Math.abs(pScale-1f)>0.002f){g.save();g.scale(pScale,pScale,px,py);}
             g.fill(px-25,py-22,50,50,25,0x36000000);
             g.fill(px-25,py-25,50,50,25,0xf8ffffff);
             g.edgeDiag(px-24.5f,py-24.5f,49,49,24.5f,1.2f,0xffffffff,0x44a0c4ff);
             icon(id==lib.current&&playing?PAUSE:PLAY,px+.5f,py,23,0,0xff121525);
-            g.restore();
-        }else g.fill(x,v,a,b,26,level>1?0x2b000000:0x10000000);
+            if(Math.abs(pScale-1f)>0.002f)g.restore();
+            if(useAlpha)g.restore();
+        }
 
         // 方向性液态玻璃棱边：长按浮起时亮边更加通透明显
         if(liftedNow){

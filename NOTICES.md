@@ -37,6 +37,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~
 
+## 纯 Java MP3 编码依赖（LGPL）
+
+- `app/libs/jump3r-1.0.5.jar` 取自 Maven Central 官方构件 `de.sciss:jump3r:1.0.5`（原始 JAR 未做任何修改，SHA-256 `89a5894eee514f9e86a61f01d59b2665af6eddcc25b01accc86514bae16f0054`），上游项目为 [Sciss/jump3r](https://github.com/Sciss/jump3r)（LAME 的纯 Java 移植），遵循 **GNU Lesser General Public License (LGPL)**。
+- 命令行构建脚本 `tools/build.sh` 在打包 `d8` 时仅纳入纯 Java 核心 `de.sciss.jump3r.mp3.*` 与 `de.sciss.jump3r.mpg.*` 类，排除依赖桌面 `javax.sound.sampled` 的 `de/sciss/jump3r/lowlevel/*` 包装类，以兼容 Android 9 及以上环境。`Mp3Encoder.java` 为本工程新增的轻量封装并负责写入 UTF-16LE ID3v2.3 标签头。
+
 ## 仅供研究的项目
 
 [Listen 1 Mobile](https://github.com/listen1/listen1_mobile/blob/01ddf8ba1f39fda44320e777f39c83861a0a8dd2/LICENSE) 和 [Listen 1 浏览器扩展](https://github.com/listen1/listen1_chrome_extension) 的许可证为 MIT。[LX Music Mobile](https://github.com/lyswhut/lx-music-mobile) 为 Apache-2.0。[网易云清单导出项目](https://github.com/LwhJesse/Netease-Playlist-Exporter) 为 MIT。实际查阅的文件和版本见移植报告。后续如果复制代码，需重新核对相应提交的 LICENSE、NOTICE 以及依赖，保留适用声明。代码授权与平台曲库许可分别处理。

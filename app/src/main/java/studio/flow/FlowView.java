@@ -3,14 +3,13 @@ import android.graphics.*;
 import android.view.*;
 import android.widget.OverScroller;
 import android.os.Build;
-import android.os.SystemClock;
 
 /**
- * 原生手势与 120Hz 物理弹簧驱动视图：
- * - 所有水平拖动均归属于触发区域，永不误切底部导航栏；
- * - 首页主卡支持按压弹性回缩、长按浮起拖拽切卡、以及高速甩动动量切卡；
- * - 全屏播放器、底部弹层、底栏液态胶囊、封面呼吸与背景色温均由二阶阻尼弹簧平滑过渡；
- * - 全部弹簧静止后自动停表，零额外耗电。
+ * 原生手势与 120Hz Choreographer vsync 物理弹簧视图：
+ * - 使用纳秒级 Choreographer.FrameCallback 对齐屏幕刷新，消除毫秒量化抖动与撕裂；
+ * - 卡片使用连续浮点游标 deckPosSpring，双向滑卡、甩动连翻、半途反悔与背景色温实时融合均为 C^∞ 连续；
+ * - 缓存 WindowInsets 安全区，避免每帧查询系统服务；
+ * - 全部弹簧静止后自动停止 Choreographer 回调，零额外耗电。
  */
 final class FlowView extends View {
     final Studio ui;
@@ -20,38 +19,36 @@ final class FlowView extends View {
     final float touchSlop;
     final int longPressMs;
 
-    float scale=1,x0,y0,start,head,foot;
-    int gesture;
+    float scale=1,x0,y0,start,head,foot,dragStartPos;
+    int gesture,dragStartCard;
     String key;
-    boolean seeking,longPressed,animLoopActive;
-    long lastFrameNs;
+    boolean seeking,longPressed,choreographerActive,insetsReady;
+    long lastFrameNanos;
     int lastPalette=-1;
     VelocityTracker velocity;
 
     private final Rect visibleFrame=new Rect();
-    private final Spring dragSpring=new Spring(0f,Spring.STIFF_CARD,Spring.DAMP_CARD,0.002f);
-    private final Spring cardScaleSpring=new Spring(1f,Spring.STIFF_PRESS,Spring.DAMP_PRESS,0.001f);
-    private final Spring cardLiftSpring=new Spring(0f,Spring.STIFF_CARD,Spring.DAMP_CARD,0.05f);
-    private final Spring cardTiltSpring=new Spring(0f,Spring.STIFF_CARD,Spring.DAMP_CARD,0.02f);
-    private final Spring playerSpring=new Spring(0f,Spring.STIFF_SHEET,Spring.DAMP_SHEET,0.002f);
-    private final Spring sheetSpring=new Spring(0f,Spring.STIFF_SHEET,Spring.DAMP_SHEET,0.002f);
-    private final Spring tabSpring=new Spring(0f,Spring.STIFF_SNAPPY,Spring.DAMP_SNAPPY,0.002f);
-    private final Spring filterSpring=new Spring(0f,Spring.STIFF_SNAPPY,Spring.DAMP_SNAPPY,0.002f);
-    private final Spring coverSpring=new Spring(0.93f,Spring.STIFF_SMOOTH,Spring.DAMP_SMOOTH,0.001f);
-    private final Spring bgSpring=new Spring(1f,Spring.STIFF_SMOOTH,Spring.DAMP_SMOOTH,0.002f);
-    private final Spring toastSpring=new Spring(0f,Spring.STIFF_SNAPPY,Spring.DAMP_SNAPPY,0.004f);
-    private final Spring pressSpring=new Spring(1f,Spring.STIFF_PRESS,Spring.DAMP_PRESS,0.002f);
-    private final Spring overscrollSpring=new Spring(0f,Spring.STIFF_CARD,Spring.DAMP_CARD,0.08f);
-
-    private int settlePendingDelta;
-    private boolean settlingCard;
+    // Apple Fluid 弹簧参数（SwiftUI response / dampingRatio）
+    private final Spring deckPosSpring=Spring.fromResponse(0f,0.34f,0.88f,0.0012f);
+    private final Spring cardScaleSpring=Spring.fromResponse(1f,0.22f,0.78f,0.001f);
+    private final Spring cardLiftSpring=Spring.fromResponse(0f,0.28f,0.84f,0.05f);
+    private final Spring cardTiltSpring=Spring.fromResponse(0f,0.26f,0.82f,0.02f);
+    private final Spring playerSpring=Spring.fromResponse(0f,0.38f,0.90f,0.0018f);
+    private final Spring sheetSpring=Spring.fromResponse(0f,0.36f,0.88f,0.0018f);
+    private final Spring tabSpring=Spring.fromResponse(0f,0.30f,0.82f,0.0018f);
+    private final Spring filterSpring=Spring.fromResponse(0f,0.28f,0.84f,0.0018f);
+    private final Spring coverSpring=Spring.fromResponse(0.93f,0.42f,0.86f,0.001f);
+    private final Spring bgSpring=Spring.fromResponse(1f,0.45f,1.0f,0.002f);
+    private final Spring toastSpring=Spring.fromResponse(0f,0.26f,0.86f,0.004f);
+    private final Spring pressSpring=Spring.fromResponse(1f,0.18f,0.76f,0.0015f);
+    private final Spring overscrollSpring=Spring.fromResponse(0f,0.34f,0.88f,0.08f);
 
     private final Runnable longPressTask=new Runnable(){
         @Override public void run(){
             if(gesture==0&&"deck".equals(key)&&!ui.player&&ui.sheet.isEmpty()&&ui.tab==0){
                 longPressed=true;
                 ui.cardLifted=true;
-                cardScaleSpring.configure(Spring.STIFF_CARD,Spring.DAMP_CARD);
+                cardScaleSpring.setResponse(0.24f,0.74f);
                 cardScaleSpring.setTarget(1.038f);
                 cardLiftSpring.setTarget(-6f);
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
@@ -60,17 +57,17 @@ final class FlowView extends View {
         }
     };
 
-    private final Runnable frameTask=new Runnable(){
-        @Override public void run(){
-            animLoopActive=false;
-            long now=SystemClock.uptimeMillis();
-            float dt=lastFrameNs==0?1f/60f:Math.max(0.001f,Math.min(0.033f,(now-lastFrameNs)/1000f));
-            lastFrameNs=now;
+    private final Choreographer.FrameCallback frameCallback=new Choreographer.FrameCallback(){
+        @Override public void doFrame(long frameTimeNanos){
+            choreographerActive=false;
+            float dt=lastFrameNanos==0L?1f/60f
+                :Math.max(0.001f,Math.min(0.025f,(frameTimeNanos-lastFrameNanos)/1_000_000_000f));
+            lastFrameNanos=frameTimeNanos;
             boolean active=stepSprings(dt);
             pushToStudio();
             invalidate();
             if(active)ensureAnimating();
-            else lastFrameNs=0;
+            else lastFrameNanos=0L;
         }
     };
 
@@ -83,14 +80,25 @@ final class FlowView extends View {
         longPressMs=Math.min(ViewConfiguration.getLongPressTimeout(),280);
         setClickable(true);
         setHapticFeedbackEnabled(true);
-        setOnApplyWindowInsetsListener((v,ins)->{invalidate();return ins;});
+        setOnApplyWindowInsetsListener((v,ins)->{updateSafeArea();invalidate();return ins;});
+        deckPosSpring.snap(ui.index);
         syncPalette(true);
         pushToStudio();
     }
 
+    private int wrapDeck(int i){
+        int n=ui.lib.deck.size();
+        return n<=0?0:((i%n)+n)%n;
+    }
+
+    private void syncDeckIndexFromPos(){
+        int n=ui.lib.deck.size();
+        if(n>0)ui.index=wrapDeck(Math.round(deckPosSpring.value));
+    }
+
     private void syncPalette(boolean instant){
         if(ui.lib.deck.isEmpty())return;
-        int idx=Math.max(0,Math.min(ui.index,ui.lib.deck.size()-1));
+        int idx=wrapDeck(Math.round(deckPosSpring.value));
         int p=Studio.artIndex(ui.lib.songs.get(ui.lib.deck.get(idx)));
         if(ui.player)p=Studio.artIndex(ui.lib.now());
         if(p==lastPalette&&!instant)return;
@@ -121,31 +129,32 @@ final class FlowView extends View {
         filterSpring.setTarget(ui.filter);
         coverSpring.setTarget(activity.media!=null&&activity.media.isPlaying()?1f:0.91f);
         toastSpring.setTarget(ui.status.isEmpty()?0f:1f);
+        // 若外部修改了 ui.index（例如添加新卡片），对齐 deckPosSpring 到最近等价整数
+        int n=ui.lib.deck.size();
+        if(n>0&&gesture!=1&&wrapDeck(Math.round(deckPosSpring.target))!=wrapDeck(ui.index)){
+            int cur=Math.round(deckPosSpring.target);
+            int curMod=wrapDeck(cur);
+            int diff=wrapDeck(ui.index)-curMod;
+            if(diff>n/2)diff-=n;
+            if(diff<-n/2)diff+=n;
+            deckPosSpring.setTarget(cur+diff);
+        }
         syncPalette(false);
         ensureAnimating();
-        invalidate();
     }
 
     private void ensureAnimating(){
-        if(!animLoopActive){
-            animLoopActive=true;
-            postOnAnimation(frameTask);
+        if(!choreographerActive){
+            choreographerActive=true;
+            Choreographer.getInstance().postFrameCallback(frameCallback);
         }
     }
 
     private boolean stepSprings(float dt){
         boolean active=false;
         if(gesture!=1){
-            active|=dragSpring.step(dt);
-            if(settlingCard&&dragSpring.settled()){
-                settlingCard=false;
-                int delta=settlePendingDelta;
-                settlePendingDelta=0;
-                int n=ui.lib.deck.size();
-                if(n>0&&delta!=0)ui.index=(ui.index+n+delta)%n;
-                dragSpring.snap(0f);
-                syncPalette(false);
-            }
+            active|=deckPosSpring.step(dt);
+            syncDeckIndexFromPos();
         }
         active|=cardScaleSpring.step(dt);
         active|=cardLiftSpring.step(dt);
@@ -175,14 +184,16 @@ final class FlowView extends View {
     }
 
     private void pushToStudio(){
-        ui.drag=dragSpring.value;
+        int n=ui.lib.deck.size();
+        ui.deckPos=n>0?deckPosSpring.value:0f;
+        ui.drag=0f;
         ui.cardScale=cardScaleSpring.value;
         ui.cardLiftY=cardLiftSpring.value;
         ui.cardTilt=cardTiltSpring.value;
         ui.playerOpen=playerSpring.value;
         ui.sheetOpen=sheetSpring.value;
         ui.tabPill=tabSpring.value;
-        ui.tabStretch=tabSpring.velocity*0.9f;
+        ui.tabStretch=tabSpring.velocity*0.75f;
         ui.filterPill=filterSpring.value;
         ui.coverBreath=coverSpring.value;
         ui.bgMix=bgSpring.value;
@@ -193,52 +204,53 @@ final class FlowView extends View {
 
     void jumpCard(int targetIndex){
         int n=ui.lib.deck.size();
-        if(n==0||targetIndex==ui.index)return;
-        int dir=targetIndex>ui.index?1:-1;
-        if(Math.abs(targetIndex-ui.index)==1){
-            settle(dir,0f);
-        }else{
-            ui.index=targetIndex;
-            dragSpring.snap(dir>0?-0.18f:0.18f);
-            dragSpring.setTarget(0f);
-            syncPalette(false);
-            ensureAnimating();
-        }
+        if(n==0)return;
+        int cur=Math.round(deckPosSpring.target);
+        int curMod=wrapDeck(cur);
+        if(targetIndex==curMod)return;
+        int diff=targetIndex-curMod;
+        if(diff>n/2)diff-=n;
+        if(diff<-n/2)diff+=n;
+        deckPosSpring.setResponse(0.36f,0.88f);
+        deckPosSpring.setTarget(cur+diff);
+        ui.index=targetIndex;
+        ensureAnimating();
     }
 
     void settle(int delta,float velocityX){
-        if(ui.lib.deck.size()<2){
-            dragSpring.setTarget(0f);
-            settlingCard=false;
+        int n=ui.lib.deck.size();
+        if(n<2){
+            deckPosSpring.setTarget(Math.round(deckPosSpring.value));
             ensureAnimating();
             return;
         }
-        settlingCard=true;
-        settlePendingDelta=delta;
-        dragSpring.configure(Spring.STIFF_CARD,Spring.DAMP_CARD);
-        dragSpring.setTarget(delta);
+        int target=Math.round(deckPosSpring.target)+delta;
+        deckPosSpring.setResponse(0.34f,0.88f);
+        deckPosSpring.setTarget(target);
         if(Math.abs(velocityX)>10f){
-            float dragVel=-velocityX/Math.max(180f,ui.coverW*0.88f);
-            dragSpring.impulse(Spring.clamp(dragVel,-6f,6f));
+            float vCards=-velocityX/Math.max(180f,ui.coverW*0.82f);
+            deckPosSpring.velocity=Spring.clamp(vCards,-9f,9f);
         }
+        ui.index=wrapDeck(target);
         ensureAnimating();
     }
 
     private void releaseCardVisual(){
         longPressed=false;
         ui.cardLifted=false;
-        cardScaleSpring.configure(Spring.STIFF_CARD,Spring.DAMP_CARD);
+        cardScaleSpring.setResponse(0.28f,0.82f);
         cardScaleSpring.setTarget(1f);
         cardLiftSpring.setTarget(0f);
         cardTiltSpring.setTarget(0f);
         ensureAnimating();
     }
 
-    private void safeArea(){
+    private void updateSafeArea(){
         WindowInsets root=getRootWindowInsets();
         if(root!=null&&Build.VERSION.SDK_INT>=30){
             Insets bars=root.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             head=bars.top;foot=bars.bottom;
+            insetsReady=true;
         }else{
             float density=getResources().getDisplayMetrics().density;
             int limit=(int)(density*96);
@@ -253,19 +265,24 @@ final class FlowView extends View {
             }
             head=top>0?top:24*density;
             foot=bottom>0?bottom:(Build.VERSION.SDK_INT==28?48:16)*density;
+            insetsReady=root!=null;
         }
+    }
+
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
+        super.onSizeChanged(w,h,oldw,oldh);
+        updateSafeArea();
     }
 
     @Override protected void onDraw(Canvas cv){
         super.onDraw(cv);if(activity.media==null)return;
-        safeArea();
+        if(!insetsReady)updateSafeArea();
         float density=getResources().getDisplayMetrics().density;
         scale=Math.max(getWidth()/490f,Math.min(density,getWidth()/350f));
         if((getHeight()-head-foot)/scale<600)scale=Math.max(getWidth()/610f,(getHeight()-head-foot)/600);
         cv.save();cv.scale(scale,scale);brush.cv=cv;
         ui.playing=activity.media.isPlaying();ui.length=activity.media.duration();
         if(!seeking)ui.position=activity.media.pos();
-        syncPalette(false);
         ui.draw(brush,getWidth()/scale,getHeight()/scale,head/scale,foot/scale);
         cv.restore();brush.cv=null;
     }
@@ -284,8 +301,10 @@ final class FlowView extends View {
 
     @Override protected void onDetachedFromWindow(){
         removeCallbacks(longPressTask);
-        removeCallbacks(frameTask);
-        animLoopActive=false;
+        if(choreographerActive){
+            Choreographer.getInstance().removeFrameCallback(frameCallback);
+            choreographerActive=false;
+        }
         if(velocity!=null){velocity.recycle();velocity=null;}
         super.onDetachedFromWindow();
     }
@@ -301,24 +320,19 @@ final class FlowView extends View {
             case MotionEvent.ACTION_DOWN:
                 removeCallbacks(longPressTask);
                 scroller.forceFinished(true);
-                if(settlingCard){
-                    settlingCard=false;
-                    int n=ui.lib.deck.size();
-                    if(n>0&&settlePendingDelta!=0)ui.index=(ui.index+n+settlePendingDelta)%n;
-                    settlePendingDelta=0;
-                    dragSpring.snap(0f);
-                }
                 x0=x;y0=y;start=overlay?ui.sheetScroll:ui.scroll;key=ui.at(x,y);
                 gesture=0;longPressed=false;ui.cardLifted=false;
+                // 记录抓手时的连续游标，支持在半途中无缝接住卡片继续滑
+                dragStartPos=deckPosSpring.value;
+                dragStartCard=Math.round(dragStartPos);
                 if(key.equals("seek")){
                     gesture=3;seeking=true;
                     ui.position=(int)(ui.length*clamp((x-32)/(ui.w-64),1));
-                    invalidate();
+                    ensureAnimating();
                 }else if("deck".equals(key)&&!overlay&&!ui.player&&ui.tab==0){
-                    // 卡片按压弹性回缩 + 高光定位 + 启动长按浮起计时
                     ui.shimmerX=Spring.clamp((x-21)/Math.max(1f,ui.coverW),0f,1f);
-                    cardScaleSpring.configure(Spring.STIFF_PRESS,Spring.DAMP_PRESS);
-                    cardScaleSpring.setTarget(0.955f);
+                    cardScaleSpring.setResponse(0.20f,0.78f);
+                    cardScaleSpring.setTarget(0.962f);
                     postDelayed(longPressTask,longPressMs);
                     ensureAnimating();
                 }else if(!key.isEmpty()&&!key.equals("dismiss")){
@@ -330,16 +344,15 @@ final class FlowView extends View {
                 return true;
 
             case MotionEvent.ACTION_MOVE:
-                if(longPressed&&gesture==0&&(Math.abs(dx)>slopDp*0.55f||Math.abs(dy)>slopDp*0.55f)){
-                    // 长按浮起状态下优先切入卡片拖拽，允许横向切卡与轻微垂直弹性浮动
+                if(longPressed&&gesture==0&&(Math.abs(dx)>slopDp*0.45f||Math.abs(dy)>slopDp*0.45f)){
                     if(ui.lib.deck.size()>1)gesture=1;
                 }else if(gesture==0&&(Math.abs(dx)>slopDp||Math.abs(dy)>slopDp)){
                     removeCallbacks(longPressTask);
                     if(Math.abs(dx)>Math.abs(dy)){
                         if(!overlay&&!ui.player&&ui.tab==0&&y0>=ui.deckY-ui.scroll&&y0<ui.deckY+ui.coverH-ui.scroll&&y0<ui.mini&&y0>ui.top+58&&ui.lib.deck.size()>1){
                             gesture=1;
-                            cardScaleSpring.configure(Spring.STIFF_CARD,Spring.DAMP_CARD);
-                            cardScaleSpring.setTarget(1.015f);
+                            cardScaleSpring.setResponse(0.26f,0.82f);
+                            cardScaleSpring.setTarget(1.012f);
                         }else if(!overlay&&(ui.player||y0>=ui.mini&&y0<ui.nav))gesture=4;
                         else gesture=6;
                     }else if(!overlay&&ui.player||overlay&&y0<ui.sheetY+80){
@@ -353,19 +366,20 @@ final class FlowView extends View {
                     }
                 }
                 if(gesture==1){
-                    float rawDrag=-dx/Math.max(180f,ui.coverW*.88f);
-                    dragSpring.snap(Math.max(-1.05f,Math.min(1.05f,rawDrag)));
-                    ui.drag=dragSpring.value;
+                    // 1:1 连续跟手拖拽，完全无死区、无截断跳变；由 Choreographer 按 vsync 帧同步渲染
+                    float deltaCards=-dx/Math.max(180f,ui.coverW*.82f);
+                    float nextPos=dragStartPos+deltaCards;
+                    deckPosSpring.snap(nextPos);
+                    ui.deckPos=nextPos;
                     ui.shimmerX=Spring.clamp(0.5f+dx/Math.max(1f,ui.coverW)*0.6f,0f,1f);
-                    cardTiltSpring.snap(Spring.clamp(dx*0.012f,-3.2f,3.2f));
+                    cardTiltSpring.setTarget(Spring.clamp(dx*0.011f,-2.8f,2.8f));
                     if(longPressed){
-                        cardLiftSpring.snap(-6f+Spring.rubber(dy,46f));
+                        cardLiftSpring.setTarget(-6f+Spring.rubber(dy,42f));
                     }
                 }
                 if(gesture==2){
                     if(overlay){
-                        float raw=start-dy;
-                        ui.sheetScroll=clamp(raw,ui.sheetMax);
+                        ui.sheetScroll=clamp(start-dy,ui.sheetMax);
                     }else{
                         float raw=start-dy;
                         ui.scroll=clamp(raw,ui.maxScroll);
@@ -377,16 +391,14 @@ final class FlowView extends View {
                     if(!overlay&&ui.player){
                         float prog=Spring.clamp(1f-Math.max(-36f,dy)/(ui.h*0.68f),0.15f,1.04f);
                         playerSpring.snap(prog);
-                        ui.playerOpen=prog;
                     }else if(overlay){
                         float prog=Spring.clamp(1f-Math.max(-24f,dy)/320f,0.02f,1.05f);
                         sheetSpring.snap(prog);
-                        ui.sheetOpen=prog;
                     }
                 }
                 if(seeking)ui.position=(int)(ui.length*clamp((x-32)/(ui.w-64),1));
-                pushToStudio();
-                invalidate();
+                // 统一交给 Choreographer vsync 对齐绘制，避免 ACTION_MOVE 抢画造成帧间隔抖动
+                ensureAnimating();
                 return true;
 
             case MotionEvent.ACTION_UP:{
@@ -398,7 +410,6 @@ final class FlowView extends View {
 
                 if(gesture==0){
                     if(longPressed){
-                        // 长按浮起后未拖拽：优雅回落，不误触发打开全屏
                         releaseCardVisual();
                     }else if(key!=null&&key.equals(ui.at(x,y))){
                         releaseCardVisual();
@@ -409,12 +420,16 @@ final class FlowView extends View {
                     }
                 }
                 if(gesture==1){
-                    boolean byDist=Math.abs(dx)>ui.coverW*.14f;
-                    boolean byVel=Math.abs(vxDp)>420f&&Math.signum(vxDp)==Math.signum(dx==0?vxDp:dx);
-                    int delta=(byDist||byVel)?((dx<0||vxDp< -420f)?1:-1):0;
-                    if(dx>ui.coverW*.05f&&vxDp<-420f)delta=0;
-                    if(dx<-ui.coverW*.05f&&vxDp>420f)delta=0;
-                    settle(delta,vxDp);
+                    // Apple UIScrollView 投影目标公式：结合实时速度平滑吸附最近卡片
+                    float span=Math.max(180f,ui.coverW*0.82f);
+                    float vCards=-vxDp/span;
+                    float projected=deckPosSpring.value+vCards*0.20f;
+                    int targetCard=Math.round(projected);
+                    targetCard=Math.max(dragStartCard-1,Math.min(dragStartCard+1,targetCard));
+                    deckPosSpring.setResponse(0.34f,0.88f);
+                    deckPosSpring.setTarget(targetCard);
+                    deckPosSpring.velocity=Spring.clamp(vCards,-8.5f,8.5f);
+                    ui.index=wrapDeck(targetCard);
                     releaseCardVisual();
                 }
                 if(gesture==2){
@@ -423,7 +438,6 @@ final class FlowView extends View {
                     int curS=(int)(overlay?ui.sheetScroll:ui.scroll);
                     int vyClamped=(int)Spring.clamp(-vyDp,-3400f,3400f);
                     if(Math.abs(vyClamped)>180)scroller.fling(0,curS,0,vyClamped,0,0,0,maxS);
-                    ensureAnimating();
                 }
                 if(seeking&&activity.media!=null)activity.media.seek(ui.position);
                 if(gesture==4&&(Math.abs(dx)>55||Math.abs(vxDp)>520f)){
@@ -437,7 +451,6 @@ final class FlowView extends View {
                 pressSpring.setTarget(1f);
                 seeking=false;
                 ensureAnimating();
-                invalidate();
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
@@ -448,7 +461,7 @@ final class FlowView extends View {
                 pressSpring.setTarget(1f);
                 overscrollSpring.setTarget(0f);
                 releaseCardVisual();
-                settle(0,0f);
+                deckPosSpring.setTarget(Math.round(deckPosSpring.value));
                 syncTargets();
                 return true;
             default:return true;

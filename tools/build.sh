@@ -12,13 +12,15 @@ OUT="$PWD/out/android"
 mkdir -p "$OUT" "$(dirname "$KS")"
 T=$(mktemp -d "$OUT/build.XXXXXXXX")
 trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/classes" "$T/dex"
+mkdir -p "$T/classes" "$T/deps" "$T/dex"
+# 仅解压 jump3r 中纯 Java mp3/mpg 核心类，剔除依赖桌面 javax.sound 的 lowlevel/ 包
+unzip -q app/libs/jump3r-1.0.5.jar -d "$T/deps" -x 'de/sciss/jump3r/lowlevel/*' 'META-INF/*'
 "$BT/aapt2" compile --dir app/src/main/res -o "$T/resources.zip"
 sed 's/<manifest /<manifest package="studio.flow.music" /' app/src/main/AndroidManifest.xml > "$T/AndroidManifest.xml"
 "$BT/aapt2" link -o "$T/flow.apk" -I "$PLAT" -A app/src/main/assets --manifest "$T/AndroidManifest.xml" -0 mp3 "$T/resources.zip"
 mapfile -d '' JAVA_FILES < <(find app/src/main/java -type f -name '*.java' -print0 | sort -z)
-java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 -bootclasspath "$PLAT" -classpath "$BT/core-lambda-stubs.jar" -d "$T/classes" "${JAVA_FILES[@]}"
-mapfile -d '' CLASS_FILES < <(find "$T/classes" -type f -name '*.class' -print0 | sort -z)
+java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 -bootclasspath "$PLAT" -classpath "$BT/core-lambda-stubs.jar:$T/deps" -d "$T/classes" "${JAVA_FILES[@]}"
+mapfile -d '' CLASS_FILES < <(find "$T/classes" "$T/deps" -type f -name '*.class' -print0 | sort -z)
 "$BT/d8" --min-api 28 --lib "$PLAT" --output "$T/dex" "${CLASS_FILES[@]}"
 (cd "$T/dex" && zip -q -0 "$T/flow.apk" classes*.dex)
 "$BT/zipalign" -f 4 "$T/flow.apk" "$T/aligned.apk"

@@ -259,11 +259,62 @@ public final class FlowTest {
             }finally{brush.g.dispose();}
         }
     }
+    static void verifyDownloadOptionsAndDeckContinuity()throws Exception{
+        // 1. 歌单下载音质与输出格式请求计划
+        List<DownloadOptions.RequestSpec> mp3Plan=DownloadOptions.requestPlan(DownloadOptions.Quality.EXHIGH,DownloadOptions.Format.MP3);
+        check(mp3Plan.size()==2&&"exhigh".equals(mp3Plan.get(0).level)&&"mp3".equals(mp3Plan.get(0).encodeType),"MP3 exhigh plan starts with native mp3");
+        List<DownloadOptions.RequestSpec> mp3Lossless=DownloadOptions.requestPlan(DownloadOptions.Quality.LOSSLESS,DownloadOptions.Format.MP3);
+        check("mp3".equals(mp3Lossless.get(0).encodeType)&&mp3Lossless.size()>=3,"MP3 lossless plan prefers native 320k then falls back to flac transcode");
+        List<DownloadOptions.RequestSpec> flacPlan=DownloadOptions.requestPlan(DownloadOptions.Quality.HIRES,DownloadOptions.Format.FLAC);
+        check("hires".equals(flacPlan.get(0).level)&&"flac".equals(flacPlan.get(0).encodeType),"FLAC hires plan starts with hires flac");
+        List<DownloadOptions.RequestSpec> stdPlan=DownloadOptions.requestPlan(DownloadOptions.Quality.STANDARD,DownloadOptions.Format.MP3);
+        check(stdPlan.size()==1&&"standard".equals(stdPlan.get(0).level),"Standard MP3 stays at 128k");
+        check(!DownloadOptions.dedupeKey(123L,DownloadOptions.Format.MP3,DownloadOptions.Quality.EXHIGH)
+            .equals(DownloadOptions.dedupeKey(123L,DownloadOptions.Format.FLAC,DownloadOptions.Quality.LOSSLESS)),
+            "dedupe key separates different formats/qualities");
+
+        // 2. ID3v2.3 UTF-16 中文标签头与真实纯 Java jump3r MP3 编码测试
+        byte[] id3=Mp3Encoder.buildId3v23("海风来信","Flow Studio","流音原声");
+        check(id3.length>20&&id3[0]=='I'&&id3[1]=='D'&&id3[2]=='3'&&id3[3]==3,"valid ID3v2.3 header");
+        String id3Ascii=new String(id3,java.nio.charset.StandardCharsets.ISO_8859_1);
+        check(id3Ascii.contains("TIT2")&&id3Ascii.contains("TPE1")&&id3Ascii.contains("TALB"),"ID3v2.3 contains title/artist/album frames");
+        java.io.ByteArrayOutputStream mp3Out=new java.io.ByteArrayOutputStream();
+        byte[] sine=new byte[44100*2*2/2]; // 0.5 秒 44.1kHz 立体声 16-bit PCM
+        for(int i=0;i<sine.length/4;i++){
+            short v=(short)(Math.sin(2*Math.PI*440*i/44100.0)*12000);
+            sine[i*4]=(byte)(v&255);sine[i*4+1]=(byte)((v>>8)&255);
+            sine[i*4+2]=(byte)(v&255);sine[i*4+3]=(byte)((v>>8)&255);
+        }
+        try(Mp3Encoder enc=new Mp3Encoder(mp3Out,44100,2,128,"测试歌","测试歌手","专辑")){
+            enc.writePcm16(sine,0,sine.length);
+            enc.finish();
+        }
+        byte[] mp3Bytes=mp3Out.toByteArray();
+        check(mp3Bytes.length>1024&&Ncm.sniff(mp3Bytes,Math.min(16,mp3Bytes.length)).equals("mp3"),"pure Java jump3r encodes playable MP3");
+
+        // 3. 连续 deckPos 双向插值与背景色温实时融合
+        Studio s=new Studio(new Library());s.length=32000;
+        Preview brush=new Preview(new java.awt.image.BufferedImage(412,892,1).createGraphics());
+        try{
+            int sky0=0,skyMid=0,sky1=0;
+            for(float p:new float[]{-0.4f,0.0f,0.35f,0.5f,0.78f,1.0f,1.4f,3.85f}){
+                s.deckPos=p;
+                s.draw(brush,412,892,26,14);
+                int blended=s.blendedSky(0);
+                if(p==0.0f)sky0=blended;
+                if(p==0.5f)skyMid=blended;
+                if(p==1.0f)sky1=blended;
+                check(!s.hits.isEmpty(),"deckPos="+p+" renders cleanly");
+            }
+            check(sky0==Studio.SKY[0]&&sky1==Studio.SKY[1]&&skyMid!=sky0&&skyMid!=sky1,"background sky blends continuously with deckPos");
+        }finally{brush.g.dispose();}
+    }
     public static void main(String[] args)throws Exception{
         verifyData();Preview.covers=ImageIO.read(new File("app/src/main/assets/covers.png"));
         verifyNcmAndLinks();
         verifyTrackMatcher();
         verifyMotionAndBugs();
+        verifyDownloadOptionsAndDeckContinuity();
         for(int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}})verifyLayout(size[0],size[1]);
         verifyInsets(24,48);
         verifyInsets(36,16);

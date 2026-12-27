@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import studio.flow.Library.FileRef;
 import studio.flow.Library.Song;
 
-/** Runs playlist downloads and NCM decryption in a dataSync foreground service. */
+/** Runs playlist downloads (with auto NCM decryption & format conversion) and NCM decryption in a dataSync foreground service. */
 public final class DownloadService extends Service {
     private static final String CHANNEL="flow-download";
     private static final int NOTE=20;
@@ -19,6 +19,7 @@ public final class DownloadService extends Service {
     private static final String ACTION_NCM="studio.flow.action.DECRYPT_NCM";
     private static final String ACTION_CANCEL="studio.flow.action.CANCEL_DOWNLOAD";
     private static final String EXTRA_URL="url",EXTRA_COOKIE="cookie",EXTRA_TREE="tree",EXTRA_URIS="uris",EXTRA_GEN="gen";
+    private static final String EXTRA_QUALITY="quality",EXTRA_FORMAT="format",EXTRA_AUTO_NCM="auto_ncm";
 
     private static final Object STATE_LOCK=new Object();
     private static final ExecutorService WORKER=Executors.newSingleThreadExecutor();
@@ -46,13 +47,16 @@ public final class DownloadService extends Service {
         synchronized(STATE_LOCK){results.add(song);}
     }
 
-    static synchronized boolean startPlaylist(Context ctx,String url,String cookie,Uri tree){
+    static synchronized boolean startPlaylist(Context ctx,String url,String cookie,Uri tree,
+                                              DownloadOptions.Quality quality,DownloadOptions.Format format,boolean autoNcm){
         if(running)return false;
         CANCEL.set(false);
         generation++;
         begin("网易云歌单下载");
         Intent i=new Intent(ctx,DownloadService.class).setAction(ACTION_PLAYLIST)
-            .putExtra(EXTRA_URL,url).putExtra(EXTRA_COOKIE,cookie).putExtra(EXTRA_TREE,tree.toString());
+            .putExtra(EXTRA_URL,url).putExtra(EXTRA_COOKIE,cookie).putExtra(EXTRA_TREE,tree.toString())
+            .putExtra(EXTRA_QUALITY,quality.apiLevel).putExtra(EXTRA_FORMAT,format.key)
+            .putExtra(EXTRA_AUTO_NCM,autoNcm);
         return launch(ctx,i);
     }
 
@@ -152,53 +156,101 @@ public final class DownloadService extends Service {
         String url=intent.getStringExtra(EXTRA_URL);
         String cookie=PlaylistLink.cookie(intent.getStringExtra(EXTRA_COOKIE));
         Uri tree=Uri.parse(intent.getStringExtra(EXTRA_TREE));
+        DownloadOptions.Quality targetQuality=DownloadOptions.Quality.fromKey(intent.getStringExtra(EXTRA_QUALITY));
+        DownloadOptions.Format targetFormat=DownloadOptions.Format.fromKey(intent.getStringExtra(EXTRA_FORMAT));
+        boolean autoNcm=intent.getBooleanExtra(EXTRA_AUTO_NCM,true);
+
         update(gen,"正在读取歌单…",0,0);
         Netease.Playlist playlist=Netease.playlist(url,cookie);
         int count=playlist.tracks.size();
         Files.Tree folder=new Files.Tree(getContentResolver(),tree);
         Set<String> seenIds=State.loadDownloadedIds(this);
-        int ok=0,exists=0,failed=0,canceled=0;
+        int ok=0,exists=0,failed=0,canceled=0,ncmCount=0,convertedCount=0,fallbackCount=0,lossyKeptCount=0;
         ArrayList<String> failures=new ArrayList<>();
+        ArrayList<String> samples=new ArrayList<>();
+
         for(int i=0;i<count;i++){
             if(gen!=generation||CANCEL.get()){canceled=count-i;break;}
             Netease.Track track=playlist.tracks.get(i);
             update(gen,"下载中 "+(i+1)+"/"+count+" · "+shortName(track.name),i,count);
-            String trackKey="netease:"+track.id;
+            String trackKey=DownloadOptions.dedupeKey(track.id,targetFormat,targetQuality);
             String base=Files.safeName(String.format(Locale.ROOT,"%04d %s",i+1,(track.artist.isEmpty()?"":track.artist+" - ")+track.name),110);
-            if(seenIds.contains(trackKey)||folder.containsBase(base)){exists++;continue;}
-            File temp=null;
+            boolean fileExists=targetFormat==DownloadOptions.Format.ORIGINAL
+                ?folder.containsBase(base)
+                :folder.contains(base+"."+targetFormat.ext);
+            if(seenIds.contains(trackKey)||fileExists){exists++;continue;}
+
+            File temp=null,converted=null;
             Ncm.Result ncm=null;
             try{
-                Netease.Source source=Netease.resolve(track,cookie);
+                Netease.Source source=Netease.resolve(track,cookie,targetQuality,targetFormat);
+                if(source.fellBack)fallbackCount++;
                 if(CANCEL.get()){canceled=count-i;break;}
                 temp=File.createTempFile("flow-dl-",".part",getCacheDir());
                 Netease.download(source.url,"",temp,CANCEL);
                 File audio=temp;
+                boolean wasNcm=false;
                 if(Ncm.isNcm(temp)){
+                    if(!autoNcm)throw new IOException("返回为 NCM 文件（已关闭自动解密）");
+                    update(gen,"解密 NCM "+(i+1)+"/"+count+" · "+shortName(track.name),i,count);
                     try(InputStream in=new FileInputStream(temp)){ncm=Ncm.decrypt(in,getCacheDir(),track.name);}
                     audio=ncm.file;
+                    wasNcm=true;
+                    ncmCount++;
                 }
                 String ext=Ncm.sniff(audio);
                 if(ext.isEmpty())throw new IOException("下载内容不是可识别的音频");
-                String name=base+"."+ext;
+                String finalExt=ext;
+                boolean wasConverted=false;
+                boolean keptLossy=false;
+
+                if(targetFormat!=DownloadOptions.Format.ORIGINAL&&!ext.equals(targetFormat.ext)){
+                    if(targetFormat==DownloadOptions.Format.FLAC&&DownloadOptions.isLossyExt(ext)){
+                        // 严格遵守“缺档不假升无损”原则，诚实保留原生格式
+                        keptLossy=true;
+                        lossyKeptCount++;
+                    }else{
+                        update(gen,"转码 "+targetFormat.ext.toUpperCase(Locale.ROOT)+" "+(i+1)+"/"+count+" · "+shortName(track.name),i,count);
+                        converted=AudioTranscoder.convert(audio,targetFormat.ext,targetQuality.targetMp3Kbps,
+                            track.name,track.artist,track.album,getCacheDir(),CANCEL);
+                        audio=converted;
+                        finalExt=targetFormat.ext;
+                        wasConverted=true;
+                        convertedCount++;
+                    }
+                }
+
+                String name=base+"."+finalExt;
                 if(folder.contains(name)){exists++;State.recordDownloadedId(this,trackKey);continue;}
-                Uri out=folder.write(name,Ncm.mime(ext),audio);
-                addResult(saved(out,track.name,track.artist,track.album,track.durationMs,Library.NETEASE,ext));
+                Uri out=folder.write(name,Ncm.mime(finalExt),audio);
+                addResult(saved(out,track.name,track.artist,track.album,track.durationMs,Library.NETEASE,finalExt));
                 State.recordDownloadedId(this,trackKey);
                 seenIds.add(trackKey);
                 ok++;
+                if(samples.size()<6){
+                    StringBuilder note=new StringBuilder();
+                    note.append(shortName(track.name)).append(" → ").append(finalExt.toUpperCase(Locale.ROOT));
+                    note.append("（").append(DownloadOptions.levelLabel(source.level));
+                    if(source.br>0&&!wasConverted)note.append(" ").append(source.br/1000).append("k");
+                    if(wasConverted&&"mp3".equals(finalExt))note.append(" → ").append(targetQuality.targetMp3Kbps).append("k");
+                    if(wasNcm)note.append("·已解NCM");
+                    if(keptLossy)note.append("·未伪升无损");
+                    note.append("）");
+                    samples.add(note.toString());
+                }
             }catch(Exception e){
                 if(CANCEL.get()){canceled=count-i;break;}
                 failed++;failures.add(track.name+"："+friendly(e));
             }finally{
                 if(temp!=null)temp.delete();
+                if(converted!=null)converted.delete();
                 if(ncm!=null&&ncm.file!=null)ncm.file.delete();
             }
         }
         reportTitle=canceled>0?"歌单下载已取消":"歌单下载完成";
-        String subject="歌单「"+playlist.name+"」";
+        String subject="歌单「"+playlist.name+"」["+targetQuality.label+" → "+targetFormat.label+"]";
         if(playlist.declaredTotal>count)subject+="（共 "+playlist.declaredTotal+" 首，本次处理前 "+count+" 首）";
-        report=summary(subject,ok,exists,failed,canceled,failures);
+        report=summary(subject,ok,exists,failed,canceled,ncmCount,convertedCount,fallbackCount,lossyKeptCount,samples,failures);
     }
 
     private void doNcm(int gen,Intent intent)throws Exception{
@@ -208,6 +260,7 @@ public final class DownloadService extends Service {
         Files.Tree folder=new Files.Tree(getContentResolver(),tree);
         int ok=0,failed=0,canceled=0;
         ArrayList<String> failures=new ArrayList<>();
+        ArrayList<String> samples=new ArrayList<>();
         for(int i=0;i<uris.size();i++){
             if(gen!=generation||CANCEL.get()){canceled=uris.size()-i;break;}
             Uri uri=uris.get(i);
@@ -222,6 +275,7 @@ public final class DownloadService extends Service {
                 Uri out=folder.write(name,Ncm.mime(result.ext),result.file);
                 addResult(saved(out,result.title,result.artist,result.album,result.durationMs,Library.NETEASE,result.ext));
                 ok++;
+                if(samples.size()<6)samples.add(shortName(result.title)+" → "+result.ext.toUpperCase(Locale.ROOT));
             }catch(Exception e){
                 failed++;failures.add(label+"："+friendly(e));
             }finally{
@@ -229,7 +283,7 @@ public final class DownloadService extends Service {
             }
         }
         reportTitle=canceled>0?"NCM 解密已取消":"NCM 解密完成";
-        report=summary("NCM 文件",ok,0,failed,canceled,failures);
+        report=summary("NCM 文件",ok,0,failed,canceled,ok,0,0,0,samples,failures);
     }
 
     private Song saved(Uri out,String title,String artist,String album,int durationMs,int origin,String ext){
@@ -248,15 +302,25 @@ public final class DownloadService extends Service {
         return song;
     }
 
-    private static String summary(String subject,int ok,int exists,int failed,int canceled,ArrayList<String> failures){
+    private static String summary(String subject,int ok,int exists,int failed,int canceled,
+                                  int ncmCount,int convertedCount,int fallbackCount,int lossyKeptCount,
+                                  ArrayList<String> samples,ArrayList<String> failures){
         StringBuilder b=new StringBuilder();
         b.append(subject).append("：成功 ").append(ok).append(" 首");
+        if(ncmCount>0)b.append("，自动解 NCM ").append(ncmCount).append(" 首");
+        if(convertedCount>0)b.append("，格式转换 ").append(convertedCount).append(" 首");
+        if(fallbackCount>0)b.append("，音质回退 ").append(fallbackCount).append(" 首");
+        if(lossyKeptCount>0)b.append("，保留有损未伪升 ").append(lossyKeptCount).append(" 首");
         if(exists>0)b.append("，已存在 ").append(exists).append(" 首");
         if(failed>0)b.append("，失败 ").append(failed).append(" 首");
         if(canceled>0)b.append("，未处理 ").append(canceled).append(" 首");
         b.append("。\n文件已保存到所选文件夹并加入资料库。");
+        if(!samples.isEmpty()){
+            b.append("\n\n输出示例：\n");
+            for(String s:samples)b.append("· ").append(s).append('\n');
+        }
         if(!failures.isEmpty()){
-            b.append("\n\n未完成：\n");
+            b.append("\n未完成：\n");
             for(int i=0;i<Math.min(8,failures.size());i++)b.append("· ").append(failures.get(i)).append('\n');
             if(failures.size()>8)b.append("… 另有 ").append(failures.size()-8).append(" 首\n");
         }

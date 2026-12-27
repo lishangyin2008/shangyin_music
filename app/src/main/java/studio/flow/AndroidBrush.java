@@ -2,6 +2,7 @@ package studio.flow;
 import android.graphics.*;
 import android.text.*;
 import android.content.Context;
+import android.util.LruCache;
 import java.util.HashMap;
 import java.io.*;
 
@@ -10,6 +11,7 @@ final class AndroidBrush extends Brush {
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     final TextPaint tp=new TextPaint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
     final HashMap<String,Path> cache=new HashMap<>();
+    final LruCache<Bitmap,BitmapShader> shaderCache=new LruCache<>(24);
     final Path clipper=new Path();
     final Bitmap covers;
     final BitmapShader shader;
@@ -25,7 +27,7 @@ final class AndroidBrush extends Brush {
     void save(){cv.save();}
     void saveAlpha(float x,float y,float w,float h,float alpha){
         int a=Math.max(0,Math.min(255,Math.round(alpha*255f)));
-        if(a>=254){cv.save();return;}
+        if(a>=253){cv.save();return;}
         cv.saveLayerAlpha(x,y,x+w,y+h,a);
     }
     void restore(){cv.restore();}
@@ -48,10 +50,11 @@ final class AndroidBrush extends Brush {
         cv.drawRoundRect(x,y,x+w,y+h,r,r,p);
     }
     void glow(float x,float y,float r,int c){
+        if(r<=0||(c>>>24)==0)return;
         paint(-1,0);p.setShader(new RadialGradient(x,y,r,c,c&0xffffff,Shader.TileMode.CLAMP));cv.drawCircle(x,y,r,p);
     }
     void gradient(float x,float y,float w,float h,float r,int a,int b){
-        if(h<=0)return;
+        if(w<=0||h<=0)return;
         paint(-1,0);p.setShader(new LinearGradient(x,y,x,y+h,a,b,Shader.TileMode.CLAMP));
         cv.drawRoundRect(x,y,x+w,y+h,r,r,p);
     }
@@ -70,7 +73,9 @@ final class AndroidBrush extends Brush {
             }
             float factor=Math.max(w/b.getWidth(),h/b.getHeight());
             matrix.setScale(factor,factor);matrix.postTranslate(x+(w-b.getWidth()*factor)/2,y+(h-b.getHeight()*factor)/2);
-            image=new BitmapShader(b,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
+            BitmapShader cached=shaderCache.get(b);
+            if(cached==null){cached=new BitmapShader(b,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);shaderCache.put(b,cached);}
+            image=cached;
         }else{
             float half=covers.getWidth()/2f,k=Math.max(w,h)/(half-6f);
             matrix.setScale(k,k);matrix.postTranslate(x+w/2-k*half*(id%2+.5f),y+h/2-k*half*(id/2+.5f));
@@ -93,7 +98,7 @@ final class AndroidBrush extends Brush {
         paint(color,t*24/size);cv.drawPath(shape,p);restore();
     }
     void text(String s,float x,float y,float size,boolean bold,int c,int align,float width){
-        if(width<1)return;
+        if(width<1||(c>>>24)==0)return;
         tp.setTypeface(bold?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);tp.setTextSize(size);tp.setColor(c);
         tp.setTextAlign(align==0?Paint.Align.LEFT:align==1?Paint.Align.CENTER:Paint.Align.RIGHT);
         CharSequence text=TextUtils.ellipsize(s,tp,width,TextUtils.TruncateAt.END);

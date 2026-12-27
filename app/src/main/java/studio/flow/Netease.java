@@ -33,6 +33,8 @@ final class Netease {
     static final class Source {
         String url = "";
         String level = "";
+        String type = "";
+        boolean fellBack;
         long size;
         int br;
     }
@@ -131,11 +133,18 @@ final class Netease {
     }
 
     static Source resolve(Track track, String cookie) throws IOException {
+        return resolve(track, cookie, DownloadOptions.Quality.EXHIGH, DownloadOptions.Format.ORIGINAL);
+    }
+
+    static Source resolve(Track track, String cookie,
+                          DownloadOptions.Quality quality, DownloadOptions.Format format) throws IOException {
         boolean trialSeen = false;
-        for (String level : new String[]{"exhigh", "standard"}) {
+        List<DownloadOptions.RequestSpec> plan = DownloadOptions.requestPlan(quality, format);
+        String targetLevel = quality == null ? DownloadOptions.Quality.EXHIGH.apiLevel : quality.apiLevel;
+        for (DownloadOptions.RequestSpec spec : plan) {
             String ids = URLEncoder.encode("[" + track.id + "]", "UTF-8");
             JSONObject root = json(BASE + "/api/song/enhance/player/url/v1?ids=" + ids
-                    + "&level=" + level + "&encodeType=mp3", cookie);
+                    + "&level=" + spec.level + "&encodeType=" + spec.encodeType, cookie);
             JSONArray data = root.optJSONArray("data");
             if (data == null || data.length() == 0) continue;
             JSONObject item = data.optJSONObject(0);
@@ -147,7 +156,9 @@ final class Netease {
             if (!url.startsWith("https://")) continue;
             Source source = new Source();
             source.url = url;
-            source.level = item.optString("level", level);
+            source.level = item.optString("level", spec.level);
+            source.type = item.optString("type", spec.encodeType).toLowerCase(Locale.ROOT);
+            source.fellBack = !source.level.equalsIgnoreCase(targetLevel);
             source.size = item.optLong("size", 0);
             source.br = item.optInt("br", 0);
             return source;

@@ -26,6 +26,9 @@ public final class Main extends Activity {
     final ArrayList<Integer> pendingCopies=new ArrayList<>();
     final ArrayList<Uri> pendingNcm=new ArrayList<>();
     String pendingPlaylist="",pendingCookie="";
+    DownloadOptions.Quality pendingQuality=DownloadOptions.Quality.EXHIGH;
+    DownloadOptions.Format pendingFormat=DownloadOptions.Format.ORIGINAL;
+    boolean pendingAutoNcm=true;
     private final Runnable clearStatus=()->{if(ui!=null&&canvas!=null){ui.status="";canvas.syncTargets();}};
     final Runnable downloadTick=new Runnable(){public void run(){
         main.removeCallbacks(this);
@@ -74,6 +77,9 @@ public final class Main extends Activity {
         if(state!=null){
             if(state.containsKey("outgoing"))pendingCopies.addAll(state.getIntegerArrayList("outgoing"));
             pendingPlaylist=state.getString("pendingPlaylist","");
+            pendingQuality=DownloadOptions.Quality.fromKey(state.getString("pendingQuality","exhigh"));
+            pendingFormat=DownloadOptions.Format.fromKey(state.getString("pendingFormat","original"));
+            pendingAutoNcm=state.getBoolean("pendingAutoNcm",true);
             ArrayList<String> ncmUris=state.getStringArrayList("pendingNcm");
             if(ncmUris!=null)for(String s:ncmUris)pendingNcm.add(Uri.parse(s));
         }
@@ -88,8 +94,11 @@ public final class Main extends Activity {
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);
         out.putIntegerArrayList("outgoing",pendingCopies);
-        // 仅保存歌单链接与文档 URI；敏感 Cookie 绝不写入 Bundle 或磁盘。
+        // 仅保存歌单链接、下载偏好与文档 URI；敏感 Cookie 绝不写入 Bundle 或磁盘。
         if(!pendingPlaylist.isEmpty())out.putString("pendingPlaylist",pendingPlaylist);
+        out.putString("pendingQuality",pendingQuality.apiLevel);
+        out.putString("pendingFormat",pendingFormat.key);
+        out.putBoolean("pendingAutoNcm",pendingAutoNcm);
         if(!pendingNcm.isEmpty()){
             ArrayList<String> uris=new ArrayList<>(pendingNcm.size());
             for(Uri u:pendingNcm)uris.add(u.toString());
@@ -199,20 +208,80 @@ public final class Main extends Activity {
     }
     void playlistPrompt(){
         float d=getResources().getDisplayMetrics().density;
+        ScrollView scroll=new ScrollView(this);
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding((int)(20*d),(int)(6*d),(int)(20*d),0);
-        TextView tip=new TextView(this);tip.setText("粘贴网易云歌单链接（分享文本和歌单 ID 也可以）");tip.setTextSize(13);tip.setTextColor(Studio.SECOND);
+        box.setPadding((int)(20*d),(int)(8*d),(int)(20*d),(int)(4*d));
+        scroll.addView(box);
+
+        TextView tip=new TextView(this);
+        tip.setText("粘贴网易云歌单链接（支持分享文本和歌单 ID）");
+        tip.setTextSize(13);tip.setTextColor(Studio.SECOND);
+        box.addView(tip);
+
+        LinearLayout linkRow=new LinearLayout(this);linkRow.setOrientation(LinearLayout.HORIZONTAL);
         EditText link=new EditText(this);link.setSingleLine(true);link.setHint("https://music.163.com/playlist?id=…");
-        link.setTextColor(Studio.WHITE);link.setHintTextColor(Studio.SECOND);link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
-        EditText cookie=new EditText(this);cookie.setSingleLine(true);cookie.setHint("登录 Cookie（可选，MUSIC_U=…）");
+        link.setTextColor(Studio.WHITE);link.setHintTextColor(Studio.SECOND);
+        link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+        if(!pendingPlaylist.isEmpty())link.setText(pendingPlaylist);
+        LinearLayout.LayoutParams linkLp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1f);
+        linkRow.addView(link,linkLp);
+
+        Button pasteBtn=new Button(this);pasteBtn.setText("粘贴");pasteBtn.setAllCaps(false);pasteBtn.setTextColor(Studio.BLUE);
+        pasteBtn.setBackgroundColor(0);
+        pasteBtn.setOnClickListener(v->{
+            ClipboardManager cm=getSystemService(ClipboardManager.class);
+            if(cm!=null&&cm.hasPrimaryClip()&&cm.getPrimaryClip().getItemCount()>0){
+                CharSequence clip=cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                if(clip!=null)link.setText(clip.toString().trim());
+            }
+        });
+        linkRow.addView(pasteBtn);
+        box.addView(linkRow);
+
+        EditText cookie=new EditText(this);cookie.setSingleLine(true);cookie.setHint("登录 Cookie（可选，MUSIC_U=…，仅存内存）");
         cookie.setTextColor(Studio.WHITE);cookie.setHintTextColor(Studio.SECOND);
-        box.addView(tip);box.addView(link);box.addView(cookie);
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("下载网易云歌单").setView(box)
+        box.addView(cookie);
+
+        TextView qLabel=new TextView(this);qLabel.setText("下载音质（最高可用档，无权限自动向下回退）");
+        qLabel.setTextSize(13);qLabel.setTextColor(Studio.SECOND);qLabel.setPadding(0,(int)(12*d),0,(int)(2*d));
+        box.addView(qLabel);
+        Spinner qualitySpinner=new Spinner(this);
+        ArrayAdapter<String> qAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,DownloadOptions.Quality.labels());
+        qualitySpinner.setAdapter(qAdapter);
+        qualitySpinner.setSelection(pendingQuality.ordinal());
+        box.addView(qualitySpinner);
+
+        TextView fLabel=new TextView(this);fLabel.setText("输出格式（不匹配时自动转码，无损不伪升）");
+        fLabel.setTextSize(13);fLabel.setTextColor(Studio.SECOND);fLabel.setPadding(0,(int)(10*d),0,(int)(2*d));
+        box.addView(fLabel);
+        Spinner formatSpinner=new Spinner(this);
+        ArrayAdapter<String> fAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,DownloadOptions.Format.labels());
+        formatSpinner.setAdapter(fAdapter);
+        formatSpinner.setSelection(pendingFormat.ordinal());
+        box.addView(formatSpinner);
+
+        CheckBox autoNcm=new CheckBox(this);
+        autoNcm.setText("下载到 NCM 时自动解密并输出所选格式");
+        autoNcm.setTextColor(Studio.WHITE);autoNcm.setTextSize(13);
+        autoNcm.setChecked(pendingAutoNcm);
+        autoNcm.setPadding(0,(int)(10*d),0,0);
+        box.addView(autoNcm);
+
+        TextView hint=new TextView(this);
+        hint.setText("提示：无损 / Hi-Res / 臻音 / 超清母带通常需要填写会员 Cookie。输出 MP3 时会写入 UTF-16 中文标签。");
+        hint.setTextSize(11.5f);hint.setTextColor(Studio.SECOND);hint.setPadding(0,(int)(6*d),0,(int)(4*d));
+        box.addView(hint);
+
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("下载网易云歌单").setView(scroll)
             .setNegativeButton("取消",null).setPositiveButton("下一步：选择文件夹",null).create();
         dialog.setOnShowListener(x->dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String text=link.getText().toString().trim();
             if(PlaylistLink.playlistId(text)<0){Toast.makeText(this,"请粘贴有效的网易云歌单链接",Toast.LENGTH_SHORT).show();return;}
-            pendingPlaylist=text;pendingCookie=cookie.getText().toString();
+            pendingPlaylist=text;
+            pendingCookie=cookie.getText().toString();
+            pendingQuality=DownloadOptions.Quality.values()[qualitySpinner.getSelectedItemPosition()];
+            pendingFormat=DownloadOptions.Format.values()[formatSpinner.getSelectedItemPosition()];
+            pendingAutoNcm=autoNcm.isChecked();
             dialog.dismiss();pick(6);
         }));
         dialog.show();
@@ -306,8 +375,11 @@ public final class Main extends Activity {
             if(one==null||pendingPlaylist.isEmpty())return;
             keepTree(one);
             String playlist=pendingPlaylist,cookie=pendingCookie;
+            DownloadOptions.Quality q=pendingQuality;
+            DownloadOptions.Format f=pendingFormat;
+            boolean autoNcm=pendingAutoNcm;
             pendingPlaylist="";pendingCookie="";
-            if(!DownloadService.startPlaylist(this,playlist,cookie,one)){notice("已有下载任务正在进行");return;}
+            if(!DownloadService.startPlaylist(this,playlist,cookie,one,q,f,autoNcm)){notice("已有下载任务正在进行");return;}
             askNotify();main.removeCallbacks(downloadTick);downloadTick.run();return;
         }
         if(code==7){

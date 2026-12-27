@@ -1,15 +1,17 @@
 package studio.flow;
 
 /**
- * 纯 Java 二阶阻尼弹簧与缓动工具（无 Android 依赖，供端上 120Hz 动画与桌面预览共用）。
- * 采用固定小步长子迭代，保证 60/90/120Hz 与偶发掉帧下均稳定收敛不发散。
+ * 纯 Java 二阶阻尼弹簧与缓动工具（无 Android 依赖，供端上 120Hz Choreographer 与桌面预览共用）。
+ * 支持与 iOS SwiftUI .spring(response:dampingFraction:) 完全等价的物理参数推导，
+ * 采用固定小步长子迭代保证任意刷新率（60/90/120Hz）下均稳定收敛、无时间抖动。
  */
 final class Spring {
-    static final float STIFF_SNAPPY = 520f, DAMP_SNAPPY = 34f;
-    static final float STIFF_CARD = 360f, DAMP_CARD = 27f;
-    static final float STIFF_SHEET = 390f, DAMP_SHEET = 33f;
-    static final float STIFF_SMOOTH = 210f, DAMP_SMOOTH = 26f;
-    static final float STIFF_PRESS = 680f, DAMP_PRESS = 36f;
+    // 兼容旧常量：按 Apple Fluid 标准曲线调优，利落跟手、无僵硬卡顿与黏糊拖尾
+    static final float STIFF_SNAPPY = 438f, DAMP_SNAPPY = 34.3f;  // response 0.30, damping 0.82
+    static final float STIFF_CARD = 341f, DAMP_CARD = 32.5f;      // response 0.34, damping 0.88
+    static final float STIFF_SHEET = 273f, DAMP_SHEET = 29.8f;    // response 0.38, damping 0.90
+    static final float STIFF_SMOOTH = 195f, DAMP_SMOOTH = 27.9f;  // response 0.45, damping 1.00
+    static final float STIFF_PRESS = 815f, DAMP_PRESS = 44.5f;    // response 0.22, damping 0.78
 
     float value;
     float target;
@@ -28,6 +30,20 @@ final class Spring {
         this.stiffness = stiffness;
         this.damping = damping;
         this.eps = eps;
+    }
+
+    /** 按 SwiftUI/UIKit 标准 (response 秒, dampingRatio) 构建物理弹簧。 */
+    static Spring fromResponse(float initial, float response, float dampingRatio, float eps) {
+        float omega = (float) (2.0 * Math.PI / Math.max(0.05f, response));
+        float k = omega * omega;
+        float c = 2f * dampingRatio * omega;
+        return new Spring(initial, k, c, eps);
+    }
+
+    void setResponse(float response, float dampingRatio) {
+        float omega = (float) (2.0 * Math.PI / Math.max(0.05f, response));
+        this.stiffness = omega * omega;
+        this.damping = 2f * dampingRatio * omega;
     }
 
     void snap(float v) {
@@ -50,14 +66,14 @@ final class Spring {
     }
 
     boolean settled() {
-        return Math.abs(value - target) <= eps && Math.abs(velocity) <= eps;
+        return Math.abs(value - target) <= eps && Math.abs(velocity) <= eps * 1.5f;
     }
 
     /** 推进弹簧 dt 秒；返回 true 表示仍在运动。 */
     boolean step(float dt) {
         if (dt <= 0f) return !settled();
-        float remaining = Math.min(dt, 0.05f);
-        final float maxStep = 1f / 240f;
+        float remaining = Math.min(dt, 0.04f);
+        final float maxStep = 1f / 360f;
         while (remaining > 0f) {
             float h = Math.min(remaining, maxStep);
             float force = -stiffness * (value - target);

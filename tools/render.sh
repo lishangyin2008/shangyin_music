@@ -4,11 +4,11 @@ cd "$(dirname "$0")/.."
 mkdir -p out/check
 sourceDir=app/src/main/java/studio/flow
 mapfile -t MATCH_SRCS < <(find "$sourceDir/match" -type f -name '*.java' | sort)
-SRCS=("$sourceDir"/{Spring,Studio,Library,Icons,Brush,Ncm,PlaylistLink}.java "${MATCH_SRCS[@]}" tools/Preview.java tests/*Test.java)
+SRCS=("$sourceDir"/{Spring,Studio,Library,Icons,Brush,Ncm,PlaylistLink,DownloadOptions,Mp3Encoder}.java "${MATCH_SRCS[@]}" tools/Preview.java tests/*Test.java)
 if [[ -n "${ECJ:-}" ]]; then
-  java -jar "$ECJ" -17 -encoding UTF-8 -d out/check "${SRCS[@]}"
+  java -jar "$ECJ" -17 -encoding UTF-8 -cp app/libs/jump3r-1.0.5.jar -d out/check "${SRCS[@]}"
 else
-  java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d out/check "${SRCS[@]}"
+  java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -cp app/libs/jump3r-1.0.5.jar -d out/check "${SRCS[@]}"
 fi
-java -ea -Djava.awt.headless=true -cp out/check studio.flow.FlowTest
-java -Djava.awt.headless=true -cp out/check studio.flow.Preview "$@"
+java -ea -Djava.awt.headless=true -cp "out/check:app/libs/jump3r-1.0.5.jar" studio.flow.FlowTest
+java -Djava.awt.headless=true -cp "out/check:app/libs/jump3r-1.0.5.jar" studio.flow.Preview "$@"
