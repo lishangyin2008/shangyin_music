@@ -83,9 +83,28 @@ public final class FlowTest {
         ui.player=false;ui.tab=1;Preview.screen(ui,w,h,1);
         check(ui.at(110,26+90).equals("input"),"search");
     }
+    static void verifyInsets(int top,int bottom){
+        int w=412,h=892;
+        Studio ui=new Studio(new Library());
+        Preview brush=new Preview(new java.awt.image.BufferedImage(w,h,1).createGraphics());
+        try{
+            ui.draw(brush,w,h,top,bottom);
+            check(ui.at(w-42,top+29).equals("custom"),"header offset");
+            check(ui.nav==h-bottom-71,"dock offset");
+            check(ui.at(w/2,top-1).isEmpty(),"system status area");
+            check(ui.at(w/2,h-bottom+1).isEmpty(),"system navigation area");
+            for(int i=0;i<4;i++)
+                check(ui.at(21+(i+.5f)*(w-42)/4,ui.nav+24).equals("tab:"+i),"safe tab");
+            ui.player=true;ui.draw(brush,w,h,top,bottom);
+            check(ui.at(w-71,ui.nav+31).equals("queue"),"player respects navigation inset");
+        }finally{brush.g.dispose();}
+    }
     public static void main(String[] args)throws Exception{
         verifyData();Preview.covers=ImageIO.read(new File("app/src/main/assets/covers.png"));
         for(int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}})verifyLayout(size[0],size[1]);
+        verifyInsets(24,48);
+        verifyInsets(36,16);
+        verifyInsets(46,26);
         System.out.println("PASS "+checks+" assertions including five viewports");
     }
 }

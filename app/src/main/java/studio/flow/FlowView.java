@@ -17,21 +17,40 @@ final class FlowView extends View {
     String key;
     ValueAnimator animation;
     boolean seeking;
+    private final Rect visibleFrame=new Rect();
     FlowView(Main context,Studio state){
         super(context);activity=context;ui=state;
         brush=new AndroidBrush(context,ui.lib);
         scroller=new OverScroller(context);
         setClickable(true);
-        setOnApplyWindowInsetsListener((v,ins)->{
-            if(Build.VERSION.SDK_INT>=30){
-                Insets bars=ins.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-                head=bars.top;foot=bars.bottom;
-            }else{head=ins.getStableInsetTop();foot=ins.getStableInsetBottom();}
-            invalidate();return ins;
-        });
+        setOnApplyWindowInsetsListener((v,ins)->{invalidate();return ins;});
+    }
+    private void safeArea(){
+        // A View added after the playback service binds can miss the first insets
+        // dispatch. Use unconsumed root insets, independent of the parent view.
+        WindowInsets root=getRootWindowInsets();
+        if(root!=null&&Build.VERSION.SDK_INT>=30){
+            Insets bars=root.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            head=bars.top;foot=bars.bottom;
+        }else{
+            float density=getResources().getDisplayMetrics().density;
+            int limit=(int)(density*96);
+            int top=root==null?0:Math.max(root.getStableInsetTop(),root.getSystemWindowInsetTop());
+            int bottom=root==null?0:root.getStableInsetBottom();
+            if(root!=null&&root.getSystemWindowInsetBottom()<=limit)bottom=Math.max(bottom,root.getSystemWindowInsetBottom());
+            if(top==0||bottom==0){
+                getWindowVisibleDisplayFrame(visibleFrame);
+                if(visibleFrame.top<=limit)top=Math.max(top,visibleFrame.top);
+                int obscured=getHeight()-visibleFrame.bottom;
+                if(obscured<=limit)bottom=Math.max(bottom,obscured);
+            }
+            head=top>0?top:24*density;
+            foot=bottom>0?bottom:(Build.VERSION.SDK_INT==28?48:16)*density;
+        }
     }
     @Override protected void onDraw(Canvas cv){
         super.onDraw(cv);if(activity.media==null)return;
+        safeArea();
         float density=getResources().getDisplayMetrics().density;
         scale=Math.max(getWidth()/490f,Math.min(density,getWidth()/350f));
         if((getHeight()-head-foot)/scale<600)scale=Math.max(getWidth()/610f,(getHeight()-head-foot)/600);
