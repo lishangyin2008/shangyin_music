@@ -1,0 +1,73 @@
+# 工程交接手册
+
+适用版本 0.1.2　·　Android　·　2026-12-27
+
+接手先看 [SYNC.md](../SYNC.md) 与 [验证报告](QA.md)，再看 [策划书](PLAN.md) 和 [音源移植研究](PORTING.md)。请在现有项目上迭代，保持用户已有的收藏与首页布局。
+
+## 取代码与回传
+
+仓库为 [lishangyin2008/shangyin_music](https://github.com/lishangyin2008/shangyin_music)，主分支 main。首次使用已有权限的 GitHub 账号克隆。已有工程先检查工作区。如果有未提交的个人改动，单独保留，避免切换分支时覆盖。
+
+~~~bash
+git clone https://github.com/lishangyin2008/shangyin_music.git
+cd shangyin_music
+git status --short
+git fetch origin
+git log -5 --oneline
+git pull --ff-only origin main
+~~~
+
+每次从最新 main 新开功能分支，提交时只暂存选定文件。检查差异、构建和回归后常规推送。多人更新导致快进失败时先核对两边差异，禁止用强推覆盖另一方。合并前把 SYNC.md 里的版本、实测设备、已知问题和下一步一起更新。
+
+## 运行和打包
+
+使用 JDK 21 开发，Java 源级别 8，API 28 起，compileSdk 和 targetSdk 均为 35。仓库包含 Gradle 8.9 Wrapper 和 AGP 8.7.3。Android Studio 打开根目录即可导入，首次使用在线 Gradle 构建需要对应依赖。Windows 可在 PowerShell 执行 ./gradlew.bat :app:assembleDebug。标准调试包在 app/build/outputs/apk/debug 下。
+
+已验证的备用路径只使用安装好的 Android SDK、JDK、Bash、zip 和常用命令行工具。请把 ANDROID_HOME 指向有 platforms/android-35 和 build-tools/35.0.0 的 SDK 根目录。若同时设置 ANDROID_SDK_ROOT，脚本优先使用后者。
+
+~~~bash
+export ANDROID_HOME="$HOME/Android/Sdk"
+bash tools/build.sh
+bash tools/check-apk.sh
+bash tools/render.sh 1
+bash tools/motion.sh
+~~~
+
+- build.sh 将未压缩 MP3 放进 APK，便于 AssetFileDescriptor 按偏移读取。它使用 aapt2、javac、d8、zipalign、apksigner，生成 out/android/Flow.apk。
+- check-apk.sh 另需 Python 3。检查签名、对齐、包信息、权限白名单、资源内容与 MP3 的存储形式。发布时同时更新 Manifest、app/build.gradle 和脚本内的版本期望。
+- render.sh 运行 [FlowTest](../tests/FlowTest.java)，随后刷新 docs/ui 下的 8 张图。桌面需要 Noto Sans CJK SC。若字体环境不同，提交前逐张检视预览变化。
+- motion.sh 通过 FFmpeg 和 libx264 输出 out/Flow-Motion.mp4。脚本模拟动作时序，不能用它判断真实帧率或响应时间。
+
+## 签名与版本
+
+应用 ID 为 studio.flow.music，入口类 studio.flow.Main，服务 studio.flow.Playback。工程类在 studio.flow 包下，这是有意区分。
+
+命令行构建使用 FLOW_DEBUG_KEY，默认位于用户主目录 .android/flow-debug.jks，缺失时会生成新的测试密钥。预览证书仅供测试，仓库不保存私钥。本次构建环境没有持久托管承诺。Android Studio 默认调试签名可能不同。要保留应用数据覆盖升级，须使用同一包名、相同签名和不降低的版本号。**请勿为了装包直接卸载有收藏的版本**。当前还没有一键导出收藏，优先保留原始音频和清单，正式测试前应加入数据备份并设立由仓库所有者管理的签名。
+
+## 模块与数据路径
+
+以下源文件均在 [app/src/main/java/studio/flow](../app/src/main/java/studio/flow) 内。
+
+| 文件 | 责任 | 修改时优先检查 |
+| --- | --- | --- |
+| Main.java | Activity、绑定服务、输入法、系统文件选择与动作派发 | 导入回调晚到、旋转或进程重建、取消文件选择 |
+| FlowView.java | 手势判定、动画、惯性滚动、系统安全区 | 左右滑卡与拖进度互斥，子视图延后挂载也能读根窗口边距 |
+| Studio.java | 首页、底部播放栏、全屏、搜索、资料库、设备、弹层与点击区域 | 图形和点击区域同步变更，翻卡不改变 current 和 tab |
+| Brush.java、AndroidBrush.java、Icons.java | 设备绘制、路径、封面与文字截断 | 桌面预览与手机画面保持一致，暗色图片上文字仍可辨认 |
+| Library.java | 歌曲、来源、候选文件、匹配、CSV、收藏、队列和音质 | 版本歧义和仅清单状态，不能自动关联不确定录音 |
+| Files.java | 文档授权、媒体元数据、封面缓存与复制 | 不取全盘权限，目标文件同名跳过，失败只清理本次新建的文件 |
+| Playback.java | 前台服务、MediaSession、音频焦点和播放失败重试 | 旧回调不覆盖新曲，失焦、断开耳机、通知动作 |
+| State.java | 快照保存、恢复及异常回退 | 索引完整性、迁移前备份、空队列与无效 URI |
+
+可播放文件由系统文件选择器授予文档读取权。文件留在原位，应用持久化 content URI。外部移动文件或撤销授权可能使旧引用失效。应用私有 SharedPreferences 名为 library-v1，键为 snapshot。前四条是固定试听录音，其他录音按索引追加。deck、queue 和 history 引用索引，首版不支持直接删除、重排底层 songs 数组。最近播放最多 100 首。摄入大清单时需要评估界面线程上的索引与快照成本。
+
+## 下一次开发的顺序
+
+1. **持久化与迁移。** 用测试副本迁移至稳定录音 ID。先写新库并验证收藏、候选文件、首页、队列、历史的数量与关联，再切换读路径。旧快照暂存一版，崩溃重试要幂等。优先补收藏导入导出与用户主动解除误匹配。
+2. **手机和随身听。** 通过 [样例](../examples/README.md) 跑清单到真实文件的路径。专建空测试文件夹，传一首、重复传、再多选。检查实际播放、曲序和文件哈希。增加批次进度、取消、写完校验与失败重试。
+3. **可访问性和系统兼容。** 为自绘按钮补虚拟无障碍节点、焦点顺序、字体缩放和大触区，覆盖 Android 15/16、手势导航、三键导航及挖孔。锁屏播放按系统版本验证。
+4. **平台适配。** 先核实双方可提供的 SDK、包名绑定和可用能力。分平台做独立测试，保留纯本地模式。接口或测试凭证不齐时，继续以模拟元数据覆盖队列和权限错误。不要把账号、私钥或服务密钥写进提交。
+
+## 回退
+
+代码使用 git revert 撤销具体提交并重新测试。已经发出的 Android 包如果要回滚功能，用相同签名和更高 versionCode 构建修复版。先确认旧代码可以读当前数据格式。保留旧快照，避免降级安装或清空应用数据。故障报告只保留 Android 版本、操作顺序、匿名错误类型和软件版本，移除完整 URI、用户歌名、账户和日志令牌。
