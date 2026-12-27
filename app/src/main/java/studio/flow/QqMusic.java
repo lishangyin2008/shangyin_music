@@ -220,7 +220,12 @@ final class QqMusic {
         String url = "https://c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg?cid=205360838&ct=20&userid="
             + URLEncoder.encode(uin, "UTF-8") + "&reqfrom=1&reqtype=0&format=json";
         String body = getText(url, safeCookie);
-        JSONObject root = new JSONObject(body);
+        JSONObject root;
+        try {
+            root = new JSONObject(body);
+        } catch (JSONException e) {
+            throw new IOException("QQ 音乐歌单响应无法解析", e);
+        }
         JSONObject data = root.optJSONObject("data");
         if (data == null) return Collections.emptyList();
         ArrayList<RemotePlaylist> out = new ArrayList<>();
