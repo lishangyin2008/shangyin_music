@@ -1,6 +1,6 @@
 # 同步与接手记录
 
-更新于 2026-12-27　·　Android 0.2.2　·　主分支 main
+更新于 2026-12-27　·　Android 0.3.0（ShangyinMusic）　·　主分支 main
 
 **接手入口**　[工程交接](docs/HANDOFF.md)　[验证报告](docs/QA.md)　[策划书](docs/PLAN.md)　[移植研究](docs/PORTING.md)　[清单样例](examples/README.md)　[素材与隐私](NOTICES.md)
 
@@ -8,10 +8,9 @@
 
 | 项目 | 现状 |
 | --- | --- |
-| 仓库 | lishangyin2008/shangyin_music，私有。主分支保留本代代码、图稿、动效、样例、GitHub Actions 云编译工作流与脚本 |
-| 主包 | [从 README 下载](README.md) · Flow-0.2.2.apk，`studio.flow.music`，`versionCode 6`，Android 9 起，云编译临时测试签名（与旧版不同，全新安装不受影响）。文件摘要见验证报告 |
-| 动画与视觉 | **0.2.2 重构为 `Choreographer` 纳秒级 vsync + 连续 `deckPos` 浮点游标 + `UIScrollView` 投影惯性 + 零 `clipPath` + `BitmapShader` 缓存 + 60 fps 动效视频**，双向滑卡与背景色温实时融合无缝丝滑 |
-| 下载、解密与转码 | **0.2.2 歌单下载弹窗新增一键粘贴、6 档音质（标准 128k / 极高 320k / 无损 FLAC / Hi-Res / 高清臻音 / 超清母带）、5 种输出格式（原格式 / MP3 / M4A / FLAC / WAV）与自动 NCM 解密开关（默认开启）**；内置纯 Java `jump3r` MP3 编码（含 UTF-16 中文 ID3v2.3）及原生 `MediaCodec` M4A/WAV 转码；有损源不伪升无损 |
+| 品牌与主包 | **ShangyinMusic**（原 Flow / 流音），全新猫耳耳机自适应图标；[从 README 下载](README.md) · Flow-0.3.0.apk，`studio.flow.music`，`versionCode 7`，Android 9 起，云编译临时测试签名 |
+| 动效与手感 | **彻底移除长按选中/浮起**；按下轻缩、松手 Q 弹回弹、零等待直接滑动；底部播放器**卡片式跃入展开**（共享封面飞跃放大）、**左/右滑换歌连续横向动画**、**全按钮欠阻尼弹性动效**、60 fps 动效视频 |
+| 接口、账号与歌单 | **新增双平台账号绑定页（`AuthManager` 支持 Keystore 加密记住或仅内存）、独立 `QqMusic.java` 与 `Netease.provider()`、`UnifiedSearch` 同时搜索网易云 & QQ 音乐并智能合并、自建歌单 CRUD（创建/重命名/删除/加歌/播放）与 `Playback` 自动音源切换** |
 | 双平台匹配 | 新增独立子包 `studio.flow.match.TrackMatcher`，支持多歌手分隔符、`feat.` 剥离、繁简对照、版本词强守卫、时长梯度分级与批量对账报告，已接入 `Library.add` 与 `Library.previewImport` |
 | 音乐与下载 | 4 段原创试听、本地导入、混合队列、收藏（含 `snapshot_backup` 防清空备份）、音质偏好；网易云歌单批量下载（含 Android 15 `onTimeout`、取消动作、`platform:trackId` 防重下、跨站重定向剥离 Cookie）与 NCM 解密 |
 | 设备 | 选取目录后原样复制已导入的 MP3，跳过目标同名文件，不转码。真实 OTG 设备待测 |
@@ -30,13 +29,12 @@
 | [26b7dda](https://github.com/lishangyin2008/shangyin_music/commit/26b7dda) | 0.1.2 README 下载入口与发布；0.2.0 改动基线 |
 | [db49ddf](https://github.com/lishangyin2008/shangyin_music/commit/db49ddf) | **0.2.0 安装包源码基线**：网易云歌单下载与 NCM 解密 |
 | [befab63](https://github.com/lishangyin2008/shangyin_music/commit/befab63) | **0.2.1** Bug 修复、苹果式阻尼动画、长按浮起滑卡、增强液态玻璃、`TrackMatcher` 引擎与 GitHub Actions 云编译 |
-| feat/0.2.2-fluid-options | **0.2.2** 纳秒级 `Choreographer` 连续 `deckPos` 动画、性能去 `clipPath`、60 fps 动效、6 档音质 × 5 种输出格式与自动 NCM 解密转码（纯 Java `jump3r` MP3） |
-
-0.2.2 新增 `app/libs/jump3r-1.0.5.jar`（LGPL）、`DownloadOptions.java`、`Mp3Encoder.java`、`AudioTranscoder.java`；重构 `Spring.java`、`Studio.java`、`FlowView.java`、`AndroidBrush.java`、`Walkthrough.java`；扩展 `Netease.java`、`DownloadService.java`、`Main.java`、`FlowTest.java` 与构建脚本。
+| [24fd9e6](https://github.com/lishangyin2008/shangyin_music/commit/24fd9e6) | **0.2.2** `Choreographer` 连续动画、6 档音质 × 5 种格式与自动 NCM 解密转码 |
+| feat/0.3.0-shangyin-music | **0.3.0** 更名 **ShangyinMusic** & 新猫耳耳机图标、去长按弹性滑卡、卡片式跃入展开、左滑换歌动画、全按钮弹性、`AuthManager`、双平台同时搜索、自建歌单与自动换源播放 |
 
 ## 最近一次回归
 
-0.2.2 云编译验证（GitHub Actions Run `52056707616`）：`FlowTest` **356 项断言通过**（含纯 Java `jump3r` 真实编码 0.5s 立体声 MP3 与中文 ID3v2.3 标签、6 档音质 × 5 种格式计划、连续 `deckPos` 双向插值与背景色温实时融合）；APK（8,381,209 字节）通过签名、对齐、权限、素材与 MP3 存储检查；已刷新 8 张预览图与 60 fps 动效视频并目检中间帧。**0.2.2 尚未在 Android 真机或模拟器安装运行**，S23 Ultra 120Hz 触控观感、在线下载与转码耗时/发热、M4A/WAV 输出及随身听中文 ID3 显示待实测。
+0.3.0 云编译验证（GitHub Actions Run `52060353807`）：`FlowTest` **376 项断言通过**（含双平台搜索合并保留双 ID、自建歌单 CRUD、卡片跃入展开与左滑换歌帧绘制）；APK（8,459,616 字节）通过签名、对齐、权限、自适应图标与未压缩 MP3 检查；已刷新 8 张预览图、60 fps 动效视频并目检跃入展开与换歌中间帧。**0.3.0 尚未在 Android 真机或模拟器安装运行**。
 
 ## 当前优先级
 

@@ -1,6 +1,6 @@
 # 工程交接手册
 
-适用版本 0.2.2　·　Android　·　2026-12-27
+适用版本 0.3.0（ShangyinMusic）　·　Android　·　2026-12-27
 
 接手先看 [SYNC.md](../SYNC.md) 与 [验证报告](QA.md)，再看 [策划书](PLAN.md) 和 [音源移植研究](PORTING.md)。请在现有项目上迭代，保持用户已有的收藏与首页布局。
 
@@ -77,6 +77,9 @@ README 第一屏放置 GitHub 下载直链和相对文件链接。使用仓库�
 | DownloadOptions.java | 歌单下载 6 档音质、5 种输出格式与回退策略 | MP3 优先原生流、FLAC 不假升无损、格式维度去重键 |
 | Mp3Encoder.java | 纯 Java MP3 编码（封装 `jump3r` `mp3/` + `mpg/`）与 UTF-16LE ID3v2.3 中文标签 | 剔除 `lowlevel/` 以兼容 Android、96kHz 自动降采样至 48kHz |
 | AudioTranscoder.java | `MediaExtractor` + `MediaCodec` 解码并转码为 MP3 / M4A(AAC) / WAV(PCM) | 拒绝 DRM 保护流、支持取消与临时文件清理 |
+| auth/AuthManager.java | 双平台账号绑定管理（内存模式 / Android Keystore AES-GCM 加密记住） | 脱敏显示、凭证不落日志、加密失败自动退回内存 |
+| provider/OnlineTrack.java、MusicProvider.java、UnifiedSearch.java | 统一在线歌曲模型、平台接口契约与双平台并发搜索合并 | `TrackMatcher` 智能合并保留双方 ID、单端故障不阻塞另一端 |
+| QqMusic.java | 独立 QQ 音乐接口模块（链接解析、Cookie 归一化、公开检索、`vkey` 直链尝试） | 无版权/受限诚实报错并交给自动换源，不泄露 Cookie |
 
 ### 0.2.0 下载与解密数据流
 

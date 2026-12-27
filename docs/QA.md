@@ -1,8 +1,34 @@
 # 验证报告
 
-最新：Flow-0.2.2.apk（versionCode 6，2026-12-27，GitHub Actions 云编译 Run `52056707616`）。0.2.1 / 0.2.0 / 0.1.2 的历史验证与模拟器记录保留在下文。
+最新：Flow-0.3.0.apk（**ShangyinMusic**，`versionCode 7`，2026-12-27，GitHub Actions 云编译 Run `52060353807`）。0.2.2 / 0.2.1 / 0.2.0 / 0.1.2 历史验证保留在下文。
 
-## 0.2.2 云编译与验证
+## 0.3.0 云编译与验证
+
+| 检查 | 结果 |
+| --- | --- |
+| 源码基线 | `main` `24fd9e6` + 分支 `feat/0.3.0-shangyin-music`（`dbe31e5`） |
+| 构建环境 | GitHub Actions `ubuntu-latest`（Run `52060353807`）；Temurin JDK 21、Android SDK Platform 35、Build Tools 35.0.0、`fonts-noto-cjk`、`ffmpeg` |
+| APK | 8,459,616 字节（`8.1 MiB`），应用名 `ShangyinMusic`，包名 `studio.flow.music`，`versionCode 7`，`versionName 0.3.0`，`minSdk 28`，`targetSdk 35`，入口 `studio.flow.Main`，自适应图标 `res/mipmap-anydpi-v26/ic_launcher.xml`（全密度 `mdpi`–`xxxhdpi` + 纯黑背景） |
+| 权限与签名 | 仅保留 `INTERNET`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS`；`apksigner`、`zipalign -c 4`、`check-apk.sh` 全绿通过 |
+| 逻辑、搜索与歌单测试 | `FlowTest` 报告 **376 个断言通过**（较 0.2.2 新增 20 项）：覆盖 `UnifiedSearch.merge` 双平台同曲合并保留双方 `neteaseId` + `qqMid` 且隔离 `Live`、在线条目可播放但不可作为本地 MP3 导出、自建歌单创建/加歌/移除/重命名/删除、账号按钮命中、跃入展开中间帧（`0.12/0.45/0.82`）与左滑换歌帧绘制零崩溃 |
+| 预览与动效 | 云端刷新 `docs/ui` 8 张 2x 预览图及 **60 fps** 动效演示 `docs/ui/motion.mp4`（2,656,581 字节）；已目检 `home.png`、`search.png`、`library.png`、`mid-morph.png`（卡片跃入展开）、`mid-track.png`（左滑换歌滑入），排版清晰、无错位 |
+| 未验证 | 0.3.0 尚未在 Android 真机（Galaxy S23 Ultra）或模拟器安装实测；真实网络下网易云与 QQ 音乐公开搜索接口风控/返回、在线直链播停及自动切换、Keystore 加密记住凭证、桌面 One UI 圆角遮罩下新图标实际观感及 120Hz 手感均待实测 |
+
+**Flow-0.3.0.apk SHA-256**
+
+~~~
+0a4cd9251a1618a2ea23c69dccb214524a20fee744a9edb8eb4c11d733c70ee4
+~~~
+
+**0.3.0 云编译临时签名证书 SHA-256**
+
+~~~
+235782b2747bd8d2e633617b84e3a8e1f0b4d95b9570d995cee273a801b2ccb7
+~~~
+
+该证书由云端临时生成，与旧版不同，不能直接覆盖安装；全新安装不受影响。如需固定签名持续覆盖升级，请在仓库 Secrets 配置 `FLOW_KEYSTORE_BASE64`、`FLOW_KEYSTORE_PASS`、`FLOW_KEY_ALIAS`、`FLOW_KEY_PASS`。
+
+## 0.2.2 历史验证
 
 | 检查 | 结果 |
 | --- | --- |
