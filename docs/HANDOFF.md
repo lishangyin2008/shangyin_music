@@ -1,6 +1,14 @@
-# 接手商隐音乐 0.8.2
+# 接手商隐音乐 0.8.3
 
-从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，versionCode 14，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8.0 正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
+从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，versionCode 15，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8.0 或 0.8.2 正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
+
+## 0.8.3 交接
+
+- 网易云歌单按原始 ID 顺序立即提供已知前缀，最多 64 首。PageWindow 为歌单浏览安排最多 3 批同时在途的详情请求，每批最多 120 首，按顺序交给主线程。下载服务保持串行。最近 4096 条元数据只在当前账号会话的内存中复用，手动刷新时重置。
+- NetworkGate.Scope 将取消信号传到分页线程，后台断开对应连接。离线切换仍会让上一代网络任务失效。切换账号以 AuthManager 的内存修订号为准。
+- CoverLoader 分配两个 8 MiB 内存池，AndroidBrush 保留最多 4 MiB 可见小图。播放稳定后等待 1.8 秒，按顺序模式预读下一首封面和歌词。只在网络允许时发起，切歌和退出清理旧任务。
+- CollectionView 管理唱片抽屉的弹簧、曲目与点击区域，FlowView 和桌面演示共用动画。重新归组时清空展开状态。专辑按歌手与专辑名归组，缺少专辑名的歌曲按单曲处理。
+- tools/smoke-api28.sh 使用 0.8.0、0.8.2、当前版三个正式包。tools/benchmark.sh 最后一项是固定延迟模拟，报告时应标明测试条件。
 
 ## 0.8.2 交接
 

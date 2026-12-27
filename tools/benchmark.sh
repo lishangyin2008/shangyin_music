@@ -10,3 +10,8 @@ for name in QualityPlan SoundProfile LyricStage SoundPanel WidePlayer PlayerScen
 done
 java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d "$tmp" "$src"/{Spring,Theme,Lyrics,Listening,CollectionView,DownloadQueue,Studio,Library,Brush,Icons,DownloadOptions}.java "${deps[@]}" tools/Bench.java
 java -Xms256m -Xmx512m -cp "$tmp" studio.flow.Bench
+
+if [[ -f "$src/PageWindow.java" ]]; then
+    java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d "$tmp" "$src"/{PageWindow,NetworkGate}.java tools/PageMeasurement.java
+    java -cp "$tmp" studio.flow.PageMeasurement
+fi
