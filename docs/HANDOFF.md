@@ -1,6 +1,6 @@
 # 工程交接手册
 
-适用版本 0.2.0　·　Android　·　2026-12-27
+适用版本 0.2.1　·　Android　·　2026-12-27
 
 接手先看 [SYNC.md](../SYNC.md) 与 [验证报告](QA.md)，再看 [策划书](PLAN.md) 和 [音源移植研究](PORTING.md)。请在现有项目上迭代，保持用户已有的收藏与首页布局。
 
@@ -23,7 +23,10 @@ git pull --ff-only origin main
 
 使用 JDK 21 开发，Java 源级别 8，API 28 起，compileSdk 和 targetSdk 均为 35。仓库包含 Gradle 8.9 Wrapper 和 AGP 8.7.3。Android Studio 打开根目录即可导入，首次使用在线 Gradle 构建需要对应依赖。Windows 可在 PowerShell 执行 ./gradlew.bat :app:assembleDebug。标准调试包在 app/build/outputs/apk/debug 下。
 
-已验证的备用路径只使用安装好的 Android SDK、JDK、Bash、zip 和常用命令行工具。请把 ANDROID_HOME 指向有 platforms/android-35 和 build-tools/35.0.0 的 SDK 根目录。若同时设置 ANDROID_SDK_ROOT，脚本优先使用后者。
+已验证的备用路径只使用安装好的 Android SDK、JDK、Bash、zip 和常用命令行工具。请把 ANDROID_HOME 指向有 platforms/android-35 和 build-tools/35.0.0 的 SDK 根目录。若同时设置 ANDROID_SDK_ROOT，脚本优先使用后者。0.2.1 起同时提供 **GitHub Actions 云编译工作流**（`.github/workflows/build.yml`），在 Ubuntu runner 上自动执行 `FlowTest`、刷新预览图与动效视频、构建 APK 并运行 `check-apk.sh`。
+
+- 如需在云编译中使用固定签名覆盖升级，请在仓库 Secrets 中配置 `FLOW_KEYSTORE_BASE64`、`FLOW_KEYSTORE_PASS`、`FLOW_KEY_ALIAS`、`FLOW_KEY_PASS`，切勿把私钥提交进 Git。未配置时工作流使用临时测试签名。
+- `tools/build.sh`、`tools/render.sh`、`tools/motion.sh` 已支持递归编译 `app/src/main/java` 下的子包（如 `studio/flow/match/`）。
 
 ~~~bash
 export ANDROID_HOME="$HOME/Android/Sdk"
@@ -69,6 +72,8 @@ README 第一屏放置 GitHub 下载直链和相对文件链接。使用仓库�
 | Netease.java | 网易云公开接口客户端：歌单、详情补齐、播放地址、音频下载 | API 变化、`freeTrialInfo` 跳过、只把 Cookie 发往 music.163.com |
 | Ncm.java | 纯 Java 流式 NCM 解密（AES-128-ECB 密钥/元数据、256 字节掩码） | 新容器字段、`metaLen=0`、异常长度上限、临时文件清理 |
 | PlaylistLink.java | 歌单链接/分享文本/纯 ID 解析与 Cookie 归一化 | `playlist?id=`、`/playlist/`、用户分享文本 |
+| Spring.java | 纯 Java 二阶阻尼弹簧、橡皮筋映射与 ARGB 混色 | 60/120Hz 子步长稳定性、静止停表、桌面预览兼容 |
+| match/TrackMatcher.java | 双平台歌曲匹配引擎（繁简、分隔符、feat.、版本词约束、时长梯度、批量对账） | Live/Cover/Inst/Remix 不误合、歧义保留、`demo` 隔离 |
 
 ### 0.2.0 下载与解密数据流
 

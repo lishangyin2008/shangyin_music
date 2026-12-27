@@ -3,6 +3,7 @@ import java.util.*;
 import java.nio.file.*;
 import studio.flow.Library.Song;
 import studio.flow.Library.FileRef;
+import studio.flow.match.TrackMatcher;
 import javax.imageio.ImageIO;
 import java.io.File;
 import javax.crypto.Cipher;
@@ -169,9 +170,100 @@ public final class FlowTest {
             check(ui.at(w-71,ui.nav+31).equals("queue"),"player respects navigation inset");
         }finally{brush.g.dispose();}
     }
+    static void verifyTrackMatcher(){
+        // 1. 多歌手分隔符差异 + feat. 剥离 + 全角半角标点
+        TrackMatcher.Candidate n1=new TrackMatcher.Candidate("晴天（feat. 某嘉宾）","周杰伦 / 方文山","叶惠美",269000,Library.NETEASE,false);
+        TrackMatcher.Candidate q1=new TrackMatcher.Candidate("晴天","周杰伦, 方文山, 某嘉宾","叶惠美",269800,Library.QQ,false);
+        TrackMatcher.Result r1=TrackMatcher.match(n1,q1);
+        check(r1.isAutoMerge()&&r1.score>=95,"matcher merges cross-platform feat & separators: "+r1);
+
+        // 2. 常用繁体与简体归一化
+        TrackMatcher.Candidate trad=new TrackMatcher.Candidate("紅色的風","陳某","專輯A",200000,Library.NETEASE,false);
+        TrackMatcher.Candidate simp=new TrackMatcher.Candidate("红色的风","陳某","专辑A",200500,Library.QQ,false);
+        check(TrackMatcher.match(trad,simp).isAutoMerge(),"matcher merges trad/simp title & album");
+
+        // 3. 版本词强约束（Live / Cover / Inst / Remix / Acoustic / Remaster / Demo / Sped Up）
+        String[] variants={"(Live)","(现场版)","(Cover)","(伴奏)","(Instrumental)","(Remix)","(Acoustic)","(Remastered)","(Demo)","(Sped Up)"};
+        TrackMatcher.Candidate studio=new TrackMatcher.Candidate("夜曲","Flow Studio","原声",220000,Library.NETEASE,false);
+        for(String v:variants){
+            TrackMatcher.Candidate alt=new TrackMatcher.Candidate("夜曲 "+v,"Flow Studio","原声",220000,Library.QQ,false);
+            TrackMatcher.Result rv=TrackMatcher.match(studio,alt);
+            check(!rv.isAutoMerge()&&rv.level==TrackMatcher.Level.NONE,"matcher blocks version mismatch "+v+": "+rv);
+        }
+
+        // 4. 副标题冲突应判 AMBIGUOUS，绝不自动合并
+        TrackMatcher.Candidate p1=new TrackMatcher.Candidate("星河 (Part 1)","A","X",180000,Library.NETEASE,false);
+        TrackMatcher.Candidate p2=new TrackMatcher.Candidate("星河 (Part 2)","A","X",180000,Library.QQ,false);
+        check(TrackMatcher.match(p1,p2).level==TrackMatcher.Level.AMBIGUOUS,"matcher flags subtitle mismatch");
+
+        // 5. 时长分级：≤2000ms EXACT，2001..4000ms LIKELY，>4000ms NONE，缺时长 AMBIGUOUS
+        TrackMatcher.Candidate d0=new TrackMatcher.Candidate("海风","A","X",180000,Library.NETEASE,false);
+        check(TrackMatcher.match(d0,new TrackMatcher.Candidate("海风","A","X",181500,Library.QQ,false)).isAutoMerge(),"matcher 1.5s exact");
+        check(TrackMatcher.match(d0,new TrackMatcher.Candidate("海风","A","X",183200,Library.QQ,false)).level==TrackMatcher.Level.LIKELY,"matcher 3.2s likely");
+        check(TrackMatcher.match(d0,new TrackMatcher.Candidate("海风","A","X",185500,Library.QQ,false)).level==TrackMatcher.Level.NONE,"matcher 5.5s reject");
+        check(TrackMatcher.match(d0,new TrackMatcher.Candidate("海风","A","X",0,Library.QQ,false)).level==TrackMatcher.Level.AMBIGUOUS,"matcher missing duration ambiguous");
+
+        // 6. 专辑冲突与内置曲保护
+        check(TrackMatcher.match(d0,new TrackMatcher.Candidate("海风","A","Y",180000,Library.QQ,false)).level==TrackMatcher.Level.AMBIGUOUS,"matcher album conflict");
+        check(TrackMatcher.match(d0,new TrackMatcher.Candidate("海风","A","X",180000,Library.DEMO,true)).level==TrackMatcher.Level.NONE,"matcher protects demo");
+
+        // 7. 批量对账报告（Library.previewImport）
+        Library lib=new Library();
+        lib.add(new Song("红色时差","Flow Studio","原声",32000,-1,Library.NETEASE));
+        lib.add(new Song("雨夜","A / B","集",200000,-1,Library.NETEASE));
+        ArrayList<Song> incoming=new ArrayList<>();
+        incoming.add(new Song("红色时差","Flow Studio","原声",32400,-1,Library.QQ));          // EXACT
+        incoming.add(new Song("雨夜","A, B","集",203000,-1,Library.QQ));                     // LIKELY (3s)
+        incoming.add(new Song("雨夜","A & B","集",0,-1,Library.QQ));                         // AMBIGUOUS (no dur)
+        incoming.add(new Song("雨夜 (Live)","A / B","集",200000,-1,Library.QQ));             // UNMATCHED (live)
+        TrackMatcher.BatchReport rep=lib.previewImport(incoming);
+        check(rep.exact.size()==1&&rep.likely.size()==1&&rep.ambiguous.size()==1&&rep.unmatched.size()==1,
+            "batch report counts exact="+rep.exact.size()+" likely="+rep.likely.size()+" amb="+rep.ambiguous.size()+" new="+rep.unmatched.size());
+    }
+    static void verifyMotionAndBugs(){
+        // 1. 阻尼弹簧收敛、稳定性与颜色/橡皮筋工具
+        Spring sp=new Spring(0f,Spring.STIFF_CARD,Spring.DAMP_CARD);
+        sp.setTarget(1f);sp.impulse(4f);
+        for(int i=0;i<240;i++)sp.step(1f/120f);
+        check(sp.settled()&&Math.abs(sp.value-1f)<0.01f,"spring converges stably at 120Hz");
+        check(Spring.lerpColor(0xff000000,0xffffffff,0.5f)==0xff808080,"lerpColor midpoint");
+        check(Spring.rubber(100f,100f)>0f&&Spring.rubber(100f,100f)<100f,"rubber damps overflow");
+
+        // 2. Library.adjacent 防越界（current 不在队列、空队列）与 Song.fileAt 越界保护
+        Library edge=new Library();
+        edge.current=2;edge.setQueue(Arrays.asList(0,1));
+        int safeNext=edge.adjacent(-1);
+        check(safeNext==0||safeNext==1,"adjacent handles current outside queue");
+        edge.queue.clear();
+        check(edge.adjacent(1)==edge.current,"adjacent handles empty queue");
+        Song noFiles=new Song("仅清单","歌手","",0,-1,Library.NETEASE);
+        check(noFiles.fileAt(0)==null&&noFiles.fileAt(9)==null,"fileAt safe on empty list");
+        check(edge.songs.get(0).fileAt(99)!=null,"fileAt clamps index");
+
+        // 3. 转场中间帧、长按浮起与液态胶囊渲染回归（零崩溃）
+        for(int[] sz:new int[][]{{350,650},{412,892}}){
+            Studio anim=new Studio(new Library());anim.length=32000;anim.position=12000;anim.status="下载中 1/5 · 歌曲";
+            anim.cardScale=1.038f;anim.cardLiftY=-6f;anim.cardTilt=-2.2f;anim.cardLifted=true;anim.shimmerX=0.72f;
+            anim.drag=0.35f;anim.tabPill=1.5f;anim.tabStretch=12f;anim.filterPill=2.3f;
+            anim.player=true;anim.playerOpen=0.52f;anim.sheet="import";anim.renderSheet="import";anim.sheetOpen=0.64f;
+            anim.coverBreath=0.96f;anim.toastAlpha=0.8f;anim.overscrollY=24f;anim.ambientPhase=1.1f;
+            Preview brush=new Preview(new java.awt.image.BufferedImage(sz[0],sz[1],1).createGraphics());
+            try{
+                anim.draw(brush,sz[0],sz[1],26,14);
+                check(!anim.hits.isEmpty(),"animated mid-frame draws and keeps hits "+sz[0]);
+                // 静止态 quality 越界索引不崩溃
+                anim.player=true;anim.playerOpen=1f;anim.sheet="quality";anim.renderSheet="quality";anim.sheetOpen=1f;
+                anim.lib.activeFile=99;
+                anim.draw(brush,sz[0],sz[1],26,14);
+                check(anim.at(sz[0]-40,anim.sheetY+47).equals("dismiss"),"quality sheet survives stale activeFile");
+            }finally{brush.g.dispose();}
+        }
+    }
     public static void main(String[] args)throws Exception{
         verifyData();Preview.covers=ImageIO.read(new File("app/src/main/assets/covers.png"));
         verifyNcmAndLinks();
+        verifyTrackMatcher();
+        verifyMotionAndBugs();
         for(int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}})verifyLayout(size[0],size[1]);
         verifyInsets(24,48);
         verifyInsets(36,16);

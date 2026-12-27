@@ -4,6 +4,7 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.*;
 
 /** Minimal NetEase web API client for playlist metadata and playable URLs. */
@@ -155,13 +156,15 @@ final class Netease {
     }
 
     static long download(String url, String cookie, File destination) throws IOException {
+        return download(url, cookie, destination, null);
+    }
+
+    static long download(String url, String cookie, File destination, AtomicBoolean cancelled) throws IOException {
         if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) throw new IOException("音频地址无效");
         if (url.startsWith("http://")) url = "https://" + url.substring(7);
         HttpURLConnection connection = null;
         try {
-            connection = open(url, cookie, 60000);
-            connection.setRequestProperty("Accept", "audio/*,*/*;q=0.8");
-            connection.setRequestProperty("Accept-Encoding", "identity");
+            connection = openFollowingRedirects(url, cookie, 60000, "audio/*,*/*;q=0.8", cancelled);
             int code = connection.getResponseCode();
             if (code != 200 && code != 206) throw new IOException("音频下载失败（HTTP " + code + "）");
             long expected = connection.getContentLengthLong();
@@ -171,6 +174,7 @@ final class Netease {
                 byte[] buffer = new byte[64 * 1024];
                 int n;
                 while ((n = in.read(buffer)) > 0) {
+                    if (cancelled != null && cancelled.get()) throw new IOException("任务已取消");
                     total += n;
                     if (total > MAX_AUDIO) throw new IOException("音频文件过大");
                     out.write(buffer, 0, n);
@@ -187,9 +191,7 @@ final class Netease {
     private static JSONObject json(String url, String cookie) throws IOException {
         HttpURLConnection connection = null;
         try {
-            connection = open(url, cookie, 30000);
-            connection.setRequestProperty("Accept", "application/json, text/plain, */*");
-            connection.setRequestProperty("Accept-Encoding", "identity");
+            connection = openFollowingRedirects(url, cookie, 30000, "application/json, text/plain, */*", null);
             int code = connection.getResponseCode();
             InputStream in = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
             String body = text(in, 8 * 1024 * 1024);
@@ -210,14 +212,48 @@ final class Netease {
         }
     }
 
-    private static HttpURLConnection open(String url, String cookie, int readTimeout) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+    private static boolean isNeteaseHost(String host) {
+        if (host == null) return false;
+        String lower = host.toLowerCase(Locale.ROOT);
+        return lower.equals("music.163.com") || lower.endsWith(".music.163.com");
+    }
+
+    /** 手动跟随重定向，确保 Cookie 永远不会随 302 泄露给非 music.163.com 域名或明文 HTTP。 */
+    private static HttpURLConnection openFollowingRedirects(String startUrl, String cookie, int readTimeout,
+                                                            String accept, AtomicBoolean cancelled) throws IOException {
+        String current = startUrl;
+        for (int hops = 0; hops < 6; hops++) {
+            if (cancelled != null && cancelled.get()) throw new IOException("任务已取消");
+            URL parsed = new URL(current);
+            if (!"https".equalsIgnoreCase(parsed.getProtocol())) throw new IOException("仅允许 HTTPS 连接");
+            String scopedCookie = isNeteaseHost(parsed.getHost()) ? cookie : "";
+            HttpURLConnection conn = open(parsed, scopedCookie, readTimeout, accept);
+            int code = conn.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null || loc.trim().isEmpty()) throw new IOException("重定向目标缺失");
+                URL next = new URL(parsed, loc.trim());
+                String nextUrl = next.toString();
+                if (nextUrl.startsWith("http://")) nextUrl = "https://" + nextUrl.substring(7);
+                current = nextUrl;
+                continue;
+            }
+            return conn;
+        }
+        throw new IOException("重定向次数过多");
+    }
+
+    private static HttpURLConnection open(URL url, String cookie, int readTimeout, String accept) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(readTimeout);
-        connection.setInstanceFollowRedirects(true);
+        connection.setInstanceFollowRedirects(false);
         connection.setUseCaches(false);
         connection.setRequestProperty("User-Agent", UA);
         connection.setRequestProperty("Referer", "https://music.163.com/");
+        connection.setRequestProperty("Accept", accept);
+        connection.setRequestProperty("Accept-Encoding", "identity");
         if (cookie != null && !cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
         return connection;
     }

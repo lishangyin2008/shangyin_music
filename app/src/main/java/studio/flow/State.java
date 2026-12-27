@@ -1,20 +1,34 @@
 package studio.flow;
 import android.content.Context;
+import android.content.SharedPreferences;
 import org.json.*;
 import java.util.*;
 import studio.flow.Library.Song;
 import studio.flow.Library.FileRef;
 
+/**
+ * 资料库快照持久化：
+ * - 写入前保留上一份通过校验的 snapshot_backup，防止单次异常清空用户数据；
+ * - 读取主快照失败时自动尝试备份恢复，且绝不覆盖原始损坏数据；
+ * - 兼容读取无 uid 字段的历史 library-v1 快照。
+ */
 final class State {
     private static final String PREFS="library-v1";
+    private static final String KEY_MAIN="snapshot";
+    private static final String KEY_BACKUP="snapshot_backup";
+    private static final String KEY_DOWNLOADED="downloaded_track_ids";
+    static volatile String lastLoadMessage="";
+
     static void save(Context app,Library db){
         try{
             JSONObject doc=new JSONObject();
+            doc.put("version",2);
             doc.put("current",db.current).put("mode",db.mode).put("prefer",db.prefer);
             doc.put("deck",new JSONArray(db.deck)).put("history",new JSONArray(db.history)).put("queue",new JSONArray(db.queue));
             JSONArray songs=new JSONArray();
             for(Song s:db.songs){
                 JSONObject o=new JSONObject().put("liked",s.liked);
+                if(s.uid!=null&&!s.uid.isEmpty())o.put("uid",s.uid);
                 if(!s.demo()){
                     o.put("name",s.name).put("artist",s.artist).put("album",s.album).put("duration",s.time).put("origins",s.origins);
                     JSONArray files=new JSONArray();
@@ -23,40 +37,108 @@ final class State {
                 }
                 songs.put(o);
             }
-            doc.put("songs",songs);app.getSharedPreferences(PREFS,0).edit().putString("snapshot",doc.toString()).apply();
-        }catch(JSONException e){android.util.Log.w("Flow","Cannot save local changes");}
+            doc.put("songs",songs);
+            SharedPreferences sp=app.getSharedPreferences(PREFS,0);
+            String previous=sp.getString(KEY_MAIN,null);
+            SharedPreferences.Editor ed=sp.edit();
+            if(previous!=null&&!previous.isEmpty()&&validJson(previous))ed.putString(KEY_BACKUP,previous);
+            ed.putString(KEY_MAIN,doc.toString()).apply();
+        }catch(JSONException e){android.util.Log.w("Flow","Cannot save local changes",e);}
     }
+
+    private static boolean validJson(String raw){
+        try{new JSONObject(raw);return true;}catch(Exception e){return false;}
+    }
+
     static void indices(Library lib,JSONArray input,List<Integer> dest)throws JSONException{
         dest.clear();
         for(int i=0;i<input.length();i++){
             int id=input.getInt(i);
-            if(lib.songs.get(id).playable())dest.add(id);
+            if(id>=0&&id<lib.songs.size()&&lib.songs.get(id).playable()&&!dest.contains(id))dest.add(id);
         }
     }
-    static Library load(Context app){
+
+    private static Library parseSnapshot(String raw)throws Exception{
         Library db=new Library();
-        try{
-            String raw=app.getSharedPreferences(PREFS,0).getString("snapshot",null);if(raw==null)return db;
-            JSONObject doc=new JSONObject(raw);
-            JSONArray data=doc.getJSONArray("songs");
-            for(int i=0;i<data.length();i++){
-                JSONObject o=data.getJSONObject(i);
-                if(i>=4){
-                    Song s=new Song(o.getString("name"),o.getString("artist"),o.getString("album"),o.getInt("duration"),-1-i,o.getInt("origins"));
-                    JSONArray arr=o.getJSONArray("files");
+        JSONObject doc=new JSONObject(raw);
+        JSONArray data=doc.getJSONArray("songs");
+        for(int i=0;i<data.length();i++){
+            JSONObject o=data.getJSONObject(i);
+            if(i>=4){
+                Song s=new Song(o.optString("name",""),o.optString("artist",""),o.optString("album",""),
+                    o.optInt("duration",0),-1-i,o.optInt("origins",0));
+                String uid=o.optString("uid","");
+                if(!uid.isEmpty())s.uid=uid;
+                JSONArray arr=o.optJSONArray("files");
+                if(arr!=null){
                     for(int j=0;j<arr.length();j++){
-                        JSONArray f=arr.getJSONArray(j);
-                        if(f.getString(0).startsWith("content://"))s.files.add(new FileRef(f.getString(0),f.getString(1),f.getInt(2),f.getInt(3),f.getInt(4)));
+                        JSONArray f=arr.optJSONArray(j);
+                        if(f!=null&&f.length()>=5&&f.getString(0).startsWith("content://"))
+                            s.files.add(new FileRef(f.getString(0),f.getString(1),f.getInt(2),f.getInt(3),f.getInt(4)));
                     }
-                    db.songs.add(s);
                 }
-                db.songs.get(i).liked=o.getBoolean("liked");
+                db.songs.add(s);
             }
-            indices(db,doc.getJSONArray("deck"),db.deck);indices(db,doc.getJSONArray("history"),db.history);
-            indices(db,doc.getJSONArray("queue"),db.queue);
-            db.current=doc.getInt("current");db.mode=doc.getInt("mode");db.prefer=doc.getInt("prefer");
-            if(db.deck.isEmpty()||!db.queue.contains(db.current)||db.mode<0||db.mode>2||db.prefer<1||db.prefer>3)throw new JSONException("Invalid state");
-            return db;
-        }catch(Exception e){android.util.Log.w("Flow","Cannot restore prior snapshot");return new Library();}
+            if(i<db.songs.size())db.songs.get(i).liked=o.optBoolean("liked",false);
+        }
+        indices(db,doc.getJSONArray("deck"),db.deck);
+        indices(db,doc.getJSONArray("history"),db.history);
+        indices(db,doc.getJSONArray("queue"),db.queue);
+        if(db.deck.isEmpty()){
+            for(int i=0;i<4;i++)db.deck.add(i);
+        }
+        if(db.queue.isEmpty()){
+            for(int i=0;i<db.songs.size();i++)if(db.songs.get(i).playable())db.queue.add(i);
+        }
+        db.current=doc.optInt("current",0);
+        if(db.current<0||db.current>=db.songs.size()||!db.queue.contains(db.current))db.current=db.queue.get(0);
+        int mode=doc.optInt("mode",0),prefer=doc.optInt("prefer",1);
+        db.mode=mode>=0&&mode<=2?mode:0;
+        db.prefer=prefer>=1&&prefer<=3?prefer:1;
+        return db;
+    }
+
+    static Library load(Context app){
+        lastLoadMessage="";
+        SharedPreferences sp=app.getSharedPreferences(PREFS,0);
+        String raw=sp.getString(KEY_MAIN,null);
+        if(raw==null)return new Library();
+        try{
+            return parseSnapshot(raw);
+        }catch(Exception e){
+            android.util.Log.w("Flow","Primary snapshot invalid, trying backup",e);
+            String backup=sp.getString(KEY_BACKUP,null);
+            if(backup!=null){
+                try{
+                    Library restored=parseSnapshot(backup);
+                    lastLoadMessage="主资料库异常，已从最近备份恢复";
+                    return restored;
+                }catch(Exception ex){
+                    android.util.Log.w("Flow","Backup snapshot also invalid",ex);
+                }
+            }
+            lastLoadMessage="资料库读取异常，已保留原记录并加载默认曲库";
+            return new Library();
+        }
+    }
+
+    /** 持久化已下载的平台曲目 ID（仅记录 platform:id 标记，不含账号或链接），避免歌单增删重下。 */
+    static Set<String> loadDownloadedIds(Context app){
+        Set<String> stored=app.getSharedPreferences(PREFS,0).getStringSet(KEY_DOWNLOADED,null);
+        return stored==null?new HashSet<String>():new HashSet<String>(stored);
+    }
+
+    static void recordDownloadedId(Context app,String key){
+        if(key==null||key.isEmpty())return;
+        SharedPreferences sp=app.getSharedPreferences(PREFS,0);
+        Set<String> next=loadDownloadedIds(app);
+        if(next.add(key)){
+            // 限制上限防止无限膨胀
+            if(next.size()>10000){
+                Iterator<String> it=next.iterator();
+                if(it.hasNext()){it.next();it.remove();}
+            }
+            sp.edit().putStringSet(KEY_DOWNLOADED,next).apply();
+        }
     }
 }

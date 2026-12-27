@@ -6,6 +6,8 @@ import android.net.Uri;
 import android.os.*;
 import java.io.*;
 import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import studio.flow.Library.FileRef;
 import studio.flow.Library.Song;
 
@@ -15,19 +17,38 @@ public final class DownloadService extends Service {
     private static final int NOTE=20;
     private static final String ACTION_PLAYLIST="studio.flow.action.DOWNLOAD_PLAYLIST";
     private static final String ACTION_NCM="studio.flow.action.DECRYPT_NCM";
+    private static final String ACTION_CANCEL="studio.flow.action.CANCEL_DOWNLOAD";
     private static final String EXTRA_URL="url",EXTRA_COOKIE="cookie",EXTRA_TREE="tree",EXTRA_URIS="uris",EXTRA_GEN="gen";
+
+    private static final Object STATE_LOCK=new Object();
+    private static final ExecutorService WORKER=Executors.newSingleThreadExecutor();
+    private static final AtomicBoolean CANCEL=new AtomicBoolean(false);
 
     static volatile boolean running;
     static volatile int generation;
     static volatile int handled;
     static volatile int progress,progressTotal;
     static volatile String taskTitle="",status="",report="",reportTitle="";
-    static volatile ArrayList<Song> results=new ArrayList<>();
+    private static ArrayList<Song> results=new ArrayList<>();
     private final Object completion=new Object();
     private NotificationManager notifications;
 
+    static ArrayList<Song> takeResults(){
+        synchronized(STATE_LOCK){
+            ArrayList<Song> copy=results;
+            results=new ArrayList<>();
+            return copy;
+        }
+    }
+
+    private static void addResult(Song song){
+        if(song==null)return;
+        synchronized(STATE_LOCK){results.add(song);}
+    }
+
     static synchronized boolean startPlaylist(Context ctx,String url,String cookie,Uri tree){
         if(running)return false;
+        CANCEL.set(false);
         generation++;
         begin("网易云歌单下载");
         Intent i=new Intent(ctx,DownloadService.class).setAction(ACTION_PLAYLIST)
@@ -37,6 +58,7 @@ public final class DownloadService extends Service {
 
     static synchronized boolean startNcm(Context ctx,ArrayList<Uri> uris,Uri tree){
         if(running)return false;
+        CANCEL.set(false);
         generation++;
         begin("解密 NCM 文件");
         Intent i=new Intent(ctx,DownloadService.class).setAction(ACTION_NCM)
@@ -44,8 +66,15 @@ public final class DownloadService extends Service {
         return launch(ctx,i);
     }
 
+    static void requestCancel(Context ctx){
+        CANCEL.set(true);
+        status="正在取消…";
+        try{ctx.startService(new Intent(ctx,DownloadService.class).setAction(ACTION_CANCEL));}catch(RuntimeException ignored){}
+    }
+
     private static void begin(String title){
-        running=true;progress=0;progressTotal=0;taskTitle=title;status="准备中…";report="";reportTitle=title;results=new ArrayList<>();
+        synchronized(STATE_LOCK){results=new ArrayList<>();}
+        running=true;progress=0;progressTotal=0;taskTitle=title;status="准备中…";report="";reportTitle=title;
     }
 
     private static boolean launch(Context ctx,Intent i){
@@ -68,12 +97,32 @@ public final class DownloadService extends Service {
     @Override public IBinder onBind(Intent intent){return null;}
 
     @Override public int onStartCommand(Intent intent,int flags,int startId){
+        if(intent!=null&&ACTION_CANCEL.equals(intent.getAction())){
+            CANCEL.set(true);
+            status="正在取消…";
+            return START_NOT_STICKY;
+        }
         if(intent==null||intent.getIntExtra(EXTRA_GEN,-1)!=generation){stopSelf();return START_NOT_STICKY;}
         startForeground(NOTE,notification());
         final int gen=generation;
         final Intent work=intent;
-        new Thread(()->execute(gen,work),"flow-download").start();
+        WORKER.execute(()->execute(gen,work));
         return START_NOT_STICKY;
+    }
+
+    @Override public void onTimeout(int startId,int fgsType){
+        CANCEL.set(true);
+        synchronized(completion){
+            if(running){
+                generation++;
+                running=false;
+                reportTitle=taskTitle;
+                report="后台运行时间已达系统上限，已暂停；已保存的文件会保留。";
+                try{notifications.cancel(NOTE);}catch(Exception ignored){}
+                stopForeground(STOP_FOREGROUND_REMOVE);
+                stopSelf();
+            }
+        }
     }
 
     private void execute(int gen,Intent intent){
@@ -82,8 +131,10 @@ public final class DownloadService extends Service {
             else if(ACTION_NCM.equals(intent.getAction()))doNcm(gen,intent);
             else throw new IOException("未知任务");
         }catch(Throwable t){
-            if(gen==generation)reportTitle=taskTitle+"失败";
-            if(gen==generation)report=friendly(t);
+            if(gen==generation){
+                reportTitle=CANCEL.get()?taskTitle+"已取消":taskTitle+"失败";
+                report=CANCEL.get()?"任务已取消，已保存的文件会保留。":friendly(t);
+            }
         }finally{
             synchronized(completion){
                 if(gen==generation){
@@ -105,20 +156,23 @@ public final class DownloadService extends Service {
         Netease.Playlist playlist=Netease.playlist(url,cookie);
         int count=playlist.tracks.size();
         Files.Tree folder=new Files.Tree(getContentResolver(),tree);
-        int ok=0,exists=0,failed=0;
+        Set<String> seenIds=State.loadDownloadedIds(this);
+        int ok=0,exists=0,failed=0,canceled=0;
         ArrayList<String> failures=new ArrayList<>();
         for(int i=0;i<count;i++){
-            if(gen!=generation)return;
+            if(gen!=generation||CANCEL.get()){canceled=count-i;break;}
             Netease.Track track=playlist.tracks.get(i);
             update(gen,"下载中 "+(i+1)+"/"+count+" · "+shortName(track.name),i,count);
+            String trackKey="netease:"+track.id;
             String base=Files.safeName(String.format(Locale.ROOT,"%04d %s",i+1,(track.artist.isEmpty()?"":track.artist+" - ")+track.name),110);
-            if(folder.containsBase(base)){exists++;continue;}
+            if(seenIds.contains(trackKey)||folder.containsBase(base)){exists++;continue;}
             File temp=null;
             Ncm.Result ncm=null;
             try{
                 Netease.Source source=Netease.resolve(track,cookie);
+                if(CANCEL.get()){canceled=count-i;break;}
                 temp=File.createTempFile("flow-dl-",".part",getCacheDir());
-                Netease.download(source.url,"",temp);
+                Netease.download(source.url,"",temp,CANCEL);
                 File audio=temp;
                 if(Ncm.isNcm(temp)){
                     try(InputStream in=new FileInputStream(temp)){ncm=Ncm.decrypt(in,getCacheDir(),track.name);}
@@ -127,21 +181,24 @@ public final class DownloadService extends Service {
                 String ext=Ncm.sniff(audio);
                 if(ext.isEmpty())throw new IOException("下载内容不是可识别的音频");
                 String name=base+"."+ext;
-                if(folder.contains(name)){exists++;continue;}
+                if(folder.contains(name)){exists++;State.recordDownloadedId(this,trackKey);continue;}
                 Uri out=folder.write(name,Ncm.mime(ext),audio);
-                results.add(saved(out,track.name,track.artist,track.album,track.durationMs,Library.NETEASE,ext));
+                addResult(saved(out,track.name,track.artist,track.album,track.durationMs,Library.NETEASE,ext));
+                State.recordDownloadedId(this,trackKey);
+                seenIds.add(trackKey);
                 ok++;
             }catch(Exception e){
+                if(CANCEL.get()){canceled=count-i;break;}
                 failed++;failures.add(track.name+"："+friendly(e));
             }finally{
                 if(temp!=null)temp.delete();
                 if(ncm!=null&&ncm.file!=null)ncm.file.delete();
             }
         }
-        reportTitle="歌单下载完成";
+        reportTitle=canceled>0?"歌单下载已取消":"歌单下载完成";
         String subject="歌单「"+playlist.name+"」";
         if(playlist.declaredTotal>count)subject+="（共 "+playlist.declaredTotal+" 首，本次处理前 "+count+" 首）";
-        report=summary(subject,ok,exists,failed,failures);
+        report=summary(subject,ok,exists,failed,canceled,failures);
     }
 
     private void doNcm(int gen,Intent intent)throws Exception{
@@ -149,10 +206,10 @@ public final class DownloadService extends Service {
         if(uris==null||uris.isEmpty())throw new IOException("没有选择 NCM 文件");
         Uri tree=Uri.parse(intent.getStringExtra(EXTRA_TREE));
         Files.Tree folder=new Files.Tree(getContentResolver(),tree);
-        int ok=0,failed=0;
+        int ok=0,failed=0,canceled=0;
         ArrayList<String> failures=new ArrayList<>();
         for(int i=0;i<uris.size();i++){
-            if(gen!=generation)return;
+            if(gen!=generation||CANCEL.get()){canceled=uris.size()-i;break;}
             Uri uri=uris.get(i);
             String label=Files.name(getContentResolver(),uri);
             update(gen,"解密中 "+(i+1)+"/"+uris.size()+" · "+shortName(label),i,uris.size());
@@ -163,7 +220,7 @@ public final class DownloadService extends Service {
                 String base=Files.safeName((result.artist.isEmpty()?"":result.artist+" - ")+result.title,110);
                 String name=folder.unique(base,result.ext);
                 Uri out=folder.write(name,Ncm.mime(result.ext),result.file);
-                results.add(saved(out,result.title,result.artist,result.album,result.durationMs,Library.NETEASE,result.ext));
+                addResult(saved(out,result.title,result.artist,result.album,result.durationMs,Library.NETEASE,result.ext));
                 ok++;
             }catch(Exception e){
                 failed++;failures.add(label+"："+friendly(e));
@@ -171,8 +228,8 @@ public final class DownloadService extends Service {
                 if(result!=null&&result.file!=null)result.file.delete();
             }
         }
-        reportTitle="NCM 解密完成";
-        report=summary("NCM 文件",ok,0,failed,failures);
+        reportTitle=canceled>0?"NCM 解密已取消":"NCM 解密完成";
+        report=summary("NCM 文件",ok,0,failed,canceled,failures);
     }
 
     private Song saved(Uri out,String title,String artist,String album,int durationMs,int origin,String ext){
@@ -191,11 +248,12 @@ public final class DownloadService extends Service {
         return song;
     }
 
-    private static String summary(String subject,int ok,int exists,int failed,ArrayList<String> failures){
+    private static String summary(String subject,int ok,int exists,int failed,int canceled,ArrayList<String> failures){
         StringBuilder b=new StringBuilder();
         b.append(subject).append("：成功 ").append(ok).append(" 首");
         if(exists>0)b.append("，已存在 ").append(exists).append(" 首");
         if(failed>0)b.append("，失败 ").append(failed).append(" 首");
+        if(canceled>0)b.append("，未处理 ").append(canceled).append(" 首");
         b.append("。\n文件已保存到所选文件夹并加入资料库。");
         if(!failures.isEmpty()){
             b.append("\n\n未完成：\n");
@@ -213,10 +271,13 @@ public final class DownloadService extends Service {
 
     private Notification notification(){
         Intent open=new Intent(this,Main.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent pending=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent pending=PendingIntent.getActivity(this,10,open,PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent cancelPending=PendingIntent.getService(this,11,
+            new Intent(this,DownloadService.class).setAction(ACTION_CANCEL),PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder=new Notification.Builder(this,CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(taskTitle)
-            .setContentText(status).setContentIntent(pending).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false);
+            .setContentText(status).setContentIntent(pending).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel,"取消",cancelPending);
         if(progressTotal>0)builder.setProgress(progressTotal,Math.max(0,Math.min(progressTotal,progress)),false);
         else builder.setProgress(0,0,true);
         return builder.build();
@@ -237,7 +298,7 @@ public final class DownloadService extends Service {
 
     @Override public void onDestroy(){
         synchronized(completion){
-            if(running){running=false;reportTitle=taskTitle;report="下载任务被系统中断，已保存的文件会保留。";}
+            if(running){CANCEL.set(true);running=false;reportTitle=taskTitle;report="下载任务被系统中断，已保存的文件会保留。";}
         }
         super.onDestroy();
     }

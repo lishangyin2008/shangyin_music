@@ -57,10 +57,10 @@ public final class Playback extends Service {
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
             .setOnAudioFocusChangeListener(change->{
                 if(change==AudioManager.AUDIOFOCUS_GAIN){
-                    if(ready)player.setVolume(1,1);
+                    if(ready&&player!=null)try{player.setVolume(1,1);}catch(IllegalStateException ignored){}
                     if(interrupted){interrupted=false;resume();}
                 }else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK){
-                    if(ready)player.setVolume(.22f,.22f);
+                    if(ready&&player!=null)try{player.setVolume(.22f,.22f);}catch(IllegalStateException ignored){}
                 }else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){
                     boolean active=isPlaying();pauseInternal(false);interrupted=active;
                 }else if(change==AudioManager.AUDIOFOCUS_LOSS)pause();
@@ -100,14 +100,14 @@ public final class Playback extends Service {
     }
     void seek(int ms){
         pendingSeek=Math.min(Math.max(ms,0),duration());
-        if(ready)player.seekTo(pendingSeek,MediaPlayer.SEEK_CLOSEST);
+        if(ready&&player!=null)try{player.seekTo(pendingSeek,MediaPlayer.SEEK_CLOSEST);}catch(IllegalStateException ignored){}
         if(session.isActive())publish();
     }
     void next(int by){play(lib.adjacent(by));}
     void toggle(){if(isPlaying())pause();else resume();}
     private void resume(){
         interrupted=false;
-        if(player==null){int offset=pendingSeek;play(lib.current);pendingSeek=offset;return;}
+        if(player==null){play(lib.current,pendingSeek);return;}
         requested=true;promote();
         if(!getFocus()){pause();return;}
         if(ready)startReady();else publish();
@@ -117,9 +117,10 @@ public final class Playback extends Service {
         if(!hasFocus)Toast.makeText(this,"音频被占用，请稍后再试",Toast.LENGTH_SHORT).show();
         return hasFocus;
     }
-    void play(int id){
-        if(!lib.songs.get(id).playable())return;
-        releasePlayer();requested=true;interrupted=false;pendingSeek=0;
+    void play(int id){play(id,0);}
+    void play(int id,int startPos){
+        if(id<0||id>=lib.songs.size()||!lib.songs.get(id).playable())return;
+        releasePlayer();requested=true;interrupted=false;pendingSeek=Math.max(0,startPos);
         lib.current=id;lib.activeFile=0;
         if(!lib.queue.contains(id))lib.queue.add(id);
         fetchArt(id);
@@ -130,8 +131,11 @@ public final class Playback extends Service {
     private void promote(){
         session.setActive(true);
         if(!foreground){
-            startService(new Intent(this,Playback.class));
-            startForeground(NOTE,notification());foreground=true;
+            try{
+                Intent svc=new Intent(this,Playback.class);
+                if(Build.VERSION.SDK_INT>=26)startForegroundService(svc);else startService(svc);
+            }catch(RuntimeException ignored){}
+            try{startForeground(NOTE,notification());foreground=true;}catch(RuntimeException ignored){}
         }
     }
     private void attempt(ArrayList<Integer> order,int k){
@@ -192,7 +196,8 @@ public final class Playback extends Service {
         return PendingIntent.getActivity(this,0,new Intent(this,Main.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
     }
     private PendingIntent command(String action){
-        return PendingIntent.getService(this,0,new Intent(this,Playback.class).setAction(action),PendingIntent.FLAG_IMMUTABLE);
+        int code="prev".equals(action)?1:"toggle".equals(action)?2:"next".equals(action)?3:4;
+        return PendingIntent.getService(this,code,new Intent(this,Playback.class).setAction(action),PendingIntent.FLAG_IMMUTABLE);
     }
     private Bitmap image(){
         Song s=lib.now();return s.demo()?album[s.art]:Files.art.get(s);
@@ -222,7 +227,7 @@ public final class Playback extends Service {
         if(changed!=null)changed.run();
     }
     @Override public void onDestroy(){
-        changed=null;unregisterReceiver(unplug);
+        changed=null;try{unregisterReceiver(unplug);}catch(IllegalArgumentException ignored){}
         if(hasFocus)manager.abandonAudioFocusRequest(focus);
         releasePlayer();session.release();getSystemService(NotificationManager.class).cancel(NOTE);
         super.onDestroy();

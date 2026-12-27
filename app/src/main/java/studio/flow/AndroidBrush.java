@@ -23,7 +23,14 @@ final class AndroidBrush extends Brush {
         p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
     }
     void save(){cv.save();}
+    void saveAlpha(float x,float y,float w,float h,float alpha){
+        int a=Math.max(0,Math.min(255,Math.round(alpha*255f)));
+        if(a>=254){cv.save();return;}
+        cv.saveLayerAlpha(x,y,x+w,y+h,a);
+    }
     void restore(){cv.restore();}
+    void translate(float dx,float dy){cv.translate(dx,dy);}
+    void scale(float sx,float sy,float cx,float cy){cv.scale(sx,sy,cx,cy);}
     void rotate(float d,float x,float y){cv.rotate(d,x,y);}
     void clip(float x,float y,float w,float h,float r){
         if(r<=0){cv.clipRect(x,y,x+w,y+h);return;}
@@ -35,12 +42,22 @@ final class AndroidBrush extends Brush {
     }
     void fill(float x,float y,float w,float h,float r,int c){paint(c,0);cv.drawRoundRect(x,y,x+w,y+h,r,r,p);}
     void edge(float x,float y,float w,float h,float r,float t,int c){paint(c,t);cv.drawRoundRect(x,y,x+w,y+h,r,r,p);}
+    void edgeDiag(float x,float y,float w,float h,float r,float t,int a,int b){
+        if(w<=0||h<=0)return;
+        paint(-1,t);p.setShader(new LinearGradient(x,y,x+w,y+h,a,b,Shader.TileMode.CLAMP));
+        cv.drawRoundRect(x,y,x+w,y+h,r,r,p);
+    }
     void glow(float x,float y,float r,int c){
         paint(-1,0);p.setShader(new RadialGradient(x,y,r,c,c&0xffffff,Shader.TileMode.CLAMP));cv.drawCircle(x,y,r,p);
     }
     void gradient(float x,float y,float w,float h,float r,int a,int b){
         if(h<=0)return;
         paint(-1,0);p.setShader(new LinearGradient(x,y,x,y+h,a,b,Shader.TileMode.CLAMP));
+        cv.drawRoundRect(x,y,x+w,y+h,r,r,p);
+    }
+    void gradientDiag(float x,float y,float w,float h,float r,int a,int b){
+        if(w<=0||h<=0)return;
+        paint(-1,0);p.setShader(new LinearGradient(x,y,x+w,y+h,a,b,Shader.TileMode.CLAMP));
         cv.drawRoundRect(x,y,x+w,y+h,r,r,p);
     }
     void art(int id,float x,float y,float w,float h,float r){

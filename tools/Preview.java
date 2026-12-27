@@ -21,7 +21,18 @@ public final class Preview extends Brush {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
     }
     void save(){stack.push(g);g=(Graphics2D)g.create();}
+    void saveAlpha(float x,float y,float w,float h,float alpha){
+        stack.push(g);g=(Graphics2D)g.create();
+        float a=Math.max(0f,Math.min(1f,alpha));
+        if(a<0.996f){
+            float base=1f;
+            if(g.getComposite() instanceof AlphaComposite)base=((AlphaComposite)g.getComposite()).getAlpha();
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,Math.max(0f,Math.min(1f,base*a))));
+        }
+    }
     void restore(){g.dispose();g=stack.pop();}
+    void translate(float dx,float dy){g.translate(dx,dy);}
+    void scale(float sx,float sy,float cx,float cy){g.translate(cx,cy);g.scale(sx,sy);g.translate(-cx,-cy);}
     void rotate(float d,float x,float y){g.rotate(Math.toRadians(d),x,y);}
     Shape box(float x,float y,float w,float h,float r){return new RoundRectangle2D.Float(x,y,w,h,r*2,r*2);}
     void clip(float x,float y,float w,float h,float r){g.clip(box(x,y,w,h,r));}
@@ -33,8 +44,17 @@ public final class Preview extends Brush {
     void edge(float x,float y,float w,float h,float r,float t,int c){
         g.setColor(new Color(c,true));g.setStroke(new BasicStroke(t));g.draw(box(x,y,w,h,r));
     }
+    void edgeDiag(float x,float y,float w,float h,float r,float t,int a,int b){
+        if(w<=0||h<=0)return;
+        g.setPaint(new GradientPaint(x,y,new Color(a,true),x+w,y+h,new Color(b,true)));
+        g.setStroke(new BasicStroke(t));g.draw(box(x,y,w,h,r));
+    }
     void gradient(float x,float y,float w,float h,float r,int a,int b){
         g.setPaint(new GradientPaint(x,y,new Color(a,true),x,y+h,new Color(b,true)));g.fill(box(x,y,w,h,r));
+    }
+    void gradientDiag(float x,float y,float w,float h,float r,int a,int b){
+        if(w<=0||h<=0)return;
+        g.setPaint(new GradientPaint(x,y,new Color(a,true),x+w,y+h,new Color(b,true)));g.fill(box(x,y,w,h,r));
     }
     void art(int i,float x,float y,float w,float h,float r){
         if(i<0){gradient(x,y,w,h,r,0xff39548d,0xff202245);path(Icons.MUSIC,x+w*.31f,y+h*.31f,w*.38f,2,-1);return;}

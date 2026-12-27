@@ -21,18 +21,19 @@ public final class Main extends Activity {
     FrameLayout root;
     EditText field;
     boolean resumed,transferring;
+    Object backCallback;
     final Handler main=new Handler(Looper.getMainLooper());
     final ArrayList<Integer> pendingCopies=new ArrayList<>();
     final ArrayList<Uri> pendingNcm=new ArrayList<>();
     String pendingPlaylist="",pendingCookie="";
-    private final Runnable clearStatus=()->{if(ui!=null){ui.status="";canvas.invalidate();}};
+    private final Runnable clearStatus=()->{if(ui!=null&&canvas!=null){ui.status="";canvas.syncTargets();}};
     final Runnable downloadTick=new Runnable(){public void run(){
         main.removeCallbacks(this);
-        if(!resumed||ui==null)return;
+        if(!resumed||ui==null||canvas==null)return;
         if(DownloadService.running){
             main.removeCallbacks(clearStatus);
             ui.status=DownloadService.status==null?"":DownloadService.status;
-            canvas.invalidate();
+            canvas.syncTargets();
             main.postDelayed(this,400);
         }else if(DownloadService.generation>DownloadService.handled){
             DownloadService.handled=DownloadService.generation;
@@ -40,9 +41,10 @@ public final class Main extends Activity {
         }
     }};
     private final Runnable tick=new Runnable(){public void run(){
-        if(!resumed||media==null)return;
+        if(!resumed||media==null||canvas==null)return;
+        canvas.syncTargets();
         canvas.invalidate();
-        if(media.isPlaying()&&ui.player)main.postDelayed(this,300);
+        if(media.isPlaying()&&(ui.player||ui.playerOpen>0.01f))main.postDelayed(this,250);
     }};
     final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName n,IBinder binder){
@@ -52,6 +54,10 @@ public final class Main extends Activity {
             media.changed=()->{main.removeCallbacks(tick);tick.run();};
             canvas.requestApplyInsets();
             main.removeCallbacks(downloadTick);downloadTick.run();
+            if(!State.lastLoadMessage.isEmpty()){
+                String msg=State.lastLoadMessage;State.lastLoadMessage="";
+                notice(msg);
+            }
             if(awaiting!=null){Runnable r=awaiting;awaiting=null;r.run();}
         }
         public void onServiceDisconnected(ComponentName n){media=null;}
@@ -65,28 +71,59 @@ public final class Main extends Activity {
         if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         root=new FrameLayout(this);root.setBackgroundColor(0xff0b101a);setContentView(root);
-        if(state!=null&&state.containsKey("outgoing"))pendingCopies.addAll(state.getIntegerArrayList("outgoing"));
+        if(state!=null){
+            if(state.containsKey("outgoing"))pendingCopies.addAll(state.getIntegerArrayList("outgoing"));
+            pendingPlaylist=state.getString("pendingPlaylist","");
+            ArrayList<String> ncmUris=state.getStringArrayList("pendingNcm");
+            if(ncmUris!=null)for(String s:ncmUris)pendingNcm.add(Uri.parse(s));
+        }
+        if(Build.VERSION.SDK_INT>=33){
+            android.window.OnBackInvokedCallback cb=this::handleBack;
+            backCallback=cb;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,cb);
+        }
         bindService(new Intent(this,Playback.class),connection,BIND_AUTO_CREATE);
     }
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putIntegerArrayList("outgoing",pendingCopies);
+        super.onSaveInstanceState(out);
+        out.putIntegerArrayList("outgoing",pendingCopies);
+        // 仅保存歌单链接与文档 URI；敏感 Cookie 绝不写入 Bundle 或磁盘。
+        if(!pendingPlaylist.isEmpty())out.putString("pendingPlaylist",pendingPlaylist);
+        if(!pendingNcm.isEmpty()){
+            ArrayList<String> uris=new ArrayList<>(pendingNcm.size());
+            for(Uri u:pendingNcm)uris.add(u.toString());
+            out.putStringArrayList("pendingNcm",uris);
+        }
     }
     @Override protected void onResume(){super.onResume();resumed=true;tick.run();main.removeCallbacks(downloadTick);downloadTick.run();}
     @Override protected void onPause(){resumed=false;main.removeCallbacks(tick);main.removeCallbacks(downloadTick);super.onPause();}
     @Override protected void onDestroy(){
         main.removeCallbacksAndMessages(null);
+        if(Build.VERSION.SDK_INT>=33&&backCallback!=null){
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback)backCallback);
+            backCallback=null;
+        }
         if(media!=null)media.changed=null;
         unbindService(connection);super.onDestroy();
     }
-    @Override public void onBackPressed(){
-        if(ui==null){super.onBackPressed();return;}
+    void handleBack(){
+        if(ui==null){finish();return;}
         if(field!=null)endInput();
         else if(!ui.sheet.isEmpty())showSheet("");
         else if(ui.player)ui.player=false;
         else if(ui.tab==1&&!ui.query.isEmpty()){ui.query="";ui.scroll=0;}
         else if(ui.tab!=0){ui.tab=0;ui.scroll=0;}
-        else{super.onBackPressed();return;}
-        canvas.invalidate();
+        else{finish();return;}
+        if(canvas!=null)canvas.syncTargets();
+    }
+    @Override public void onBackPressed(){
+        if(ui==null){super.onBackPressed();return;}
+        if(field!=null||!ui.sheet.isEmpty()||ui.player||(ui.tab==1&&!ui.query.isEmpty())||ui.tab!=0){
+            handleBack();
+        }else{
+            super.onBackPressed();
+        }
     }
     private void input(){
         if(field!=null){field.requestFocus();keyboard(true);return;}
@@ -108,33 +145,38 @@ public final class Main extends Activity {
     }
     void endInput(){
         if(field==null)return;
-        keyboard(false);ui.editing=false;root.removeView(field);field=null;canvas.invalidate();
+        keyboard(false);ui.editing=false;root.removeView(field);field=null;if(canvas!=null)canvas.invalidate();
     }
     private void keyboard(boolean visible){
         if(field==null)return;
         InputMethodManager im=getSystemService(InputMethodManager.class);
+        if(im==null)return;
         if(visible)im.showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);
         else im.hideSoftInputFromWindow(field.getWindowToken(),0);
     }
     private void showSheet(String name){
-        ui.sheet=name;ui.sheetScroll=0;ui.sheetMax=0;canvas.invalidate();
+        if(!name.isEmpty()){ui.sheet=name;ui.renderSheet=name;ui.sheetScroll=0;ui.sheetMax=0;}
+        else{ui.sheet="";}
+        if(canvas!=null)canvas.syncTargets();
     }
     void notice(String message){
-        ui.status=message;canvas.invalidate();main.removeCallbacks(clearStatus);main.postDelayed(clearStatus,3000);
+        if(ui==null||canvas==null)return;
+        ui.status=message;canvas.syncTargets();
+        main.removeCallbacks(clearStatus);main.postDelayed(clearStatus,3000);
     }
     void finishDownload(){
         if(ui==null||media==null||isDestroyed())return;
-        ArrayList<Song> done=DownloadService.results;
+        ArrayList<Song> done=DownloadService.takeResults();
         for(Song s:done){
             int j=lib.add(s);Song record=lib.songs.get(j);
-            record.art=-1-j;
-            if(Files.art.get(s)!=null)Files.art.put(record,Files.art.get(s));
+            if(!record.demo())record.art=-1-j;
+            Bitmap bm=Files.art.get(s);
+            if(bm!=null)Files.art.put(record,bm);
         }
-        DownloadService.results=new ArrayList<>();
         media.store();
         ui.status="";
         if(!done.isEmpty()&&ui.tab!=3){ui.tab=2;ui.filter=0;ui.scroll=0;}
-        canvas.invalidate();
+        canvas.syncTargets();
         String title=DownloadService.reportTitle.isEmpty()?"任务完成":DownloadService.reportTitle;
         String message=DownloadService.report.isEmpty()?"任务已结束":DownloadService.report;
         new android.app.AlertDialog.Builder(this).setTitle(title).setMessage(message)
@@ -176,7 +218,7 @@ public final class Main extends Activity {
         dialog.show();
     }
     private void openQueue(int id,List<Integer> from){
-        if(!lib.songs.get(id).playable()){notice("清单记录还没有匹配的本地音频");return;}
+        if(id<0||id>=lib.songs.size()||!lib.songs.get(id).playable()){notice("清单记录还没有匹配的本地音频");return;}
         lib.setQueue(from);media.play(id);showSheet("");
     }
     void act(String code){
@@ -188,14 +230,15 @@ public final class Main extends Activity {
             case "dismiss": showSheet("");break;
             case "tab": ui.tab=value;ui.scroll=0;break;
             case "full":ui.player=true;break;
-            case "back":onBackPressed();break;
+            case "back":handleBack();break;
             case "all":ui.tab=2;ui.filter=0;ui.scroll=0;break;
             case "input":input();break;
             case "playlist":showSheet("");playlistPrompt();break;
             case "ncm":showSheet("");pick(7);break;
+            case "cancelDownload":DownloadService.requestCancel(this);notice("正在取消任务…");break;
             case "clear":ui.query="";ui.scroll=0;break;
             case "like":
-                Song s=lib.songs.get(value);s.liked=!s.liked;media.store();break;
+                if(value>=0&&value<lib.songs.size()){Song s=lib.songs.get(value);s.liked=!s.liked;media.store();}break;
             case "queue":case "custom":case "import":case "quality":showSheet(key);break;
             case "tier":lib.prefer=value;media.store();showSheet("");notice("已保存，下次播放时优先使用");break;
             case "mode":
@@ -203,8 +246,9 @@ public final class Main extends Activity {
                 notice(new String[]{"列表循环","单曲循环","随机播放"}[lib.mode]);break;
             case "source":ui.source=value;ui.scroll=0;break;
             case "filter":ui.filter=value;ui.scroll=0;break;
-            case "card":ui.index=value;break;
-            case "nextCard":canvas.settle(1);break;
+            case "card":
+                if(value>=0&&value<lib.deck.size())canvas.jumpCard(value);break;
+            case "nextCard":canvas.settle(1,0f);break;
             case "deck":case "deckPlay":
                 int id=lib.deck.get(ui.index);
                 if(id!=lib.current)openQueue(id,lib.deck);
@@ -238,6 +282,7 @@ public final class Main extends Activity {
                 if(ui.selected.isEmpty()){notice("请先勾选要复制的歌曲");break;}
                 pendingCopies.clear();pendingCopies.addAll(ui.selected);pick(4);break;
         }
+        if(canvas!=null)canvas.syncTargets();
         main.removeCallbacks(tick);tick.run();
     }
     void pick(int mode){
@@ -281,7 +326,7 @@ public final class Main extends Activity {
         if(code==4){
             if(one==null||pendingCopies.isEmpty())return;
             ArrayList<Files.Copy> batch=new ArrayList<>();
-            for(int i:pendingCopies)if(i<lib.songs.size()&&lib.songs.get(i).exportable()!=null)
+            for(int i:pendingCopies)if(i>=0&&i<lib.songs.size()&&lib.songs.get(i).exportable()!=null)
                 batch.add(new Files.Copy(lib.songs.get(i),batch.size()+1));
             pendingCopies.clear();
             new android.app.AlertDialog.Builder(this).setTitle("复制 "+batch.size()+" 首 MP3？")
@@ -315,15 +360,17 @@ public final class Main extends Activity {
                 int start=lib.songs.size(),first=-1;
                 for(Song s:results){
                     int j=lib.add(s);Song record=lib.songs.get(j);
-                    record.art=-1-j;
+                    if(!record.demo())record.art=-1-j;
                     if(code==5){
                         if(!lib.deck.contains(j))lib.deck.add(j);
                         if(first<0)first=lib.deck.indexOf(j);
                     }
-                    if(Files.art.get(s)!=null)Files.art.put(record,Files.art.get(s));
+                    Bitmap bm=Files.art.get(s);
+                    if(bm!=null)Files.art.put(record,bm);
                 }
                 media.store();ui.scroll=0;
                 if(code==5){ui.tab=0;ui.index=Math.max(0,first);}else if(ui.tab!=3){ui.tab=2;ui.filter=code==1?3:0;}
+                canvas.syncTargets();
                 notice("读取 "+results.size()+" 条，新增 "+(lib.songs.size()-start)+" 首"+(skipped>0?"，跳过 "+skipped+" 项":""));
             });
         });

@@ -1,6 +1,7 @@
 package studio.flow;
 import java.util.*;
 import java.text.Normalizer;
+import studio.flow.match.TrackMatcher;
 
 /** Recording identity is independent of providers. Imported catalogue rows carry no play rights. */
 final class Library {
@@ -24,15 +25,24 @@ final class Library {
         }
     }
     static class Song {
+        String uid="";
         String name,artist,album;
         int time,art,origins;
         boolean liked;
         ArrayList<FileRef> files=new ArrayList<>();
         Song(String n,String a,String b,int ms,int cover,int from){
-            name=n;artist=a;album=b;time=ms;art=cover;origins=from;
+            name=n==null?"":n;artist=a==null?"":a;album=b==null?"":b;time=Math.max(0,ms);art=cover;origins=from;
+            uid=(from&DEMO)!=0?"demo-"+cover:UUID.randomUUID().toString();
         }
         boolean playable(){return !files.isEmpty();}
         boolean demo(){return (origins&DEMO)!=0;}
+        FileRef fileAt(int index){
+            if(files.isEmpty())return null;
+            return files.get(Math.max(0,Math.min(index,files.size()-1)));
+        }
+        TrackMatcher.Candidate asCandidate(){
+            return new TrackMatcher.Candidate(name,artist,album,time,origins,demo());
+        }
         String sources(){
             StringBuilder b=new StringBuilder();
             String[] tags={"内置","本地","网易云","QQ音乐"};
@@ -54,12 +64,15 @@ final class Library {
             songs.add(s);deck.add(i);queue.add(i);
         }
     }
-    Song now(){return songs.get(current);}
-    static String norm(String s){return Normalizer.normalize(s,Normalizer.Form.NFKC).trim().toLowerCase(Locale.ROOT).replaceAll("\\s+"," ");}
+    Song now(){
+        if(songs.isEmpty())throw new IllegalStateException("Empty library");
+        if(current<0||current>=songs.size())current=0;
+        return songs.get(current);
+    }
+    static String norm(String s){return Normalizer.normalize(s==null?"":s,Normalizer.Form.NFKC).trim().toLowerCase(Locale.ROOT).replaceAll("\\s+"," ");}
     static boolean same(Song a,Song b){
-        return !a.demo()&&!b.demo()&&a.time>0&&b.time>0&&Math.abs((long)a.time-b.time)<=2000
-            &&!a.artist.isEmpty()&&!b.artist.isEmpty()&&norm(a.artist).equals(norm(b.artist))
-            &&norm(a.name).equals(norm(b.name))&&(a.album.isEmpty()||b.album.isEmpty()||norm(a.album).equals(norm(b.album)));
+        if(a==null||b==null)return false;
+        return TrackMatcher.isExactAutoMerge(a.asCandidate(),b.asCandidate());
     }
     private final Map<String,List<Integer>> byTitle=new HashMap<>();
     private final Map<String,Integer> byUri=new HashMap<>();
@@ -67,7 +80,8 @@ final class Library {
     private void indexPending(){
         while(indexed<songs.size()){
             Song song=songs.get(indexed);
-            byTitle.computeIfAbsent(norm(song.name),key->new ArrayList<>()).add(indexed);
+            String key=TrackMatcher.coreKey(song.name);
+            byTitle.computeIfAbsent(key,k->new ArrayList<>()).add(indexed);
             for(FileRef f:song.files)byUri.put(f.uri,indexed);
             indexed++;
         }
@@ -76,25 +90,46 @@ final class Library {
         indexPending();
         for(FileRef f:in.files)if(byUri.containsKey(f.uri))return byUri.get(f.uri);
         int found=-1;
-        for(int i:byTitle.getOrDefault(norm(in.name),Collections.emptyList())){
+        TrackMatcher.Candidate incoming=in.asCandidate();
+        for(int i:byTitle.getOrDefault(TrackMatcher.coreKey(in.name),Collections.emptyList())){
             Song old=songs.get(i);
-            if(same(old,in))found=found==-1?i:-2;
+            TrackMatcher.Result res=TrackMatcher.match(old.asCandidate(),incoming);
+            if(res.isAutoMerge())found=found==-1?i:-2;
             else if(!in.playable()&&!old.playable()&&old.time==0&&in.time==0&&
+                    TrackMatcher.normText(old.name).equals(TrackMatcher.normText(in.name))&&
                     old.artist.equals(in.artist)&&old.album.equals(in.album)&&old.origins==in.origins)return i;
         }
-        if(found<0){songs.add(in);return songs.size()-1;}
+        if(found<0){
+            if(in.uid==null||in.uid.isEmpty())in.uid=UUID.randomUUID().toString();
+            songs.add(in);
+            return songs.size()-1;
+        }
         Song old=songs.get(found);
-        old.origins|=in.origins;old.files.addAll(in.files);
-        for(FileRef f:in.files)byUri.put(f.uri,found);
+        old.origins|=in.origins;
+        for(FileRef f:in.files){
+            if(!byUri.containsKey(f.uri)){
+                old.files.add(f);
+                byUri.put(f.uri,found);
+            }
+        }
         if(old.album.isEmpty())old.album=in.album;
-        if(in.playable())old.time=in.time;
+        if(in.playable()&&in.time>0)old.time=in.time;
         return found;
+    }
+    /** 生成待导入清单与当前资料库的批量匹配报告，不修改资料库状态。 */
+    TrackMatcher.BatchReport previewImport(List<Song> incoming){
+        ArrayList<TrackMatcher.Candidate> base=new ArrayList<>(songs.size());
+        for(Song s:songs)base.add(s.asCandidate());
+        ArrayList<TrackMatcher.Candidate> list=new ArrayList<>(incoming.size());
+        for(Song s:incoming)list.add(s.asCandidate());
+        return TrackMatcher.matchBatches(base,list);
     }
     ArrayList<Integer> candidates(Song song){
         ArrayList<Integer> ids=new ArrayList<>();
         for(int i=0;i<song.files.size();i++)ids.add(i);
-        String tier=new String[]{"","HD","无损","Hi-Res"}[prefer];
-        if(prefer!=0)Collections.sort(ids,(a,b)->Boolean.compare(song.files.get(b).tier().equals(tier),song.files.get(a).tier().equals(tier)));
+        int safePrefer=Math.max(0,Math.min(prefer,3));
+        String tier=new String[]{"","HD","无损","Hi-Res"}[safePrefer];
+        if(safePrefer!=0)Collections.sort(ids,(a,b)->Boolean.compare(song.files.get(b).tier().equals(tier),song.files.get(a).tier().equals(tier)));
         return ids;
     }
     void remember(int i){
@@ -107,6 +142,7 @@ final class Library {
         int n=filter==2?history.size():songs.size();
         for(int j=0;j<n;j++){
             int i=filter==2?history.get(j):j;
+            if(i<0||i>=songs.size())continue;
             Song s=songs.get(i);
             if(filter==1&&!s.liked||filter==3&&(s.origins&LOCAL)==0||filter==4&&s.exportable()==null)continue;
             if(term.isEmpty()||norm(s.name+" "+s.artist+" "+s.album+" "+s.sources()).contains(term))res.add(i);
@@ -115,13 +151,20 @@ final class Library {
     }
     void setQueue(List<Integer> list){
         ArrayList<Integer> valid=new ArrayList<>();
-        for(int id:list)if(songs.get(id).playable())valid.add(id);
+        for(int id:list)if(id>=0&&id<songs.size()&&songs.get(id).playable())valid.add(id);
         if(!valid.isEmpty()){queue.clear();queue.addAll(valid);}
     }
     int adjacent(int dir){
+        int size=queue.size();
+        if(size==0)return current;
         int index=queue.indexOf(current);
-        if(mode==2&&queue.size()>1&&dir>0)dir=1+(int)(Math.random()*(queue.size()-1));
-        return queue.get((index+dir+queue.size())%queue.size());
+        if(index<0)return queue.get(0);
+        if(mode==2&&size>1){
+            int step=1+(int)(Math.random()*(size-1));
+            return queue.get((index+step)%size);
+        }
+        int next=((index+dir)%size+size)%size;
+        return queue.get(next);
     }
     static String clock(int ms){int t=Math.max(0,ms/1000);return (t/60)+":"+(t%60<10?"0":"")+(t%60);}
     static List<Song> parse(String csv,int origin){
