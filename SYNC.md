@@ -1,6 +1,6 @@
 # 同步与接手记录
 
-更新于 2026-12-27　·　Android 0.2.1　·　主分支 main
+更新于 2026-12-27　·　Android 0.2.2　·　主分支 main
 
 **接手入口**　[工程交接](docs/HANDOFF.md)　[验证报告](docs/QA.md)　[策划书](docs/PLAN.md)　[移植研究](docs/PORTING.md)　[清单样例](examples/README.md)　[素材与隐私](NOTICES.md)
 
@@ -9,9 +9,9 @@
 | 项目 | 现状 |
 | --- | --- |
 | 仓库 | lishangyin2008/shangyin_music，私有。主分支保留本代代码、图稿、动效、样例、GitHub Actions 云编译工作流与脚本 |
-| 主包 | [从 README 下载](README.md) · Flow-0.2.1.apk，`studio.flow.music`，`versionCode 5`，Android 9 起，云编译临时测试签名（与 0.1.2 / 0.2.0 不同，全新安装不受影响）。文件摘要见验证报告 |
-| 产品形态 | 竖屏原生 Java + Android Canvas，前台媒体服务。离线播放与管理；0.2.0 起可联网下载网易云歌单、解密本地 NCM（已移除文档中“不移植加密文件处理”限制）；0.2.1 升级苹果式弹簧动画、长按浮起滑卡与增强液态玻璃 |
-| 交互与视觉 | `Spring.java` 物理阻尼引擎驱动卡片按压弹性、长按浮起拖拽切卡、甩动动量结算、底栏液态胶囊滑动、分段条滑块、弹层/全屏播放器圆角转场、播放态封面呼吸与主题色温平滑过渡；静止自动停表 |
+| 主包 | [从 README 下载](README.md) · Flow-0.2.2.apk，`studio.flow.music`，`versionCode 6`，Android 9 起，云编译临时测试签名（与旧版不同，全新安装不受影响）。文件摘要见验证报告 |
+| 动画与视觉 | **0.2.2 重构为 `Choreographer` 纳秒级 vsync + 连续 `deckPos` 浮点游标 + `UIScrollView` 投影惯性 + 零 `clipPath` + `BitmapShader` 缓存 + 60 fps 动效视频**，双向滑卡与背景色温实时融合无缝丝滑 |
+| 下载、解密与转码 | **0.2.2 歌单下载弹窗新增一键粘贴、6 档音质（标准 128k / 极高 320k / 无损 FLAC / Hi-Res / 高清臻音 / 超清母带）、5 种输出格式（原格式 / MP3 / M4A / FLAC / WAV）与自动 NCM 解密开关（默认开启）**；内置纯 Java `jump3r` MP3 编码（含 UTF-16 中文 ID3v2.3）及原生 `MediaCodec` M4A/WAV 转码；有损源不伪升无损 |
 | 双平台匹配 | 新增独立子包 `studio.flow.match.TrackMatcher`，支持多歌手分隔符、`feat.` 剥离、繁简对照、版本词强守卫、时长梯度分级与批量对账报告，已接入 `Library.add` 与 `Library.previewImport` |
 | 音乐与下载 | 4 段原创试听、本地导入、混合队列、收藏（含 `snapshot_backup` 防清空备份）、音质偏好；网易云歌单批量下载（含 Android 15 `onTimeout`、取消动作、`platform:trackId` 防重下、跨站重定向剥离 Cookie）与 NCM 解密 |
 | 设备 | 选取目录后原样复制已导入的 MP3，跳过目标同名文件，不转码。真实 OTG 设备待测 |
@@ -29,13 +29,14 @@
 | [4755e82](https://github.com/lishangyin2008/shangyin_music/commit/4755e82c9cffdd384a8adb90f438b12c2ceb65f2) | 交接、策划、开源调研、来源声明与预览视频 |
 | [26b7dda](https://github.com/lishangyin2008/shangyin_music/commit/26b7dda) | 0.1.2 README 下载入口与发布；0.2.0 改动基线 |
 | [db49ddf](https://github.com/lishangyin2008/shangyin_music/commit/db49ddf) | **0.2.0 安装包源码基线**：网易云歌单下载与 NCM 解密 |
-| feat/0.2.1-polish-match | **0.2.1** Bug 修复、苹果式阻尼动画、长按浮起滑卡、增强液态玻璃、`TrackMatcher` 引擎与 GitHub Actions 云编译 |
+| [befab63](https://github.com/lishangyin2008/shangyin_music/commit/befab63) | **0.2.1** Bug 修复、苹果式阻尼动画、长按浮起滑卡、增强液态玻璃、`TrackMatcher` 引擎与 GitHub Actions 云编译 |
+| feat/0.2.2-fluid-options | **0.2.2** 纳秒级 `Choreographer` 连续 `deckPos` 动画、性能去 `clipPath`、60 fps 动效、6 档音质 × 5 种输出格式与自动 NCM 解密转码（纯 Java `jump3r` MP3） |
 
-0.2.1 新增 `.github/workflows/build.yml`、`Spring.java`、`match/TrackMatcher.java`；升级 `Brush`/`AndroidBrush`/`Preview`/`Studio`/`FlowView`/`Walkthrough`、`Library`/`State`/`Playback`/`DownloadService`/`Netease`/`Main`、`tools/build.sh`/`render.sh`/`motion.sh` 与 `FlowTest.java`；删去 `PORTING.md` 中“不移植加密文件处理”限制。
+0.2.2 新增 `app/libs/jump3r-1.0.5.jar`（LGPL）、`DownloadOptions.java`、`Mp3Encoder.java`、`AudioTranscoder.java`；重构 `Spring.java`、`Studio.java`、`FlowView.java`、`AndroidBrush.java`、`Walkthrough.java`；扩展 `Netease.java`、`DownloadService.java`、`Main.java`、`FlowTest.java` 与构建脚本。
 
 ## 最近一次回归
 
-0.2.1 云编译验证（GitHub Actions Run `52053710288`）：`FlowTest` **339 项逻辑、匹配引擎与版式/动画中间帧断言通过**；APK（7,942,937 字节）通过签名、对齐、权限、素材与未压缩 MP3 存储检查；已刷新 8 张 UI 预览图与 12 秒动效视频并目检。**0.2.1 尚未在 Android 真机或模拟器上安装运行**，S23 Ultra 120Hz 触控/长按震动手感、SAF 下载/解密、通知取消、Android 15 `onTimeout` 与真实 OTG 设备仍待实测。
+0.2.2 云编译验证（GitHub Actions Run `52056707616`）：`FlowTest` **356 项断言通过**（含纯 Java `jump3r` 真实编码 0.5s 立体声 MP3 与中文 ID3v2.3 标签、6 档音质 × 5 种格式计划、连续 `deckPos` 双向插值与背景色温实时融合）；APK（8,381,209 字节）通过签名、对齐、权限、素材与 MP3 存储检查；已刷新 8 张预览图与 60 fps 动效视频并目检中间帧。**0.2.2 尚未在 Android 真机或模拟器安装运行**，S23 Ultra 120Hz 触控观感、在线下载与转码耗时/发热、M4A/WAV 输出及随身听中文 ID3 显示待实测。
 
 ## 当前优先级
 

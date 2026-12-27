@@ -1,8 +1,36 @@
 # 验证报告
 
-最新：Flow-0.2.1.apk（versionCode 5，2026-12-27，GitHub Actions 云编译 Run `52053710288`）。0.2.0 与 0.1.2 的历史验证与模拟器记录保留在下文。
+最新：Flow-0.2.2.apk（versionCode 6，2026-12-27，GitHub Actions 云编译 Run `52056707616`）。0.2.1 / 0.2.0 / 0.1.2 的历史验证与模拟器记录保留在下文。
 
-## 0.2.1 云编译与验证
+## 0.2.2 云编译与验证
+
+| 检查 | 结果 |
+| --- | --- |
+| 源码基线 | `main` `befab63` + 分支 `feat/0.2.2-fluid-options`（`28a082c`） |
+| 构建环境 | GitHub Actions `ubuntu-latest`（Run `52056707616`）；Temurin JDK 21、Android SDK Platform 35、Build Tools 35.0.0、`fonts-noto-cjk`、`ffmpeg` |
+| APK | 8,381,209 字节（`8.0 MiB`），`studio.flow.music`，`versionCode 6`，`versionName 0.2.2`，`minSdk 28`，`targetSdk 35`，入口 `studio.flow.Main` |
+| 依赖与打包 | 集成官方 `de.sciss:jump3r:1.0.5`（LGPL，SHA-256 `89a5894e…f0054`），`tools/build.sh` 打包时仅纳入无 `javax.sound` 依赖的 `mp3/` 与 `mpg/` 核心类；`apksigner`、`zipalign -c 4`、`check-apk.sh` 全绿通过 |
+| 权限 | 仍为 `INTERNET`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS`；无新增权限 |
+| 逻辑、编码与连续动画 | `FlowTest` 报告 **356 个断言通过**（较 0.2.1 新增 17 项）：覆盖 `DownloadOptions` 6 档音质 × 5 种输出格式请求计划与去重键、ID3v2.3 UTF-16 中文标签头、**纯 Java `jump3r` 真实将 0.5 秒 44.1 kHz 立体声 PCM 编码为可识别 MP3**，以及连续 `deckPos`（`-0.4..3.85`）双向插值与背景色温实时融合 |
+| 预览与动效 | 云端刷新 `docs/ui` 8 张 2x 预览图及 **60 fps** 动效演示 `docs/ui/motion.mp4`（3,198,314 字节）；已目检 `home.png`、`next.png` 及动效中帧（`mid-forward`、`mid-reverse`、`mid-tab`），无 `clipPath` 硬边、反向补位丝滑连续 |
+| 动画优化根因 | 1) 将 `FlowView` 的 `uptimeMillis()` 替换为纳秒级 `Choreographer.FrameCallback` 对齐 vsync；2) 将 `index + drag + snap(0)` 重构为连续浮点游标 `deckPos` + `UIScrollView` 投影惯性；3) `AndroidBrush` 缓存 `BitmapShader`、主卡移除重型 `clipPath` 并缓存 `WindowInsets`；4) 去掉 `ACTION_MOVE` 同步抢画 `invalidate()`；5) `Walkthrough` 改为 60 fps 同一套连续弹簧 |
+| 未验证 | 0.2.2 尚未在 Android 真机（Galaxy S23 Ultra）或模拟器安装实测；真机 120Hz 触控观感、在线无损/母带下载及 `MediaCodec`/`jump3r` 转码耗时与电量、M4A/WAV 输出、中文 ID3 标签在随身听上的显示仍待实测；QQ 音乐在线能力仍未接入 |
+
+**Flow-0.2.2.apk SHA-256**
+
+~~~
+cc349e35481f5f504d051ac6c7bdbcd2d5f8c98e24756888af52a49e3c9b8224
+~~~
+
+**0.2.2 云编译临时签名证书 SHA-256**
+
+~~~
+9d9603d075148be4d2ad449aa6c6d80a3895857de8798a6b7acb73101ed23851
+~~~
+
+该证书由云端临时生成，与旧版不同，不能直接覆盖安装；全新安装不受影响。如需固定签名持续覆盖升级，请在仓库 Secrets 配置 `FLOW_KEYSTORE_BASE64`、`FLOW_KEYSTORE_PASS`、`FLOW_KEY_ALIAS`、`FLOW_KEY_PASS`。
+
+## 0.2.1 历史验证
 
 | 检查 | 结果 |
 | --- | --- |

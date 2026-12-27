@@ -1,6 +1,6 @@
 # 工程交接手册
 
-适用版本 0.2.1　·　Android　·　2026-12-27
+适用版本 0.2.2　·　Android　·　2026-12-27
 
 接手先看 [SYNC.md](../SYNC.md) 与 [验证报告](QA.md)，再看 [策划书](PLAN.md) 和 [音源移植研究](PORTING.md)。请在现有项目上迭代，保持用户已有的收藏与首页布局。
 
@@ -74,6 +74,9 @@ README 第一屏放置 GitHub 下载直链和相对文件链接。使用仓库�
 | PlaylistLink.java | 歌单链接/分享文本/纯 ID 解析与 Cookie 归一化 | `playlist?id=`、`/playlist/`、用户分享文本 |
 | Spring.java | 纯 Java 二阶阻尼弹簧、橡皮筋映射与 ARGB 混色 | 60/120Hz 子步长稳定性、静止停表、桌面预览兼容 |
 | match/TrackMatcher.java | 双平台歌曲匹配引擎（繁简、分隔符、feat.、版本词约束、时长梯度、批量对账） | Live/Cover/Inst/Remix 不误合、歧义保留、`demo` 隔离 |
+| DownloadOptions.java | 歌单下载 6 档音质、5 种输出格式与回退策略 | MP3 优先原生流、FLAC 不假升无损、格式维度去重键 |
+| Mp3Encoder.java | 纯 Java MP3 编码（封装 `jump3r` `mp3/` + `mpg/`）与 UTF-16LE ID3v2.3 中文标签 | 剔除 `lowlevel/` 以兼容 Android、96kHz 自动降采样至 48kHz |
+| AudioTranscoder.java | `MediaExtractor` + `MediaCodec` 解码并转码为 MP3 / M4A(AAC) / WAV(PCM) | 拒绝 DRM 保护流、支持取消与临时文件清理 |
 
 ### 0.2.0 下载与解密数据流
 
