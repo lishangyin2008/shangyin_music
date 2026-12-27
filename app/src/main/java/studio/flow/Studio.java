@@ -322,12 +322,11 @@ final class Studio {
             g.save();g.clip(x,v,a,b,26);
             g.gradient(x,v+b*.44f,a,b*.56f,0,SKY[idx]&0x00ffffff,0xf2070b19);
             g.gradient(x,v,a,72,0,0x30000000,0x00000000);
-            // 卡片表层液态玻璃动态高光（按压/长按/滑动时随 shimmerX 流动）
+            // 卡片表层液态玻璃动态高光（径向柔光随 shimmerX 流动，无硬矩形边界）
             if(isFront){
-                float highlightStrength=liftedNow?0.22f:(Math.abs(sc-1f)>0.008f||Math.abs(out)>0.01f?0.16f:0.07f);
-                float sx=x+a*(shimmerX-0.3f);
-                g.gradientDiag(sx-a*0.3f,v,a*0.85f,b*0.65f,0,
-                    Spring.withAlpha(0xffffffff,highlightStrength),0x00ffffff);
+                float highlightStrength=liftedNow?0.24f:(Math.abs(sc-1f)>0.008f||Math.abs(out)>0.01f?0.18f:0.10f);
+                float sx=x+a*(0.18f+shimmerX*0.64f);
+                g.glow(sx,v+b*0.20f,a*0.72f,Spring.withAlpha(0xffffffff,highlightStrength));
             }
             g.restore();
 
@@ -565,7 +564,9 @@ final class Studio {
         float acx=x+a/2, acy=y+a/2;
         g.save();
         g.scale(breath,breath,acx,acy);
-        g.fill(x+4,y+(breath>0.96f?14:7),a-8,a,28,breath>0.96f?0x46000000:0x22000000);
+        float sDrop=breath>0.96f?12f:6f;
+        g.fill(x+10,y+sDrop+6,a-20,a-4,28,breath>0.96f?0x1f000000:0x10000000);
+        g.fill(x+14,y+sDrop,a-28,a-6,26,breath>0.96f?0x2e000000:0x1a000000);
         g.art(s.art,x,y,a,a,24);
         g.edgeDiag(x+.5f,y+.5f,a-1,a-1,24,1.25f,0x66ffffff,0x20a4ccff);
         g.restore();
