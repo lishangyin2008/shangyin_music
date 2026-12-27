@@ -1,0 +1,23 @@
+name: Private local Android signing environment
+on:
+  push:
+    branches: [feat/v082]
+    paths: [".github/workflows/local-build.yml"]
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prepare isolated Android build inputs for the same private project
+        shell: bash
+        run: |
+          cd "$ANDROID_HOME"
+          mkdir -p "$RUNNER_TEMP/local/android"
+          tar -czf "$RUNNER_TEMP/local/android/sdk.tgz" platforms/android-35/android.jar build-tools/35.0.0/{aapt2,apksigner,lib/apksigner.jar,d8,lib/d8.jar,zipalign,core-lambda-stubs.jar,lib64}
+          sha256sum "$RUNNER_TEMP/local/android/sdk.tgz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: local-android-tools
+          path: ${{ runner.temp }}/local
+          retention-days: 1
