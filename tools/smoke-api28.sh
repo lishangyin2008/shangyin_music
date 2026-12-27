@@ -27,7 +27,8 @@ launch
 before=$(identity)
 test -n "$before"
 # Toggle the first demo's favorite on the old build, then restart after update.
-adb shell input tap 282 775
+capture initial
+adb shell input tap 282 733
 sleep 2
 capture baseline
 adb shell am force-stop "$pkg"
@@ -36,13 +37,16 @@ test "$before" = "$(identity)"
 adb shell dumpsys package "$pkg" | grep -F "versionName=$version"
 launch
 capture upgraded
+java -Djava.awt.headless=true tools/CheckFavorite.java out/api28
 adb shell input tap 180 245
 sleep 3
 capture player
 adb shell dumpsys media_session >out/api28/session.txt
 grep -F "$pkg" out/api28/session.txt
-grep -E 'state=PlaybackState .*state=3|state=3,|state=3 ' out/api28/session.txt
-adb shell input tap 375 80
+awk -v pkg="$pkg" '/package=/{ours = index($0, "package=" pkg) != 0}
+    ours && /state=PlaybackState .*state=3,/ {print; playing=1}
+    END {exit !playing}' out/api28/session.txt
+adb shell input tap 373 52
 sleep 1
 capture menu
 adb shell input keyevent 4

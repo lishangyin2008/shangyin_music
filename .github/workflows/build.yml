@@ -73,6 +73,17 @@ jobs:
           echo "PASS signed release $cert"
           wc -c "$apk"
           sha256sum README.md "$apk"
+          echo "verified_apk=$apk" >> "$GITHUB_ENV"
+
+      - name: Preserve the checked-out release for byte verification
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-readback
+          retention-days: 1
+          path: |
+            README.md
+            ${{ env.verified_apk }}
 
       - name: Run FlowTest & render UI previews
         run: |
