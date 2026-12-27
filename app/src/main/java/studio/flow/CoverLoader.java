@@ -41,8 +41,36 @@ final class CoverLoader {
     };
     private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
     private static final Set<Song> LOCAL_IN_FLIGHT = ConcurrentHashMap.newKeySet();
-    private static final Set<String> FAILED = ConcurrentHashMap.newKeySet();
-    private static final ExecutorService POOL = Executors.newFixedThreadPool(3);
+    private static final LruCache<String,Long> FAILED=new LruCache<>(512);
+    private static final LruCache<Song,Boolean> EMPTY=new LruCache<>(256);
+    private static final java.util.Map<Bitmap,Integer> COLORS=java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.concurrent.ThreadPoolExecutor POOL=new java.util.concurrent.ThreadPoolExecutor(
+        3,3,30,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(42));
+    private static boolean offer(Runnable job){
+        try{POOL.execute(NetworkGate.scoped(job));return true;}
+        catch(java.util.concurrent.RejectedExecutionException e){return false;}
+    }
+    private static boolean failed(String key){
+        Long t=FAILED.get(key);return t!=null&&android.os.SystemClock.elapsedRealtime()<t;
+    }
+    private static void fail(String key){FAILED.put(key,android.os.SystemClock.elapsedRealtime()+30000);}
+    static void detach(Runnable owner){if(owner==listener)listener=null;}
+    static int tone(Song s){
+        Bitmap b=Files.art.get(s);Integer result=b==null?null:COLORS.get(b);
+        return result==null?0:result;
+    }
+    private static void sample(Bitmap b){
+        float[] hsv=new float[3];float best=-1;int color=0;
+        for(int x=1;x<10;x+=2)for(int y=1;y<10;y+=2){
+            int c=b.getPixel(b.getWidth()*x/10,b.getHeight()*y/10);
+            android.graphics.Color.colorToHSV(c,hsv);
+            float weight=hsv[1]*(1-Math.abs(.62f-hsv[2]));
+            if(weight>best){best=weight;color=c;}
+        }
+        android.graphics.Color.colorToHSV(color,hsv);
+        hsv[1]=Math.min(.64f,hsv[1]*.82f);hsv[2]=.47f;
+        COLORS.put(b,android.graphics.Color.HSVToColor(hsv));
+    }
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static Context appCtx;
     private static volatile Runnable listener;
@@ -57,7 +85,7 @@ final class CoverLoader {
     }
 
     static void clearFailed() {
-        FAILED.clear();
+        FAILED.evictAll();
     }
 
     static Bitmap peek(String url) {
@@ -77,13 +105,12 @@ final class CoverLoader {
             if (bigger != null) return bigger;
         }
         Context ctx = appCtx;
-        if (ctx == null || isOffline(ctx) || FAILED.contains(key)) return null;
+        if (ctx == null || failed(key)) return null;
         if (!IN_FLIGHT.add(key)) return null;
-        POOL.execute(() -> {
+        if(!offer(() -> {
             try {
-                if (isOffline(ctx)) return;
                 Bitmap bm = readDisk(ctx, key, big ? 640 : 280);
-                if (bm == null) {
+                if (bm == null&&!isOffline(ctx)) {
                     byte[] raw = fetch(key);
                     if (raw != null && raw.length > 64) {
                         bm = decode(raw, big ? 640 : 280);
@@ -91,18 +118,17 @@ final class CoverLoader {
                     }
                 }
                 if (bm != null) {
-                    MEMORY.put(key, bm);
-                    if (big) MEMORY.put(normalize(url, false), bm);
+                    sample(bm);MEMORY.put(key, bm);
                     scheduleNotify();
                 } else {
-                    FAILED.add(key);
+                    fail(key);
                 }
             } catch (Exception ignored) {
-                FAILED.add(key);
+                fail(key);
             } finally {
                 IN_FLIGHT.remove(key);
             }
-        });
+        }))IN_FLIGHT.remove(key);
         return null;
     }
 
@@ -110,22 +136,23 @@ final class CoverLoader {
     static void requestSongCover(Song s) {
         Context ctx = appCtx;
         if (ctx == null || s == null || s.demo() || Files.art.get(s) != null) return;
-        if (!s.files.isEmpty()) {
+        if (!s.files.isEmpty()&&EMPTY.get(s)==null) {
             if (!LOCAL_IN_FLIGHT.add(s)) return;
             final String uri = s.files.get(0).uri;
-            POOL.execute(() -> {
+            if(!offer(() -> {
                 try {
                     if (uri != null && uri.startsWith("content://")) {
                         Files.loadCover(ctx, s, uri);
-                        if (Files.art.get(s) != null) scheduleNotify();
+                        Bitmap local=Files.art.get(s);
+                        if(local!=null)sample(local);else EMPTY.put(s,true);
+                        scheduleNotify();
                     }
                 } finally {
                     LOCAL_IN_FLIGHT.remove(s);
                 }
-            });
+            }))LOCAL_IN_FLIGHT.remove(s);
             return;
         }
-        if (isOffline(ctx)) return;
         if (s.coverUrl != null && !s.coverUrl.isEmpty()) {
             Bitmap bm = peekOrLoad(s.coverUrl, false);
             if (bm != null) {
@@ -133,28 +160,28 @@ final class CoverLoader {
             }
             return;
         }
-        if (s.neteaseId > 0) {
+        if (s.neteaseId > 0&&!isOffline(ctx)) {
             final String flag = "ne-meta:" + s.neteaseId;
-            if (FAILED.contains(flag) || !IN_FLIGHT.add(flag)) return;
-            POOL.execute(() -> {
+            if (failed(flag) || !IN_FLIGHT.add(flag)) return;
+            if(!offer(() -> {
                 try {
                     if (isOffline(ctx)) return;
                     String cookie = AuthManager.get(ctx).cookie(OnlineTrack.Platform.NETEASE);
                     String url = Netease.fetchTrackCover(s.neteaseId, cookie);
                     if (url != null && !url.isEmpty()) {
-                        s.coverUrl = normalize(url, false);
+                        s.coverUrl = url;
                         Bitmap bm = peekOrLoad(s.coverUrl, false);
                         if (bm != null) Files.art.put(s, bm);
                         scheduleNotify();
                     } else {
-                        FAILED.add(flag);
+                        fail(flag);
                     }
                 } catch (Exception ignored) {
-                    FAILED.add(flag);
+                    fail(flag);
                 } finally {
                     IN_FLIGHT.remove(flag);
                 }
-            });
+            }))IN_FLIGHT.remove(flag);
         }
     }
 
@@ -165,7 +192,7 @@ final class CoverLoader {
         if (url.startsWith("http://")) url = "https://" + url.substring(7);
         if (!url.startsWith("https://")) return "";
         // 网易云图片 CDN 支持 param 参数裁剪，缩略图与大图分开按需拉取，省流量省内存
-        if ((url.contains(".music.126.net/") || url.contains("music.126.net/")) && !url.contains("?param=")) {
+        if ((url.contains(".music.126.net/") || url.contains("music.126.net/")) && !url.contains("param=")) {
             int sz = big ? 640 : 240;
             url = url + (url.contains("?") ? "&" : "?") + "param=" + sz + "y" + sz;
         }
@@ -193,6 +220,7 @@ final class CoverLoader {
         for (int hops = 0; hops < 4; hops++) {
             HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
             try {
+                NetworkGate.register(conn);
                 conn.setConnectTimeout(8000);
                 conn.setReadTimeout(10000);
                 conn.setInstanceFollowRedirects(false);
@@ -217,7 +245,7 @@ final class CoverLoader {
                     byte[] buf = new byte[8192];
                     int n;
                     while ((n = in.read(buf)) > 0) {
-                        out.write(buf, 0, n);
+                        NetworkGate.check();out.write(buf, 0, n);
                         if (out.size() > MAX_BYTES) return null;
                     }
                     return out.toByteArray();

@@ -238,7 +238,7 @@ final class QqMusic {
     }
 
     /** 尝试读取 QQ 音乐个人创建的歌单（受平台接口及隐私设置影响，失败时返回空列表不伪造）。 */
-    static List<RemotePlaylist> userPlaylists(String rawCookie) throws IOException {
+    private static List<RemotePlaylist> legacyLists(String rawCookie) throws IOException {
         String safeCookie = normalizeCookie(rawCookie);
         String uin = extractUin(safeCookie);
         if ("0".equals(uin)) return Collections.emptyList();
@@ -290,17 +290,18 @@ final class QqMusic {
                     current = ns.startsWith("http://") ? "https://" + ns.substring(7) : ns;
                     continue;
                 }
-                if (code != 200 && code != 206) throw new IOException("音频流 HTTP " + code);
+                if (code != 200) throw new IOException("音频流 HTTP " + code);
                 long total = 0;
                 try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(dest)) {
                     byte[] buf = new byte[64 * 1024];
                     int n;
                     while ((n = in.read(buf)) > 0) {
-                        total += n;
+                        NetworkGate.check();total += n;
                         if (total > 200L * 1024 * 1024) throw new IOException("音频文件过大");
                         out.write(buf, 0, n);
                     }
                 }
+                if(conn.getContentLengthLong()>0&&total!=conn.getContentLengthLong())throw new IOException("音频下载不完整");
                 if (total == 0) throw new IOException("音频内容为空");
                 return total;
             } finally {
@@ -340,6 +341,9 @@ final class QqMusic {
 
     private static HttpURLConnection open(String url, String method, String cookie) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        NetworkGate.register(conn);
+        String host=conn.getURL().getHost().toLowerCase(Locale.ROOT);
+        if(!host.endsWith(".y.qq.com")&&!host.equals("y.qq.com"))cookie="";
         conn.setRequestMethod(method);
         conn.setConnectTimeout(10000);
         conn.setReadTimeout(12000);
@@ -373,5 +377,98 @@ final class QqMusic {
         } catch (NumberFormatException e) {
             return -1;
         }
+    }
+
+    private static JSONObject query(String module,String method,JSONObject params,String auth)throws Exception{
+        JSONObject req=new JSONObject().put("module",module).put("method",method).put("param",params);
+        JSONObject comm=new JSONObject().put("ct",24).put("cv",0).put("uin",extractUin(auth)).put("format","json");
+        JSONObject body=new JSONObject().put("comm",comm).put("req_0",req);
+        JSONObject result=new JSONObject(postJson("https://u.y.qq.com/cgi-bin/musicu.fcg",body.toString(),auth)).getJSONObject("req_0");
+        if(result.optInt("code")!=0)throw new IOException("QQ 音乐没有返回数据");
+        return result.getJSONObject("data");
+    }
+    static List<RemotePlaylist> userPlaylists(String raw)throws IOException{
+        String auth=normalizeCookie(raw),uin=extractUin(auth);
+        if("0".equals(uin))throw new IOException("未读到 QQ 音乐账号");
+        Map<Long,RemotePlaylist> out=new LinkedHashMap<>();
+        RemotePlaylist liked=null;
+        try{
+            JSONObject p=new JSONObject().put("uin",uin).put("offset",0).put("size",100).put("order",1);
+            JSONObject data=query("music.musicasset.PlaylistBaseRead","GetPlaylistByUin",p,auth);
+            JSONArray list=data.optJSONArray("v_playlist");if(list==null)list=data.optJSONArray("list");
+            if(list!=null)for(int i=0;i<list.length();i++){
+                JSONObject o=list.optJSONObject(i);if(o==null)continue;
+                long id=o.optLong("tid",o.optLong("dissid"));int dir=o.optInt("dirid",o.optInt("dirId"));
+                String name=o.optString("diss_name",o.optString("dissname",o.optString("title","QQ 歌单")));
+                RemotePlaylist r=new RemotePlaylist(OnlineTrack.Platform.QQ,id,name,"QQ 音乐",o.optString("cover_url",o.optString("logo")),o.optInt("song_cnt",o.optInt("songnum")),false);
+                if(dir==201||name.equals("我喜欢")){liked=r;liked.name="我喜欢";}
+                else if(id>0)out.put(id,r);
+            }
+        }catch(Exception ignored){}
+        if(out.isEmpty()||liked==null)try{
+            for(RemotePlaylist r:legacyLists(raw)){
+                if(r.name.equals("我喜欢")||r.name.equals("我喜欢的音乐"))liked=r;
+                else out.putIfAbsent(r.id,r);
+            }
+        }catch(IOException ignored){}
+        if(liked==null)liked=new RemotePlaylist(OnlineTrack.Platform.QQ,0,"我喜欢","QQ 音乐","",0,false);
+        out.remove(liked.id);
+        List<RemotePlaylist> result=new ArrayList<>();result.add(liked);result.addAll(out.values());return result;
+    }
+    static void pages(RemotePlaylist pl,String raw,Netease.Page cb)throws IOException{
+        String auth=normalizeCookie(raw);int start=0;
+        try{
+            Set<String> seen=new HashSet<>();
+            while(start<5000){
+                JSONObject p=new JSONObject().put("disstid",pl.id).put("song_begin",start).put("song_num",100);
+                if(pl.id==0||"我喜欢".equals(pl.name))p.put("dirid",201).put("hostuin",extractUin(auth));
+                JSONObject data=query("music.srfDissInfo.DissInfo","CgiGetDiss",p,auth);
+                JSONArray rows=data.optJSONArray("songlist");
+                if(rows==null||rows.length()==0)break;
+                List<OnlineTrack> page=parseSongList(rows);page.removeIf(t->!seen.add(t.qqMid));
+                if(page.isEmpty())break;
+                start+=rows.length();
+                int total=Math.max(data.optInt("total_song_num"),pl.trackCount);
+                boolean done=total>0?start>=total:rows.length()<100;
+                cb.append(page,Math.max(total,start),done);
+                if(done)return;
+            }
+        }catch(Exception e){if(start>0)throw new IOException("QQ 歌单同步中断");}
+        if(start>0)throw new IOException("QQ 音乐只返回了部分曲目");
+        if(pl.id<=0)throw new IOException("QQ 未返回喜欢列表，请检查登录和可见权限");
+        RemotePlaylist back=playlist(pl.shareUrl(),raw);
+        cb.append(back.tracks,Math.max(pl.trackCount,back.tracks.size()),true);
+    }
+    static List<RemotePlaylist> discover(String raw){
+        String c=normalizeCookie(raw);
+        ArrayList<RemotePlaylist> result=new ArrayList<>();
+        try{
+            JSONObject d=query("music.radioProxy.MbTrackRadioSvr","get_radio_track",new JSONObject().put("id",99).put("num",20).put("from",0).put("scene",0).put("song_ids",new JSONArray()),c);
+            JSONArray rows=d.optJSONArray("tracks"),tracks=new JSONArray();
+            if(rows!=null)for(int i=0;i<rows.length();i++){
+                JSONObject t=rows.optJSONObject(i);if(t!=null)tracks.put(t.has("track")?t.optJSONObject("track"):t);
+            }
+            RemotePlaylist mix=new RemotePlaylist(OnlineTrack.Platform.QQ,0,"猜你喜欢","QQ 音乐","",0,false);
+            mix.tracks.addAll(parseSongList(tracks));
+            if(!mix.tracks.isEmpty()){mix.trackCount=mix.tracks.size();mix.coverUrl=mix.tracks.get(0).coverUrl;result.add(mix);}
+        }catch(Exception ignored){}
+        try{
+            JSONObject d=query("playlist.HotRecommendServer","get_hot_recommend",new JSONObject().put("async",1).put("cmd",2),c);
+            JSONArray rows=d.optJSONArray("v_hot");if(rows==null)rows=d.optJSONArray("list");
+            if(rows!=null)for(int i=0;i<rows.length()&&result.size()<6;i++){
+                JSONObject row=rows.optJSONObject(i);if(row==null)continue;
+                long id=row.optLong("content_id",row.optLong("tid"));
+                if(id>0)result.add(new RemotePlaylist(OnlineTrack.Platform.QQ,id,row.optString("title",row.optString("dissname")),"QQ 音乐",row.optString("cover",row.optString("cover_url_big",row.optString("cover_url_small"))),row.optInt("song_cnt"),false));
+            }
+        }catch(Exception ignored){}
+        return result;
+    }
+    static Lyrics.Sheet lyrics(String mid,String auth){
+        if(mid.isEmpty())return Lyrics.EMPTY;
+        try{
+            String url="https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?format=json&nobase64=1&songmid="+URLEncoder.encode(mid,"UTF-8");
+            JSONObject data=new JSONObject(getText(url,auth));
+            return Lyrics.parse(data.optString("lyric"),data.optString("trans"));
+        }catch(Exception ignored){return Lyrics.EMPTY;}
     }
 }

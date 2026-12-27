@@ -19,6 +19,8 @@ final class DownloadQueue {
 
     static final class Task {
         final String id;
+        String uid="";
+        boolean cache(){return id.contains(":cache:");}
         long trackId;
         String title = "";
         String artist = "";
@@ -63,6 +65,7 @@ final class DownloadQueue {
     synchronized void setPausedAll(boolean paused) {
         this.pausedAll = paused;
         for (Task t : items) {
+            if(t.cache())continue;
             if (paused && t.state == QUEUED) {
                 t.state = PAUSED;
                 t.message = "等待继续";
@@ -183,7 +186,7 @@ final class DownloadQueue {
 
     synchronized void pauseActiveOnStop() {
         for (Task t : items) {
-            if (t.state == RUNNING || t.state == QUEUED) {
+            if (!t.cache() && (t.state == RUNNING || t.state == QUEUED)) {
                 t.state = PAUSED;
                 t.message = "已中断，可继续";
                 t.updatedAt = System.currentTimeMillis();
@@ -231,5 +234,14 @@ final class DownloadQueue {
             }
             items.remove(drop >= 0 ? drop : 0);
         }
+    }
+
+    synchronized boolean enqueueCache(Task t){
+        remove(t.id);
+        if(items.size()>=MAX_ITEMS){
+            for(Task old:snapshot())if(old.state==DONE||old.state==CANCELLED){remove(old.id);break;}
+        }
+        if(items.size()>=MAX_ITEMS)return false;
+        items.add(t);return true;
     }
 }

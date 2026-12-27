@@ -102,9 +102,10 @@ final class AndroidBrush extends Brush {
         if(id<0){
             Library.Song song=lib.songs.get(-id-1);
             Bitmap b=Files.art.get(song);
-            if(b==null&&song.coverUrl!=null&&!song.coverUrl.isEmpty()){
-                b=CoverLoader.peekOrLoad(song.coverUrl,Math.max(w,h)>=160f);
-                if(b!=null)Files.art.put(song,b);
+            boolean large=Math.max(w,h)>=160f;
+            if((b==null||large&&b.getWidth()<350&&song.files.isEmpty())&&!song.coverUrl.isEmpty()){
+                Bitmap better=CoverLoader.peekOrLoad(song.coverUrl,large);
+                if(better!=null&&better!=b){b=better;Files.art.put(song,b);}
             }
             if(b==null){
                 CoverLoader.requestSongCover(song);

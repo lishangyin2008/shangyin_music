@@ -33,7 +33,7 @@ final class Library {
         boolean liked;
         long neteaseId;
         String qqMid="";
-        String coverUrl="";
+        volatile String coverUrl="";
         int preferredSource; // 0=自动, 2=本地优先, 4=网易云优先, 8=QQ优先
         ArrayList<FileRef> files=new ArrayList<>();
         Song(String n,String a,String b,int ms,int cover,int from){

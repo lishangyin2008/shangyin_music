@@ -629,7 +629,8 @@ final class Studio {
         icon(MORE, w - 40, y + 33, 16, 3.2f, Theme.TEXT_SECONDARY);
         g.restore();
         if (divider) hairline(82, y + 65.4f, w - 104);
-        hit(22, y, w - 34, 66, key, t.title + " " + t.artist);
+        hit(22,y,w-90,66,key,t.title+" "+t.artist);
+        hit(w-68,y,60,66,"more"+key,"更多操作");
     }
 
     void onlineRow(int idx, float y) {
@@ -643,7 +644,7 @@ final class Studio {
         float sc = pressFactor(key);
         g.save();
         if (Math.abs(sc - 1f) > 0.002f) g.scale(sc, sc, w / 2, y + 32);
-        if (localArt >= 0) {
+        if (localArt != Integer.MIN_VALUE) {
             g.art(localArt, 30, y + 10, 44, 44, 10);
         } else if (coverUrl != null && !coverUrl.isEmpty()) {
             g.remoteArt(coverUrl, 30, y + 10, 44, 44, 10, tintTop, 0xff141418, iconPath);
@@ -801,7 +802,7 @@ final class Studio {
             if (!online.isEmpty()) {
                 left("在线结果", 22, curY + 14, 12.5f, true, Theme.TEXT_SECONDARY, w - 44);
                 curY += 30;
-                for (int i = 0; i < online.size(); i++) { onlineRow(i, curY); curY += 66; }
+                for(int i=0;i<online.size();i++){onlineRow(online.get(i),"online:"+i,curY,i<online.size()-1);curY+=66;}
             }
             if (localIds.isEmpty() && online.isEmpty()) {
                 center("没有找到相关歌曲", w / 2, y + 64, 17, true, Theme.TEXT_PRIMARY, w - 50);
@@ -846,17 +847,17 @@ final class Studio {
                 center("点右上角「新建」或「＋」创建歌单", w / 2, curY + 28, 13, false, Theme.TEXT_TERTIARY, w - 60);
                 hit(20, curY, w - 40, 56, "newPlaylist", "新建歌单");
             } else {
-                for (int i = 0; i < lib.playlists.size(); i++) {
+                for (int i=Math.max(0,(int)((upper-curY)/64)); i<lib.playlists.size()&&curY+i*64<mini; i++) {
                     Playlist p = lib.playlists.get(i);
                     String coverUrl = "";
-                    int localArt = -1;
+                    int localArt = Integer.MIN_VALUE;
                     if (!p.songIds.isEmpty()) {
                         int firstId = p.songIds.get(0);
                         if (firstId >= 0 && firstId < lib.songs.size()) {
                             Song firstSong = lib.songs.get(firstId);
                             if (firstSong.art >= 0) localArt = firstSong.art;
                             else if (firstSong.coverUrl != null && !firstSong.coverUrl.isEmpty()) coverUrl = firstSong.coverUrl;
-                            else if (coverHook != null) coverHook.needSong(firstId);
+                            else {localArt=-1-firstId;if(coverHook!=null)coverHook.needSong(firstId);}
                         }
                     }
                     groupedPlaylistRow(LIB, 0xff2b364a, coverUrl, localArt, p.name, p.songIds.size() + " 首  ·  自建歌单",
@@ -878,9 +879,9 @@ final class Studio {
                 String msg = extLoading ? "正在读取网易云歌单…" : (extPlaylistStatus.isEmpty() ? "点「刷新」同步歌单" : extPlaylistStatus);
                 center(msg, w / 2, curY + 26, 12.5f, false, Theme.TEXT_TERTIARY, w - 60);
             } else {
-                for (int i = 0; i < neteaseCreated.size(); i++) {
+                for (int i=Math.max(0,(int)((upper-curY)/64)); i<neteaseCreated.size()&&curY+i*64<mini; i++) {
                     RemotePlaylist rp = neteaseCreated.get(i);
-                    groupedPlaylistRow(MUSIC, 0xff5a2430, rp.coverUrl, -1, rp.name, rp.trackCount + " 首  ·  我创建",
+                    groupedPlaylistRow(MUSIC, 0xff5a2430, rp.coverUrl, Integer.MIN_VALUE, rp.name, rp.trackCount + " 首  ·  我创建",
                         "extPl:nc:" + i, curY + i * 64f, i < neteaseCreated.size() - 1);
                 }
             }
@@ -891,10 +892,10 @@ final class Studio {
                 curY += 26;
                 float sh = neteaseSubscribed.size() * 64f;
                 glass(20, curY, w - 40, sh, 20, Theme.SURFACE_CARD, 0x0c141418, false);
-                for (int i = 0; i < neteaseSubscribed.size(); i++) {
+                for (int i=Math.max(0,(int)((upper-curY)/64)); i<neteaseSubscribed.size()&&curY+i*64<mini; i++) {
                     RemotePlaylist rp = neteaseSubscribed.get(i);
                     String sub = rp.trackCount + " 首" + (rp.creator.isEmpty() ? "" : "  ·  " + rp.creator);
-                    groupedPlaylistRow(MUSIC, 0xff462332, rp.coverUrl, -1, rp.name, sub,
+                    groupedPlaylistRow(MUSIC, 0xff462332, rp.coverUrl, Integer.MIN_VALUE, rp.name, sub,
                         "extPl:ns:" + i, curY + i * 64f, i < neteaseSubscribed.size() - 1);
                 }
                 curY += sh + 16;
@@ -902,7 +903,10 @@ final class Studio {
 
             // 分组 3：QQ 音乐歌单
             left("QQ 音乐歌单", 24, curY + 10, 12.5f, true, Theme.TEXT_SECONDARY, w - 120);
-            if (!qqBound) {
+            if(qqBound){
+                right(extLoading?"同步中":"刷新",w-24,curY+10,12.5f,true,accent(),72);
+                hit(w-94,curY-8,80,34,"refreshExtPl","刷新 QQ 歌单");
+            }else{
                 right("去绑定", w - 24, curY + 10, 12.5f, true, accent(), 72);
                 hit(w - 94, curY - 8, 80, 34, "accounts", "绑定 QQ 音乐账号");
             }
@@ -914,9 +918,9 @@ final class Studio {
             } else if (qqPlaylists.isEmpty()) {
                 center(extLoading ? "正在读取 QQ 音乐歌单…" : "暂未读取到 QQ 音乐歌单（受接口或隐私限制）", w / 2, curY + 26, 12, false, Theme.TEXT_TERTIARY, w - 60);
             } else {
-                for (int i = 0; i < qqPlaylists.size(); i++) {
+                for (int i=Math.max(0,(int)((upper-curY)/64)); i<qqPlaylists.size()&&curY+i*64<mini; i++) {
                     RemotePlaylist rp = qqPlaylists.get(i);
-                    groupedPlaylistRow(MUSIC, 0xff1c4a3a, rp.coverUrl, -1, rp.name, rp.trackCount + " 首  ·  QQ 音乐",
+                    groupedPlaylistRow(MUSIC, 0xff1c4a3a, rp.coverUrl, Integer.MIN_VALUE, rp.name, rp.trackCount + " 首  ·  QQ 音乐",
                         "extPl:qq:" + i, curY + i * 64f, i < qqPlaylists.size() - 1);
                 }
             }
@@ -1140,18 +1144,18 @@ final class Studio {
             drawDownloadsBody(y, foot);
         } else if (extPlaylist && activeExtPlaylist != null) {
             RemotePlaylist rp = activeExtPlaylist;
-            left(rp.badge() + "  ·  " + (extTracksLoading ? "加载中…" : rp.tracks.size() + " 首"), 24, y - 6, 12, false, Theme.TEXT_SECONDARY, w - 48);
+            left(rp.badge() + "  ·  " + (extTracksLoading ? "已载入 "+rp.tracks.size()+" / "+rp.trackCount : rp.tracks.size() + " 首"), 24, y - 6, 12, false, Theme.TEXT_SECONDARY, w - 48);
             y += 14;
             float bw = (w - 50) / 2f;
             button(20, y, bw, "播放全部", "extPlayAll", true);
-            if(rp.platform==OnlineTrack.Platform.QQ)button(30+bw,y,bw,"存入资料库","saveRemote",false);
+            if(rp.platform==OnlineTrack.Platform.QQ||rp.id==0)button(30+bw,y,bw,"存入资料库","saveRemote",false);
             else button(30 + bw, y, bw, "下载整张歌单", "extDownload", false);
             y += 56;
             upper = y; lower = h - foot - 10;
             sheetMax = Math.max(0, y + rp.tracks.size() * 66 - lower);
             g.save(); g.clip(0, y, w, Math.max(1, lower - y), 0);
             float base = y - Math.min(sheetMax, sheetScroll);
-            if (extTracksLoading) center("正在同步歌单曲目…", w / 2, base + 48, 13.5f, false, Theme.TEXT_SECONDARY, w - 44);
+            if (extTracksLoading&&rp.tracks.isEmpty()) center("正在同步歌单曲目…", w / 2, base + 48, 13.5f, false, Theme.TEXT_SECONDARY, w - 44);
             else if (rp.tracks.isEmpty()) center("歌单暂无可读取曲目", w / 2, base + 48, 13.5f, false, Theme.TEXT_SECONDARY, w - 44);
             else for (int i = Math.max(0,(int)((upper-base)/66)); i < rp.tracks.size()&&base+66*i<lower; i++) onlineRow(rp.tracks.get(i), "extTrack:" + i, base + 66 * i, i < rp.tracks.size() - 1);
             g.restore(); upper = 0; lower = h;

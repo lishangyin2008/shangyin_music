@@ -41,6 +41,18 @@ final class QualityPlan {
         if(policy>0)choices.addAll(0,online);else choices.addAll(online);
         if(song.preferredSource!=Library.LOCAL)
             choices.sort((a,b)->Integer.compare(rank(a.quality,lib.prefer),rank(b.quality,lib.prefer)));
+        boolean qq=false;
+        for(Iterator<Choice> it=choices.iterator();it.hasNext();){
+            Choice c=it.next();
+            if(c.provider==2){if(qq)it.remove();qq=true;}
+        }
         return choices;
+    }
+
+    static boolean complete(int actual,int expected){
+        if(actual<=0)return false;
+        if(expected<=0)return true;
+        if(expected>=55000&&actual<=46000)return false;
+        return actual>=expected-Math.max(6000,expected/20);
     }
 }
