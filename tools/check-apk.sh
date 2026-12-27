@@ -10,7 +10,10 @@ test -s "$APK"
 "$BT/zipalign" -c 4 "$APK"
 meta=$("$BT/aapt2" dump badging "$APK")
 echo "$meta"
-for mark in "name='studio.flow.music'" "versionCode='3'" "versionName='0.1.2'" "targetSdkVersion:'35'" "launchable-activity: name='studio.flow.Main'"; do
+code=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p' app/build.gradle)
+version=$(sed -nE "s/^[[:space:]]*versionName[[:space:]]+'([^']+)'.*/\1/p" app/build.gradle)
+test -n "$code" && test -n "$version" || { echo "Missing app version" >&2; exit 1; }
+for mark in "name='studio.flow.music'" "versionCode='$code'" "versionName='$version'" "targetSdkVersion:'35'" "launchable-activity: name='studio.flow.Main'"; do
     grep -Fq "$mark" <<<"$meta" || { echo "Missing $mark" >&2; exit 1; }
 done
 if grep "uses-permission" <<<"$meta" | grep -Ev "name='android.permission.FOREGROUND_SERVICE(_MEDIA_PLAYBACK)?'"; then

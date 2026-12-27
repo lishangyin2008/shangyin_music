@@ -1,6 +1,7 @@
 *.jks
 *.keystore
 *.apk
+!/downloads/Flow-*.apk
 *.aab
 *.dat
 .idea/

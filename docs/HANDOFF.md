@@ -34,9 +34,15 @@ bash tools/motion.sh
 ~~~
 
 - build.sh 将未压缩 MP3 放进 APK，便于 AssetFileDescriptor 按偏移读取。它使用 aapt2、javac、d8、zipalign、apksigner，生成 out/android/Flow.apk。
-- check-apk.sh 另需 Python 3。检查签名、对齐、包信息、权限白名单、资源内容与 MP3 的存储形式。发布时同时更新 Manifest、app/build.gradle 和脚本内的版本期望。
+- check-apk.sh 另需 Python 3。检查签名、对齐、包信息、权限白名单、资源内容与 MP3 的存储形式。发布时同步更新 Manifest 与 app/build.gradle 的版本。
 - render.sh 运行 [FlowTest](../tests/FlowTest.java)，随后刷新 docs/ui 下的 8 张图。桌面需要 Noto Sans CJK SC。若字体环境不同，提交前逐张检视预览变化。
 - motion.sh 通过 FFmpeg 和 libx264 输出 out/Flow-Motion.mp4。脚本模拟动作时序，不能用它判断真实帧率或响应时间。
+
+## 每次提交保留下载入口
+
+README 第一屏放置 GitHub 下载直链和相对文件链接。使用仓库登录态下载，链接里不要包含临时授权参数。更新应用时先按上节构建，运行 `python3 tools/readme_apk.py --update`。脚本校验 out/android/Flow.apk，复制到 downloads 下的版本文件，并刷新 README 的下载区。已发布的同名包若与新包内容不同，请递增版本号再构建。纯文档提交直接沿用已发布的包。
+
+将本次变动连同 README 与新包一起暂存。每次提交前运行 `python3 tools/readme_apk.py --staged`，从 Git 暂存区核对链接、版本、文件大小和 SHA-256。推送后用有权限的账号核对远端 main 分支的 README 和对应 APK。安装包放在仓库里，签名密钥仍由所有者单独保存。
 
 ## 签名与版本
 

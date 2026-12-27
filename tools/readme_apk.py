@@ -1,0 +1,67 @@
+"""Update or check the Flow download block. No network or Git writes."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+
+os.chdir(Path(__file__).resolve().parents[1])
+parser = argparse.ArgumentParser(description=__doc__)
+mode = parser.add_mutually_exclusive_group(required=True)
+mode.add_argument("--update", action="store_true", help="verify and copy out/android/Flow.apk")
+mode.add_argument("--staged", action="store_true", help="check the Git index before committing")
+mode.add_argument("--check", action="store_true", help="check the current working tree")
+args = parser.parse_args()
+
+
+def read(path):
+    if args.staged:
+        return subprocess.check_output(["git", "show", ":" + str(path)])
+    return Path(path).read_bytes()
+
+
+android = "{http://schemas.android.com/apk/res/android}"
+manifest = ET.fromstring(read("app/src/main/AndroidManifest.xml"))
+version = manifest.attrib[android + "versionName"]
+code = manifest.attrib[android + "versionCode"]
+gradle = read("app/build.gradle").decode()
+if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+(?:-[a-zA-Z0-9.-]+)?", version):
+    raise SystemExit("无法识别 Android 版本名")
+if not (re.search(r"(?m)^\s*versionCode\s+" + re.escape(code) + r"\s*$", gradle)
+        and re.search(r"(?m)^\s*versionName\s+'" + re.escape(version) + r"'\s*$", gradle)):
+    raise SystemExit("Manifest 与 app/build.gradle 的版本不一致")
+
+start, end = "<!-- flow-apk:start -->", "<!-- flow-apk:end -->"
+text = read("README.md").decode().replace("\r\n", "\n")
+before, _, rest = text.partition(start)
+old, _, after = rest.partition(end)
+if text.count(start) != 1 or text.count(end) != 1 or end not in rest or len(before.splitlines()) > 3:
+    raise SystemExit("请在 README 标题下保留一组 flow-apk 标记")
+
+apk = Path("downloads") / ("Flow-" + version + ".apk")
+if args.update:
+    subprocess.run(["bash", "tools/check-apk.sh", "out/android/Flow.apk"], check=True)
+    data = read("out/android/Flow.apk")
+    apk.parent.mkdir(exist_ok=True)
+    if apk.exists() and read(apk) != data:
+        raise SystemExit("同名安装包内容不同，请更新版本号后再构建")
+    if not apk.exists():
+        apk.write_bytes(data)
+
+data = read(apk)
+if not data.startswith(b"PK\x03\x04"):
+    raise SystemExit("下载文件缺少 APK 数据")
+digest = hashlib.sha256(data).hexdigest()
+raw = "https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/" + apk.as_posix()
+block = (
+    f"\n## [下载安卓安装包 · {apk.name}]({raw})\n\n"
+    f"Android 9 及以上　·　{len(data)/1048576:.1f} MiB　·　测试签名版　·　[打开文件页]({apk.as_posix()})\n"
+    f"<!-- SHA-256 {digest} -->\n"
+)
+if args.update:
+    Path("README.md").write_text(before + start + block + end + after, encoding="utf-8")
+elif block != old:
+    raise SystemExit("README 下载链接、版本或校验值不符，请核对发布包和暂存区")
+print("OK", apk.as_posix(), digest)
