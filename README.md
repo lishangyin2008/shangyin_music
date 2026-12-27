@@ -10,7 +10,7 @@
 <img src="docs/ui/playing.png" width="30%" alt="全屏播放">
 </p>
 
-以上预览由同一套界面代码绘制。手机系统字体、状态栏和手势安全区会影响实际间距。 [查看 Android 9 实际运行截图](docs/ui/android9-home.png)。
+以上预览由同一套界面代码绘制。手机系统字体、状态栏和手势安全区会影响实际间距。 [模拟器实测首页](docs/ui/android9-home.png)　[全屏播放器](docs/ui/android9-player.png)
 
 [观看 12 秒滑卡与播放页演示](docs/ui/motion.mp4)　·　静音，按界面代码离线生成。
 
