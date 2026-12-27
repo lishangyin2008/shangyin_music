@@ -330,11 +330,19 @@ public final class FlowTest {
         check(Spring.gearStep(5f,210f,28f,180f)==-1,"gearStep right velocity flick snaps prev");
         check(Spring.gearStep(-12f,-60f,28f,180f)==0,"gearStep tiny jitter returns 0");
         check(Spring.gearStep(12f,60f,28f,180f)==0,"gearStep tiny right jitter returns 0");
-        // 齿轮弹簧在 0.35s 内应基本收敛，不卡一半
+        // 齿轮弹簧在双向切卡与切歌入场时均在 0.40s 内干净收敛，不卡一半
         Spring gear=Spring.fromResponse(0.18f,0.25f,0.90f,0.004f);
         gear.setTarget(1f);gear.velocity=3.6f;
         for(int i=0;i<24;i++)gear.step(1f/60f); // 0.40s
         check(Math.abs(gear.value-1f)<0.02f,"gear detent spring settles within 0.40s");
+        Spring gearBack=Spring.fromResponse(-0.22f,0.25f,0.90f,0.004f);
+        gearBack.setTarget(-1f);gearBack.velocity=-3.6f;
+        for(int i=0;i<24;i++)gearBack.step(1f/60f);
+        check(Math.abs(gearBack.value+1f)<0.02f,"gear detent reverse swipe settles within 0.40s");
+        Spring slideIn=Spring.fromResponse(0.62f,0.24f,0.88f,0.004f);
+        slideIn.setTarget(0f);slideIn.velocity=-2.2f;
+        for(int i=0;i<24;i++)slideIn.step(1f/60f);
+        check(Math.abs(slideIn.value)<0.008f,"trackSlide settles cleanly to center within 0.40s");
     }
     static void verifyUnifiedSearchAndPlaylists(){
         // 1. 双平台搜索合并：同曲自动合并保留双方 ID，Live 版本保留独立

@@ -21,7 +21,7 @@ final class FlowView extends View {
     float scale=1,x0,y0,start,head,foot,dragStartPos;
     int gesture,dragStartCard;
     String key;
-    boolean seeking,choreographerActive,insetsReady;
+    boolean seeking,touchDown,choreographerActive,insetsReady;
     long lastFrameNanos;
     int lastPalette=-1;
     VelocityTracker velocity;
@@ -122,7 +122,8 @@ final class FlowView extends View {
         coverSpring.setTarget(activity.media!=null&&activity.media.isPlaying()?1f:0.91f);
         toastSpring.setTarget(ui.status.isEmpty()?0f:1f);
         int n=ui.lib.deck.size();
-        if(n>0&&gesture!=1&&wrapDeck(Math.round(deckPosSpring.target))!=wrapDeck(ui.index)){
+        boolean holdDeck=touchDown&&gesture==1;
+        if(n>0&&!holdDeck&&wrapDeck(Math.round(deckPosSpring.target))!=wrapDeck(ui.index)){
             int cur=Math.round(deckPosSpring.target);
             int curMod=wrapDeck(cur);
             int diff=wrapDeck(ui.index)-curMod;
@@ -143,17 +144,21 @@ final class FlowView extends View {
 
     private boolean stepSprings(float dt){
         boolean active=false;
-        if(gesture!=1){
+        boolean holdDeck=touchDown&&gesture==1;
+        boolean holdScroll=touchDown&&gesture==2;
+        boolean holdTrack=touchDown&&gesture==4;
+        boolean holdDismiss=touchDown&&gesture==5;
+        if(!holdDeck){
             active|=deckPosSpring.step(dt);
             syncDeckIndexFromPos();
         }
         active|=cardScaleSpring.step(dt);
         active|=cardTiltSpring.step(dt);
-        if(gesture!=5){
+        if(!holdDismiss){
             active|=playerSpring.step(dt);
             active|=sheetSpring.step(dt);
         }
-        if(gesture!=4){
+        if(!holdTrack){
             active|=trackSlideSpring.step(dt);
         }
         if(ui.sheet.isEmpty()&&sheetSpring.settled()&&sheetSpring.value<0.01f){
@@ -165,10 +170,10 @@ final class FlowView extends View {
         active|=bgSpring.step(dt);
         active|=toastSpring.step(dt);
         active|=pressSpring.step(dt);
-        if(pressSpring.settled()&&!ui.pressedKey.isEmpty()&&gesture!=0){
+        if(!touchDown&&pressSpring.settled()&&!ui.pressedKey.isEmpty()){
             ui.pressedKey="";
         }
-        if(gesture!=2){
+        if(!holdScroll){
             active|=overscrollSpring.step(dt);
         }
         if(ui.player&&activity.media!=null&&activity.media.isPlaying()){
@@ -288,6 +293,7 @@ final class FlowView extends View {
     }
 
     @Override protected void onDetachedFromWindow(){
+        touchDown=false;gesture=0;seeking=false;
         if(choreographerActive){
             Choreographer.getInstance().removeFrameCallback(frameCallback);
             choreographerActive=false;
@@ -307,6 +313,7 @@ final class FlowView extends View {
             case MotionEvent.ACTION_DOWN:
                 scroller.forceFinished(true);
                 x0=x;y0=y;start=overlay?ui.sheetScroll:ui.scroll;key=ui.at(x,y);
+                touchDown=true;
                 gesture=0;
                 // 以当前目标整数齿位为基准，确保连续快速滑动像齿轮一格格咬合绝不残留半张
                 dragStartCard=Math.round(deckPosSpring.target);
@@ -389,6 +396,13 @@ final class FlowView extends View {
                 return true;
 
             case MotionEvent.ACTION_UP:{
+                final int finishedGesture=gesture;
+                final boolean wasSeeking=seeking;
+                // 必须在派发任何动作前立刻释放 touchDown 与 gesture，防止弹簧在松手后被锁死卡在半路
+                touchDown=false;
+                gesture=0;
+                seeking=false;
+
                 velocity.computeCurrentVelocity(1000);
                 float vxDp=velocity.getXVelocity()/Math.max(0.5f,scale);
                 float vyDp=velocity.getYVelocity()/Math.max(0.5f,scale);
@@ -403,11 +417,11 @@ final class FlowView extends View {
                 pressSpring.setResponse(0.20f,0.56f);
                 pressSpring.setTarget(1f);
 
-                if(gesture==0&&key!=null&&key.equals(ui.at(x,y))){
+                if(finishedGesture==0&&key!=null&&key.equals(ui.at(x,y))){
                     performClick();
                     activity.act(key);
                 }
-                if(gesture==1){
+                if(finishedGesture==1){
                     // 无限循环齿轮棘轮判定：轻拨 ≥ 28dp 或速度 ≥ 180 dp/s 必然“咔哒”锁进下一整数齿位，绝不残留半张！
                     int step=Spring.gearStep(dx,vxDp,28f,180f);
                     int targetCard=dragStartCard+step;
@@ -425,15 +439,15 @@ final class FlowView extends View {
                     }
                     ui.index=wrapDeck(targetCard);
                 }
-                if(gesture==2){
+                if(finishedGesture==2){
                     overscrollSpring.setTarget(0f);
                     int maxS=(int)(overlay?ui.sheetMax:ui.maxScroll);
                     int curS=(int)(overlay?ui.sheetScroll:ui.scroll);
                     int vyClamped=(int)Spring.clamp(-vyDp,-3400f,3400f);
                     if(Math.abs(vyClamped)>180)scroller.fling(0,curS,0,vyClamped,0,0,0,maxS);
                 }
-                if(seeking&&activity.media!=null)activity.media.seek(ui.position);
-                if(gesture==4){
+                if(wasSeeking&&activity.media!=null)activity.media.seek(ui.position);
+                if(finishedGesture==4){
                     int step=Spring.gearStep(dx,vxDp,26f,180f);
                     if(step!=0){
                         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -443,17 +457,18 @@ final class FlowView extends View {
                         trackSlideSpring.setTarget(0f);
                     }
                 }
-                if(gesture==5){
+                if(finishedGesture==5){
                     if(dy>72f||vyDp>480f)activity.handleBack();
                     else syncTargets();
                 }
-                seeking=false;
                 ensureAnimating();
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
-                if(velocity!=null)velocity.clear();
+                touchDown=false;
+                gesture=0;
                 seeking=false;
+                if(velocity!=null)velocity.clear();
                 pressSpring.setResponse(0.20f,0.58f);
                 pressSpring.setTarget(1f);
                 cardScaleSpring.setTarget(1f);
