@@ -1,15 +1,15 @@
 # 商隐音乐 · 流音 Flow
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.2.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.2.0.apk)
+## [下载安卓安装包 · Flow-0.2.1.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.2.1.apk)
 
-Android 9 及以上　·　7.5 MiB　·　测试签名版　·　[打开文件页](downloads/Flow-0.2.0.apk)
-<!-- SHA-256 c7800172dedcc69ae38e8ba98f1b487d3b728e7d25dbf8bd43cab0fc873dbb84 -->
+Android 9 及以上　·　7.6 MiB　·　测试签名版　·　[打开文件页](downloads/Flow-0.2.1.apk)
+<!-- SHA-256 9b2c5dcced513dc8bb9b1cf7842ac9fec4f9680e4c7f576a3eb38ed7a364d481 -->
 <!-- flow-apk:end -->
 
 私有仓库，请先登录有访问权限的 GitHub 账号。如果手机没有自动下载，打开上方文件页，点右上角的下载图标。
 
-竖屏听歌、管理收藏、整理两份平台清单，再把能播放的本地 MP3 带到随身听。**0.2.0 新增网易云歌单链接批量下载与 NCM 解密**：粘贴歌单链接、可选填登录 Cookie、选好保存文件夹，应用会把能完整播放的歌曲下载为 MP3 并加入资料库。应用内置 4 首各约 32 秒的原创试听曲，首次打开即可试用。
+竖屏听歌、管理收藏、整理两份平台清单，再把能播放的本地 MP3 带到随身听。**0.2.1 新增苹果式阻尼弹簧动画、首页卡片按压弹性与长按浮起拖拽切卡、增强液态玻璃材质、双平台歌曲匹配引擎（`TrackMatcher`），并修复多项数据与播放缺陷**；内置 GitHub Actions 云编译工作流。延续 0.2.0 网易云歌单链接下载与本地 NCM 解密，内置 4 首各约 32 秒的原创试听曲，首次打开即可试用。
 
 <p align="center">
 <img src="docs/ui/home.png" width="30%" alt="首页叠卡">
@@ -23,7 +23,7 @@ Android 9 及以上　·　7.5 MiB　·　测试签名版　·　[打开文件�
 
 ## 手机安装
 
-打开下载的 APK，按系统提示安装「流音」。这是测试签名版，签名冲突时请保留旧应用和里面的资料。[文件摘要和证书信息](docs/QA.md) 可用于核验。0.2.0 预览包使用了新的测试签名，不能直接覆盖安装 0.1.2；全新安装不受影响。
+打开下载的 APK，按系统提示安装「流音」。这是测试签名版，签名冲突时请保留旧应用和里面的资料。[文件摘要和证书信息](docs/QA.md) 可用于核验。0.2.1 云编译预览包使用临时测试签名，不能直接覆盖安装 0.1.2 或 0.2.0；全新安装不受影响。如需固定覆盖升级，请仓库所有者在 GitHub Secrets 中配置签名密钥。
 
 如果想试双来源收藏，用 [两份模拟清单](examples/README.md) 就能体验完整匹配流程，无需提供账号信息。
 

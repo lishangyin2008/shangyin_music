@@ -1,8 +1,36 @@
 # 验证报告
 
-最新：Flow-0.2.0.apk（versionCode 4，2026-12-27）。0.1.2 的历史验证与模拟器记录保留在下文。
+最新：Flow-0.2.1.apk（versionCode 5，2026-12-27，GitHub Actions 云编译 Run `52053710288`）。0.2.0 与 0.1.2 的历史验证与模拟器记录保留在下文。
 
-## 0.2.0 构建与验证
+## 0.2.1 云编译与验证
+
+| 检查 | 结果 |
+| --- | --- |
+| 源码基线 | `main` `db49ddf` + 分支 `feat/0.2.1-polish-match`（`0d8b7e2`） |
+| 构建环境 | GitHub Actions `ubuntu-latest`（Run `52053710288`）；Temurin JDK 21、Android SDK Platform 35、Build Tools 35.0.0、`fonts-noto-cjk`、`ffmpeg` |
+| APK | 7,942,937 字节，`studio.flow.music`，`versionCode 5`，`versionName 0.2.1`，`minSdk 28`，`targetSdk 35`，入口 `studio.flow.Main` |
+| 签名与打包 | `apksigner` 校验通过，临时测试签名（证书 SHA-256 见下），`zipalign -c 4` 通过；`tools/check-apk.sh` 验证 ZIP CRC、权限白名单、素材与 MP3 存储方式（未压缩） |
+| 权限 | `INTERNET`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS`；无全盘存储权限 |
+| 逻辑、匹配与版式 | `FlowTest` 报告 **339 个断言通过**（较 0.2.0 新增 31 项）：覆盖 `TrackMatcher` 多歌手分隔符、`feat.` 剥离、繁简归一化、Live/Cover/Inst/Remix/Acoustic/Remaster/Demo/Sped Up 版本冲突强守卫、副标题冲突、时长分级（0/1.5s/3.2s/5.5s）、专辑冲突、批量对账报告；覆盖 `Spring` 120Hz 收敛稳定性、`lerpColor`/`rubber`、`Library.adjacent` 与 `Song.fileAt` 防越界、动画中间帧绘制与 `quality` 越界保护 |
+| 预览与动效 | 云端刷新 `docs/ui` 下 8 张 2x 预览图及 12 秒 30 fps 动效演示 `docs/ui/motion.mp4`（3,171,761 字节），已人工目检 `home.png`、`next.png`、`playing.png`、`library.png`、`search.png`、`cards.png`、`device.png`、`quality.png`，无硬直边或错位 |
+| 缺陷修复 | `State` 写入前备份 `snapshot_backup`、异常不清空原数据；`Netease` 手动跟随重定向并在非 `music.163.com` 域剥离 `Cookie`；`DownloadService` 实现 Android 15 `onTimeout(int,int)`、`ExecutorService` 线程安全、通知“取消”动作与持久化曲目 ID 去重；`Playback` 判空与 `play(id, startPos)` 消除 `seek` 竞态；`Main` 保存 `pendingPlaylist`/`pendingNcm`（不含 Cookie）并适配 API 33+ 预测性返回；`FlowView` 接入 `VelocityTracker` 与 `getScaledTouchSlop()` |
+| 未验证 | 0.2.1 尚未在 Android 真机（含 Galaxy S23 Ultra）或模拟器上安装运行；120Hz 触控手感、长按震动反馈、SAF 下载/NCM 解密、通知取消按钮、Android 15 `onTimeout` 与真实 OTG 设备仍待实测；QQ 音乐在线能力仍未接入 |
+
+**Flow-0.2.1.apk SHA-256**
+
+~~~
+9b2c5dcced513dc8bb9b1cf7842ac9fec4f9680e4c7f576a3eb38ed7a364d481
+~~~
+
+**0.2.1 云编译临时签名证书 SHA-256**
+
+~~~
+c690cbce84e78cf22bb8e7ba37862a4a01ec44d76a4d53b45329f59eda5e57a5
+~~~
+
+该证书由云端临时生成，与 0.1.2 / 0.2.0 不同，不能直接覆盖安装旧版；全新安装不受影响。如需固定签名持续覆盖升级，请在仓库 Secrets 配置 `FLOW_KEYSTORE_BASE64`、`FLOW_KEYSTORE_PASS`、`FLOW_KEY_ALIAS`、`FLOW_KEY_PASS`。
+
+## 0.2.0 历史验证
 
 | 检查 | 结果 |
 | --- | --- |
