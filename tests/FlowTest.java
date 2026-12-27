@@ -131,32 +131,47 @@ public final class FlowTest {
         Preview.screen(ui,w,h,1);
         String play=ui.at(ui.coverW-24,ui.deckY+ui.coverH-46);
         check(play.equals("deckPlay"),"deck play button");
-        check(ui.at(w-38,55).equals("custom"),"top add");
-        check(ui.at(w-130,55).equals("accounts"),"top accounts");
+        // 0.5.0 极简顶栏：首页无冗余 ＋ 号，仅保留队列与设置中心
+        check(ui.at(w-38,56).equals("settings"),"home top settings");
+        check(ui.at(w-82,56).equals("queue"),"home top queue");
+        for(Studio.Hit t:ui.hits)check(!t.key.equals("custom")&&!t.key.equals("import"),"home has no redundant plus button");
         float bottom=ui.nav,player=ui.mini;
         for(int i=0;i<4;i++){
             ui.index=i;ui.drag=i%2==0?-.7f:.3f;
             Preview.screen(ui,w,h,1);
             check(ui.nav==bottom&&ui.mini==player&&db.current==0,"stationary dock");
-            for(int j=0;j<4;j++)check(ui.at(21+(j+.5f)*(w-42)/4,ui.nav+24).equals("tab:"+j),"tab");
+            for(int j=0;j<4;j++)check(ui.at(22+(j+.5f)*(w-44)/4,ui.nav+24).equals("tab:"+j),"tab");
         }
         ui.drag=0;
-        for(String sheet:Arrays.asList("custom","import","queue","quality")){
+        for(String sheet:Arrays.asList("custom","import","queue","quality","settings","downloads")){
             ui.sheet=sheet;Preview.screen(ui,w,h,1);
-            check(ui.at(w-40,ui.sheetY+47).equals("dismiss"),"dismiss "+sheet);
+            check(ui.at(w-38,ui.sheetY+46).equals("dismiss"),"dismiss "+sheet);
             check(!ui.at(42,bottom+28).startsWith("tab"),"modal blocks taps");
         }
+        // 全屏播放与歌词视图
         ui.sheet="";ui.player=true;Preview.screen(ui,w,h,1);
         check(ui.at(w/2,ui.seekY).equals("seek"),"seek");
-        check(ui.at(w-71,ui.nav+31).equals("queue"),"queue button");
+        float seg=(w-60)/4f;
+        check(ui.at(30+seg*3.5f,ui.nav+30).equals("queue"),"queue button");
+        check(ui.at(30+seg*1.5f,ui.nav+30).equals("toggleLyrics"),"lyrics button");
         for(Studio.Hit t:ui.hits)check(t.y+t.h<=h&&t.w>0,"control visible "+t.key);
-        ui.player=false;ui.tab=1;Preview.screen(ui,w,h,1);
+        ui.lyricsOpen=true;ui.lyricsSheet=Lyrics.parse("[00:00.00]第一句\n[00:10.00]第二句",null);
+        Preview.screen(ui,w,h,1);
+        check(!ui.hits.isEmpty(),"lyrics view renders cleanly");
+        ui.lyricsOpen=false;ui.player=false;ui.tab=1;Preview.screen(ui,w,h,1);
         check(ui.at(110,26+90).equals("input"),"search");
-        ui.player=false;ui.tab=2;ui.sheet="import";Preview.screen(ui,w,h,1);
-        check(ui.at(w/2f,ui.sheetY+85+59+23).equals("playlist"),"playlist download button");
-        check(ui.at(w/2f,ui.sheetY+85+118+23).equals("ncm"),"ncm decrypt button");
-        check(ui.at(w/2f,ui.sheetY+85+177+23).equals("accounts"),"accounts button");
-        for(Studio.Hit t:ui.hits)if(t.key.equals("playlist")||t.key.equals("ncm"))check(t.y>=ui.top&&t.y+t.h<=h,"import button visible "+t.key);
+        // 资料库保留全站唯一统一 ＋ 入口，打开 2×2 Bento 面板
+        ui.player=false;ui.tab=2;Preview.screen(ui,w,h,1);
+        check(ui.at(w-82,56).equals("import"),"library top unified plus");
+        ui.sheet="import";Preview.screen(ui,w,h,1);
+        HashSet<String> impKeys=new HashSet<>();
+        for(Studio.Hit t:ui.hits){
+            impKeys.add(t.key);
+            if(t.key.equals("playlist")||t.key.equals("ncm"))check(t.y>=ui.top&&t.y+t.h<=h,"import button visible "+t.key);
+        }
+        check(impKeys.contains("audio")&&impKeys.contains("playlist")&&impKeys.contains("ncm")
+            &&impKeys.contains("newPlaylist")&&impKeys.contains("netease")&&impKeys.contains("qq")
+            &&impKeys.contains("accounts")&&impKeys.contains("downloads"),"unified import Bento grid exposes all actions");
         ui.sheet="";ui.tab=0;
     }
     static void verifyInsets(int top,int bottom){
@@ -165,14 +180,15 @@ public final class FlowTest {
         Preview brush=new Preview(new java.awt.image.BufferedImage(w,h,1).createGraphics());
         try{
             ui.draw(brush,w,h,top,bottom);
-            check(ui.at(w-38,top+29).equals("custom"),"header offset");
-            check(ui.nav==h-bottom-71,"dock offset");
+            check(ui.at(w-38,top+30).equals("settings"),"header offset");
+            check(ui.nav==h-bottom-70,"dock offset");
             check(ui.at(w/2,top-1).isEmpty(),"system status area");
             check(ui.at(w/2,h-bottom+1).isEmpty(),"system navigation area");
             for(int i=0;i<4;i++)
-                check(ui.at(21+(i+.5f)*(w-42)/4,ui.nav+24).equals("tab:"+i),"safe tab");
+                check(ui.at(22+(i+.5f)*(w-44)/4,ui.nav+24).equals("tab:"+i),"safe tab");
             ui.player=true;ui.draw(brush,w,h,top,bottom);
-            check(ui.at(w-71,ui.nav+31).equals("queue"),"player respects navigation inset");
+            float seg=(w-60)/4f;
+            check(ui.at(30+seg*3.5f,ui.nav+30).equals("queue"),"player respects navigation inset");
         }finally{brush.g.dispose();}
     }
     static void verifyTrackMatcher(){
@@ -423,6 +439,55 @@ public final class FlowTest {
             check(hasAll&&hasExtDl&&hasTrack,"extPlaylist sheet renders play all, download and tracks");
         }finally{brush.g.dispose();}
     }
+    static void verifyV050Modules(){
+        // 1. Theme 动态强调色与对比度
+        check(Theme.accentFor(Theme.ACCENT_CORAL,0)==Theme.CORAL,"coral accent");
+        check(Theme.accentFor(Theme.ACCENT_SILVER,1)==Theme.SILVER,"silver accent");
+        check(Theme.accentFor(Theme.ACCENT_COVER,1)==Theme.COVER_ACCENT[1],"cover accent follows tone");
+        check(Theme.onAccent(0xffffffff)==0xff0d0d11,"dark text on bright accent");
+
+        // 2. Lyrics LRC 解析、乱序排序、多时间戳与译文合并
+        Lyrics.Sheet sh=Lyrics.parse("[00:12.50]第二句\n[00:05.00][00:20.00]副歌\n[00:08.5]过渡", "[00:12.50]Line Two");
+        check(sh.synced&&sh.lines.size()==4,"lrc parses multi-timestamp and sorts");
+        check(sh.indexAt(4900)==-1&&sh.indexAt(5000)==0&&sh.indexAt(13000)==2,"lrc binary index lookup");
+        check(sh.lines.get(2).trans.equals("Line Two"),"lrc merges translation");
+        check(Lyrics.parse("").isEmpty(),"empty lrc safe");
+
+        // 3. DownloadQueue 状态机（入队/去重/进度/暂停/继续/失败重试/清理已完成）
+        DownloadQueue dq=new DownloadQueue();
+        DownloadQueue.Task t1=dq.upsertTrack(10L,"A","S","",DownloadOptions.Quality.EXHIGH,DownloadOptions.Format.MP3,true);
+        dq.upsertTrack(10L,"A","S","",DownloadOptions.Quality.EXHIGH,DownloadOptions.Format.MP3,true);
+        check(dq.items.size()==1,"download queue dedupes identical track/format/quality");
+        dq.update(t1.id,DownloadQueue.RUNNING,55,"下载中");
+        check(dq.togglePause(t1.id)&&t1.state==DownloadQueue.PAUSED,"download pause toggle");
+        check(dq.togglePause(t1.id)&&t1.state==DownloadQueue.QUEUED,"download resume toggle");
+        dq.update(t1.id,DownloadQueue.FAILED,0,"网络超时");
+        check(dq.failedCount()==1&&dq.retryAllFailed()==1&&t1.state==DownloadQueue.QUEUED,"download retry failed");
+        dq.update(t1.id,DownloadQueue.DONE,100,"MP3");
+        check(dq.clearCompleted()==1&&dq.items.isEmpty(),"download clear completed");
+
+        // 4. Settings 面板、Downloads 队列面板与 4 段音源条回归
+        Library lib=new Library();
+        Studio ui=new Studio(lib);ui.length=32000;
+        DownloadQueue.Task td=ui.downloadQueue.upsertTrack(2L,"红","S","",DownloadOptions.Quality.EXHIGH,DownloadOptions.Format.MP3,true);
+        ui.downloadQueue.update(td.id,DownloadQueue.FAILED,0,"失败");
+        Preview brush=new Preview(new java.awt.image.BufferedImage(412,892,1).createGraphics());
+        try{
+            ui.sheet="settings";ui.renderSheet="settings";ui.sheetOpen=1f;
+            ui.draw(brush,412,892,26,14);
+            HashSet<String> sKeys=new HashSet<>();
+            for(Studio.Hit h:ui.hits)sKeys.add(h.key);
+            check(sKeys.contains("accent:0")&&sKeys.contains("accent:1")&&sKeys.contains("accent:2")
+                &&sKeys.contains("accounts")&&sKeys.contains("downloads")&&sKeys.contains("clearCache")
+                &&sKeys.contains("backupExport")&&sKeys.contains("backupImport"),"settings center exposes all sections");
+            ui.sheet="downloads";ui.renderSheet="downloads";
+            ui.draw(brush,412,892,26,14);
+            HashSet<String> dKeys=new HashSet<>();
+            for(Studio.Hit h:ui.hits)dKeys.add(h.key);
+            check(dKeys.contains("pauseDownload")&&dKeys.contains("dlRetryAll")&&dKeys.contains("dlClearDone")
+                &&dKeys.contains("dlTask:"+td.id),"downloads sheet exposes queue controls");
+        }finally{brush.g.dispose();}
+    }
     public static void main(String[] args)throws Exception{
         verifyData();Preview.covers=ImageIO.read(new File("app/src/main/assets/covers.png"));
         verifyNcmAndLinks();
@@ -430,6 +495,7 @@ public final class FlowTest {
         verifyMotionAndBugs();
         verifyDownloadOptionsAndDeckContinuity();
         verifyUnifiedSearchAndPlaylists();
+        verifyV050Modules();
         for(int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}})verifyLayout(size[0],size[1]);
         verifyInsets(24,48);
         verifyInsets(36,16);

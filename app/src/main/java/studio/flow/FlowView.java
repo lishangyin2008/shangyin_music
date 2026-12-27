@@ -21,10 +21,27 @@ final class FlowView extends View {
     float scale=1,x0,y0,start,head,foot,dragStartPos;
     int gesture,dragStartCard;
     String key;
-    boolean seeking,touchDown,choreographerActive,insetsReady;
+    boolean seeking,touchDown,longPressFired,choreographerActive,insetsReady;
     long lastFrameNanos;
     int lastPalette=-1;
     VelocityTracker velocity;
+
+    private final Runnable longPressTask=new Runnable(){
+        @Override public void run(){
+            if(!touchDown||gesture!=0||!"deck".equals(key))return;
+            if(!ui.sheet.isEmpty()||ui.player||ui.tab!=0)return;
+            longPressFired=true;
+            touchDown=false;
+            gesture=0;
+            cardScaleSpring.setResponse(0.24f,0.62f);
+            cardScaleSpring.setTarget(1f);
+            if(Prefs.get(activity).hapticsEnabled){
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            }
+            activity.act("custom");
+            ensureAnimating();
+        }
+    };
 
     private final Rect visibleFrame=new Rect();
     private final Spring deckPosSpring=Spring.fromResponse(0f,0.25f,0.90f,0.004f); // 齿轮咔哒咬合
@@ -228,7 +245,7 @@ final class FlowView extends View {
         int target=Math.round(deckPosSpring.target)+delta;
         deckPosSpring.setResponse(0.25f,0.90f);
         deckPosSpring.setTarget(target);
-        if(delta!=0)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        if(delta!=0&&Prefs.get(activity).hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         if(Math.abs(velocityX)>10f){
             float vCards=-velocityX/Math.max(150f,ui.coverW*0.64f);
             deckPosSpring.velocity=Spring.clamp(vCards,-10f,10f);
@@ -275,6 +292,10 @@ final class FlowView extends View {
         cv.save();cv.scale(scale,scale);brush.cv=cv;
         ui.playing=activity.media.isPlaying();ui.length=activity.media.duration();
         ui.sourceLabel=activity.media.activeSourceLabel;
+        ui.lyricsSheet=activity.media.activeLyrics;
+        ui.downloadRunning=DownloadService.running;
+        ui.downloadPaused=DownloadService.paused;
+        ui.downloadQueue=Prefs.get(activity).downloadQueue;
         if(!seeking)ui.position=activity.media.pos();
         ui.draw(brush,getWidth()/scale,getHeight()/scale,head/scale,foot/scale);
         cv.restore();brush.cv=null;
@@ -293,7 +314,8 @@ final class FlowView extends View {
     }
 
     @Override protected void onDetachedFromWindow(){
-        touchDown=false;gesture=0;seeking=false;
+        removeCallbacks(longPressTask);
+        touchDown=false;gesture=0;seeking=false;longPressFired=false;
         if(choreographerActive){
             Choreographer.getInstance().removeFrameCallback(frameCallback);
             choreographerActive=false;
@@ -311,9 +333,11 @@ final class FlowView extends View {
 
         switch(event.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
+                removeCallbacks(longPressTask);
                 scroller.forceFinished(true);
                 x0=x;y0=y;start=overlay?ui.sheetScroll:ui.scroll;key=ui.at(x,y);
                 touchDown=true;
+                longPressFired=false;
                 gesture=0;
                 // 以当前目标整数齿位为基准，确保连续快速滑动像齿轮一格格咬合绝不残留半张
                 dragStartCard=Math.round(deckPosSpring.target);
@@ -323,10 +347,11 @@ final class FlowView extends View {
                     ui.position=(int)(ui.length*clamp((x-32)/(ui.w-64),1));
                     ensureAnimating();
                 }else if("deck".equals(key)&&!overlay&&!ui.player&&ui.tab==0){
-                    // 纯粹轻快的按压缩一下（无长按阻滞！）
+                    // 按下轻缩并启动零拖拽阻滞的长按换卡计时（一旦移动立刻取消，丝滑划卡）
                     ui.shimmerX=Spring.clamp((x-21)/Math.max(1f,ui.coverW),0f,1f);
                     cardScaleSpring.setResponse(0.18f,0.68f);
                     cardScaleSpring.setTarget(0.955f);
+                    postDelayed(longPressTask,460L);
                     ensureAnimating();
                 }else if(!key.isEmpty()&&!key.equals("dismiss")){
                     // 所有按钮按压微缩
@@ -338,7 +363,9 @@ final class FlowView extends View {
                 return true;
 
             case MotionEvent.ACTION_MOVE:
+                if(longPressFired)return true;
                 if(gesture==0&&(Math.abs(dx)>slopDp||Math.abs(dy)>slopDp)){
+                    removeCallbacks(longPressTask);
                     boolean onMiniBar=!overlay&&!ui.player&&y0>=ui.mini&&y0<ui.nav;
                     if(Math.abs(dx)>Math.abs(dy)*(onMiniBar?0.72f:1.0f)){
                         if(!overlay&&!ui.player&&ui.tab==0&&y0>=ui.deckY-ui.scroll&&y0<ui.deckY+ui.coverH-ui.scroll&&y0<ui.mini&&y0>ui.top+58&&ui.lib.deck.size()>1){
@@ -396,6 +423,8 @@ final class FlowView extends View {
                 return true;
 
             case MotionEvent.ACTION_UP:{
+                removeCallbacks(longPressTask);
+                if(longPressFired){longPressFired=false;if(velocity!=null)velocity.clear();return true;}
                 final int finishedGesture=gesture;
                 final boolean wasSeeking=seeking;
                 // 必须在派发任何动作前立刻释放 touchDown 与 gesture，防止弹簧在松手后被锁死卡在半路
@@ -430,7 +459,7 @@ final class FlowView extends View {
                     float span=Math.max(150f,ui.coverW*0.62f);
                     float vCards=-vxDp/span;
                     if(step!=0){
-                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        if(Prefs.get(activity).hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                         // 注入同向初速度保证飞出干脆利落
                         float minSpeed=step>0?3.6f:-3.6f;
                         deckPosSpring.velocity=step>0?Math.max(minSpeed,Math.min(10f,vCards)):Math.min(minSpeed,Math.max(-10f,vCards));
@@ -450,7 +479,7 @@ final class FlowView extends View {
                 if(finishedGesture==4){
                     int step=Spring.gearStep(dx,vxDp,26f,180f);
                     if(step!=0){
-                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        if(Prefs.get(activity).hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                         activity.act(step>0?"next":"prev");
                     }else{
                         trackSlideSpring.setResponse(0.24f,0.88f);
@@ -465,6 +494,8 @@ final class FlowView extends View {
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
+                removeCallbacks(longPressTask);
+                longPressFired=false;
                 touchDown=false;
                 gesture=0;
                 seeking=false;

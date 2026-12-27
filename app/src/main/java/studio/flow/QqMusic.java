@@ -212,6 +212,31 @@ final class QqMusic {
         }
     }
 
+    /** 尽力解析 QQ 音乐歌单链接的公开曲目预览（受平台限制，失败时如实报错）。 */
+    static RemotePlaylist playlist(String input, String rawCookie) throws IOException {
+        long id = playlistId(input);
+        if (id < 0) throw new IOException("请粘贴有效的 QQ 音乐歌单链接或 ID");
+        String url = "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&format=json&disstid=" + id;
+        String body = getText(url, normalizeCookie(rawCookie));
+        try {
+            JSONObject root = new JSONObject(body);
+            JSONArray cds = root.optJSONArray("cdlist");
+            if (cds == null || cds.length() == 0) throw new IOException("QQ 歌单不存在或受隐私限制");
+            JSONObject cd = cds.getJSONObject(0);
+            String name = cd.optString("dissname", "QQ 歌单");
+            String creator = cd.optString("nickname", "");
+            String pic = cd.optString("logo", "");
+            if (pic.startsWith("http://")) pic = "https://" + pic.substring(7);
+            JSONArray songs = cd.optJSONArray("songlist");
+            List<OnlineTrack> tracks = parseSongList(songs);
+            RemotePlaylist rp = new RemotePlaylist(OnlineTrack.Platform.QQ, id, name, creator, pic, tracks.size(), false);
+            rp.tracks.addAll(tracks);
+            return rp;
+        } catch (JSONException e) {
+            throw new IOException("QQ 音乐歌单响应无法解析", e);
+        }
+    }
+
     /** 尝试读取 QQ 音乐个人创建的歌单（受平台接口及隐私设置影响，失败时返回空列表不伪造）。 */
     static List<RemotePlaylist> userPlaylists(String rawCookie) throws IOException {
         String safeCookie = normalizeCookie(rawCookie);

@@ -31,6 +31,8 @@ public final class Playback extends Service {
     Library lib;
     Runnable changed;
     volatile String activeSourceLabel="";
+    volatile Lyrics.Sheet activeLyrics=Lyrics.EMPTY;
+    volatile long activeLyricsSongId=-1;
     private volatile int playToken;
     private MediaSession session;
     private MediaPlayer player;
@@ -186,9 +188,55 @@ public final class Playback extends Service {
         lib.current=id;lib.activeFile=0;
         if(!lib.queue.contains(id))lib.queue.add(id);
         fetchArt(id);
+        fetchLyricsFor(token,lib.now());
         promote();
         if(!getFocus()){pause();return;}
-        attemptLocal(token,lib.candidates(lib.now()),0);
+        Song s=lib.now();
+        int effOrder=s.preferredSource!=0?s.preferredSource:Prefs.get(this).globalSourceOrder;
+        // 仅本地离线模式不发起在线请求
+        if(effOrder==3){
+            attemptLocal(token,lib.candidates(s),0,false);
+        }else if((effOrder==Library.NETEASE||effOrder==Library.QQ||effOrder==1||effOrder==2)&&s.hasOnline()){
+            ArrayList<MusicProvider> ordered=buildOnlineProviders(s,effOrder);
+            if(!ordered.isEmpty()){
+                attemptOnlineProviders(token,s,ordered,0,"");
+                return;
+            }
+            attemptLocal(token,lib.candidates(s),0,true);
+        }else{
+            attemptLocal(token,lib.candidates(s),0,true);
+        }
+    }
+    void fetchLyricsFor(final int token,final Song s){
+        activeLyrics=Lyrics.EMPTY;
+        activeLyricsSongId=s==null?-1:s.neteaseId;
+        if(s==null||s.neteaseId<=0)return;
+        final long nid=s.neteaseId;
+        final String cookie=AuthManager.get(this).cookie(OnlineTrack.Platform.NETEASE);
+        Files.worker.execute(()->{
+            Lyrics.Sheet sheet=Netease.fetchLyrics(nid,cookie);
+            main.post(()->{
+                if(token!=playToken||activeLyricsSongId!=nid)return;
+                activeLyrics=sheet==null?Lyrics.EMPTY:sheet;
+                if(changed!=null)changed.run();
+            });
+        });
+    }
+    long cacheSizeBytes(){
+        long sum=0;
+        File[] files=getCacheDir().listFiles();
+        if(files!=null)for(File f:files)if(f.isFile())sum+=f.length();
+        return sum;
+    }
+    int clearStreamCache(){
+        int count=0;
+        File[] files=getCacheDir().listFiles();
+        if(files!=null){
+            for(File f:files){
+                if(f.isFile()&&f!=streamTempFile&&f.delete())count++;
+            }
+        }
+        return count;
     }
     private void promote(){
         session.setActive(true);
@@ -200,25 +248,26 @@ public final class Playback extends Service {
             try{startForeground(NOTE,notification());foreground=true;}catch(RuntimeException ignored){}
         }
     }
-    private void attemptLocal(final int token,final ArrayList<Integer> order,final int k){
+    private void attemptLocal(final int token,final ArrayList<Integer> order,final int k,final boolean allowOnline){
         if(token!=playToken)return;
         releasePlayer();
         Song s=lib.now();
         if(k>=order.size()){
             // 本地文件全部不可用或纯在线条目 → 自动尝试双平台在线音源切换
-            if(s.hasOnline()){
-                attemptOnlineProviders(token,s,buildOnlineProviders(s),0,"");
+            if(allowOnline&&s.hasOnline()){
+                int eff=s.preferredSource!=0?s.preferredSource:Prefs.get(this).globalSourceOrder;
+                attemptOnlineProviders(token,s,buildOnlineProviders(s,eff),0,"");
                 return;
             }
             finishPlayback();
-            Toast.makeText(this,"本地版本均不可用，请重新选择文件",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,allowOnline?"本地版本均不可用，请重新选择文件":"仅本地模式下无可用本地音频",Toast.LENGTH_LONG).show();
             return;
         }
         lib.activeFile=order.get(k);
         FileRef file=s.files.get(lib.activeFile);
         activeSourceLabel=s.demo()?"内置试听":"本地播放";
         final MediaPlayer mp=new MediaPlayer();player=mp;
-        Runnable fail=()->{if(token==playToken&&mp==player)attemptLocal(token,order,k+1);};
+        Runnable fail=()->{if(token==playToken&&mp==player)attemptLocal(token,order,k+1,allowOnline);};
         attachListeners(token,mp,s,fail);
         try{
             if(s.demo()){
@@ -231,10 +280,16 @@ public final class Playback extends Service {
         }catch(Exception e){main.post(fail);}
     }
 
-    private ArrayList<MusicProvider> buildOnlineProviders(Song s){
+    private ArrayList<MusicProvider> buildOnlineProviders(Song s,int effOrder){
         ArrayList<MusicProvider> list=new ArrayList<>(2);
-        if(s.neteaseId>0)list.add(Netease.provider());
-        if(s.qqMid!=null&&!s.qqMid.isEmpty())list.add(QqMusic.provider());
+        boolean preferQq=effOrder==Library.QQ||effOrder==2;
+        if(preferQq){
+            if(s.qqMid!=null&&!s.qqMid.isEmpty())list.add(QqMusic.provider());
+            if(s.neteaseId>0)list.add(Netease.provider());
+        }else{
+            if(s.neteaseId>0)list.add(Netease.provider());
+            if(s.qqMid!=null&&!s.qqMid.isEmpty())list.add(QqMusic.provider());
+        }
         return list;
     }
 
@@ -288,7 +343,11 @@ public final class Playback extends Service {
         final MediaPlayer mp=new MediaPlayer();player=mp;
         final Runnable cacheFallback=()->{
             if(token!=playToken)return;
-            startOnlineCachedFallback(token,s,prov,stream,providers,idx);
+            if(Prefs.get(Playback.this).weakNetCacheFallback){
+                startOnlineCachedFallback(token,s,prov,stream,providers,idx);
+            }else{
+                attemptOnlineProviders(token,s,providers,idx+1,"音频直连失败（已关闭缓存回退）");
+            }
         };
         attachListeners(token,mp,s,baseLabel,cacheFallback);
         try{

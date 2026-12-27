@@ -76,6 +76,28 @@ public final class Main extends Activity {
         }
         public void onServiceDisconnected(ComponentName n){media=null;}
     };
+    private void syncPrefsToUi(){
+        if(ui==null)return;
+        Prefs p=Prefs.get(this);
+        AuthManager am=AuthManager.get(this);
+        ui.accentMode=p.accentMode;
+        ui.hapticsEnabled=p.hapticsEnabled;
+        ui.autoSyncPlaylists=p.autoSyncPlaylists;
+        ui.weakNetCacheFallback=p.weakNetCacheFallback;
+        ui.globalSourceOrder=p.globalSourceOrder;
+        ui.defaultAutoNcm=p.defaultAutoNcm;
+        ui.defaultQualityLabel=DownloadOptions.Quality.fromKey(p.defaultQualityKey).label;
+        ui.defaultFormatLabel=DownloadOptions.Format.fromKey(p.defaultFormatKey).label;
+        ui.neteaseBadge=am.badge(OnlineTrack.Platform.NETEASE);
+        ui.qqBadge=am.badge(OnlineTrack.Platform.QQ);
+        ui.downloadQueue=p.downloadQueue;
+        ui.downloadRunning=DownloadService.running;
+        ui.downloadPaused=DownloadService.paused;
+        if(media!=null){
+            long bytes=media.cacheSizeBytes();
+            ui.cacheSizeText=String.format(Locale.ROOT,"%.1f MB",bytes/(1024.0*1024.0));
+        }
+    }
     private String lastExtSyncKey="";
     private void syncAccountFlag(){
         if(ui==null)return;
@@ -85,12 +107,14 @@ public final class Main extends Activity {
         ui.neteaseBound=nb;
         ui.qqBound=qb;
         ui.accountActive=nb||qb;
+        syncPrefsToUi();
         String syncKey=(nb?"N:"+AuthManager.mask(am.cookie(OnlineTrack.Platform.NETEASE)):"")
             +"|"+(qb?"Q:"+AuthManager.mask(am.cookie(OnlineTrack.Platform.QQ)):"");
         if(!syncKey.equals(lastExtSyncKey)){
             lastExtSyncKey=syncKey;
-            if(nb||qb)loadExternalPlaylists(true);
-            else{
+            if(nb||qb){
+                if(Prefs.get(this).autoSyncPlaylists)loadExternalPlaylists(true);
+            }else{
                 ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();ui.qqPlaylists.clear();
                 ui.extPlaylistStatus="";
             }
@@ -184,22 +208,23 @@ public final class Main extends Activity {
         dialog.show();
         float d=getResources().getDisplayMetrics().density;
         if(dialog.getWindow()!=null){
-            dialog.getWindow().setBackgroundDrawable(pillBg(0xf2161c2a,0x40ffffff,24f));
+            dialog.getWindow().setBackgroundDrawable(pillBg(0xf4141419,0x28ffffff,22f));
             WindowManager.LayoutParams lp=dialog.getWindow().getAttributes();
-            lp.dimAmount=0.62f;
+            lp.dimAmount=0.68f;
             dialog.getWindow().setAttributes(lp);
         }
         int titleId=getResources().getIdentifier("alertTitle","id","android");
         TextView tv=titleId>0?dialog.findViewById(titleId):null;
-        if(tv!=null){tv.setTextColor(Studio.WHITE);tv.setTypeface(Typeface.DEFAULT_BOLD);}
+        if(tv!=null){tv.setTextColor(Theme.TEXT_PRIMARY);tv.setTypeface(Typeface.DEFAULT_BOLD);}
         TextView msg=dialog.findViewById(android.R.id.message);
-        if(msg!=null)msg.setTextColor(Studio.SECOND);
+        if(msg!=null)msg.setTextColor(Theme.TEXT_SECONDARY);
+        int acc=ui!=null?ui.accent():Theme.SILVER;
         Button pos=dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
         Button neg=dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE);
         Button neu=dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL);
-        if(pos!=null){pos.setTextColor(Studio.BLUE);pos.setAllCaps(false);pos.setTypeface(Typeface.DEFAULT_BOLD);}
-        if(neg!=null){neg.setTextColor(Studio.SECOND);neg.setAllCaps(false);}
-        if(neu!=null){neu.setTextColor(Studio.BLUE);neu.setAllCaps(false);}
+        if(pos!=null){pos.setTextColor(acc);pos.setAllCaps(false);pos.setTypeface(Typeface.DEFAULT_BOLD);}
+        if(neg!=null){neg.setTextColor(Theme.TEXT_SECONDARY);neg.setAllCaps(false);}
+        if(neu!=null){neu.setTextColor(acc);neu.setAllCaps(false);}
         if(pos!=null)pos.setPadding((int)(14*d),(int)(8*d),(int)(14*d),(int)(8*d));
     }
     @Override protected void onCreate(Bundle state){
@@ -710,6 +735,11 @@ public final class Main extends Activity {
             pendingQuality=DownloadOptions.Quality.values()[qualitySpinner.getSelectedItemPosition()];
             pendingFormat=DownloadOptions.Format.values()[formatSpinner.getSelectedItemPosition()];
             pendingAutoNcm=autoNcm.isChecked();
+            Prefs p=Prefs.get(this);
+            p.defaultQualityKey=pendingQuality.apiLevel;
+            p.defaultFormatKey=pendingFormat.key;
+            p.defaultAutoNcm=pendingAutoNcm;
+            p.save();syncPrefsToUi();
             dialog.dismiss();pick(6);
         }));
         styleGlassDialog(dialog);
@@ -725,7 +755,7 @@ public final class Main extends Activity {
         String key=colon<0?code:code.substring(0,colon);
         String arg=colon<0?"":code.substring(colon+1);
         int value=0;
-        if(!arg.isEmpty()&&!key.equals("pl")&&!key.equals("pickPl")&&!key.equals("extPl"))try{value=Integer.parseInt(arg);}catch(NumberFormatException ignored){}
+        if(!arg.isEmpty()&&!key.equals("pl")&&!key.equals("pickPl")&&!key.equals("extPl")&&!key.equals("dlTask"))try{value=Integer.parseInt(arg);}catch(NumberFormatException ignored){}
         if(!key.equals("input"))endInput();
         switch(key){
             case "dismiss": ui.pendingPickSongIdx=-1;showSheet("");break;
@@ -735,6 +765,101 @@ public final class Main extends Activity {
             case "all":ui.tab=2;ui.filter=0;ui.scroll=0;break;
             case "input":input();break;
             case "accounts":showSheet("");accountsPrompt();break;
+            case "settings":syncPrefsToUi();showSheet("settings");break;
+            case "downloads":syncPrefsToUi();showSheet("downloads");break;
+            case "toggleLyrics":ui.lyricsOpen=!ui.lyricsOpen;break;
+            case "accent":{
+                Prefs p=Prefs.get(this);p.accentMode=Math.max(0,Math.min(2,value));p.save();
+                syncPrefsToUi();notice("强调色："+Theme.accentLabel(p.accentMode));break;
+            }
+            case "toggleAutoSync":{
+                Prefs p=Prefs.get(this);p.autoSyncPlaylists=!p.autoSyncPlaylists;p.save();
+                syncPrefsToUi();notice(p.autoSyncPlaylists?"已开启外部歌单自动同步":"已关闭自动同步");break;
+            }
+            case "toggleWeakNetCache":{
+                Prefs p=Prefs.get(this);p.weakNetCacheFallback=!p.weakNetCacheFallback;p.save();
+                syncPrefsToUi();notice(p.weakNetCacheFallback?"已开启弱网缓存回退":"已关闭弱网缓存回退");break;
+            }
+            case "toggleHaptics":{
+                Prefs p=Prefs.get(this);p.hapticsEnabled=!p.hapticsEnabled;p.save();
+                syncPrefsToUi();notice(p.hapticsEnabled?"已开启齿轮触觉反馈":"已关闭触觉反馈");break;
+            }
+            case "toggleAutoNcm":{
+                Prefs p=Prefs.get(this);p.defaultAutoNcm=!p.defaultAutoNcm;p.save();
+                pendingAutoNcm=p.defaultAutoNcm;
+                syncPrefsToUi();notice(p.defaultAutoNcm?"下载自动解密 NCM：开":"下载自动解密 NCM：关");break;
+            }
+            case "cycleSourceOrder":{
+                Prefs p=Prefs.get(this);p.globalSourceOrder=(p.globalSourceOrder+1)%4;p.save();
+                syncPrefsToUi();notice("音源顺序："+Prefs.sourceOrderLabel(p.globalSourceOrder));break;
+            }
+            case "clearCache":{
+                int removed=media.clearStreamCache();
+                syncPrefsToUi();notice("已清理 "+removed+" 个临时缓存文件");break;
+            }
+            case "clearHistory":
+                lib.clearHistory();media.store();notice("已清空播放历史");break;
+            case "backupExport":
+                try{
+                    Intent exp=new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/json")
+                        .putExtra(Intent.EXTRA_TITLE,"shangyin-backup.json");
+                    startActivityForResult(exp,10);
+                }catch(ActivityNotFoundException e){notice("系统无可用的保存选择器");}
+                break;
+            case "backupImport":
+                try{
+                    Intent imp=new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/json");
+                    startActivityForResult(imp,11);
+                }catch(ActivityNotFoundException e){notice("系统无可用的文件选择器");}
+                break;
+            case "pauseDownload":
+                DownloadService.requestPauseToggle(this);
+                syncPrefsToUi();
+                notice(DownloadService.paused?"已暂停下载队列":"已继续下载队列");
+                break;
+            case "dlRetryAll":{
+                Prefs p=Prefs.get(this);
+                int n=p.downloadQueue.retryAllFailed();
+                p.saveQueue();syncPrefsToUi();
+                notice(n>0?"已将 "+n+" 项失败任务重新排队（点歌单下载可继续执行）":"没有需要重试的失败任务");
+                break;
+            }
+            case "dlClearDone":{
+                Prefs p=Prefs.get(this);
+                int n=p.downloadQueue.clearCompleted();
+                p.saveQueue();syncPrefsToUi();
+                notice("已清理 "+n+" 项已完成记录");
+                break;
+            }
+            case "dlTask":{
+                Prefs p=Prefs.get(this);
+                DownloadQueue.Task dt=p.downloadQueue.find(arg);
+                if(dt!=null){
+                    if(dt.state==DownloadQueue.DONE){p.downloadQueue.remove(arg);notice("已移除记录");}
+                    else if(dt.state==DownloadQueue.FAILED||dt.state==DownloadQueue.CANCELLED){
+                        p.downloadQueue.retry(arg);notice("已重新排队，重新启动歌单下载即可补齐");
+                    }else{
+                        p.downloadQueue.togglePause(arg);
+                        notice(dt.state==DownloadQueue.PAUSED?"已暂停":"已恢复排队");
+                    }
+                    p.saveQueue();syncPrefsToUi();
+                }
+                break;
+            }
+            case "oaSrc":
+                if(ui.pendingOnlineTrack!=null){
+                    int sIdx=lib.addOnline(ui.pendingOnlineTrack);
+                    if(sIdx>=0){
+                        lib.songs.get(sIdx).preferredSource=value;
+                        media.store();
+                        notice("此曲优先音源已设："+(value==0?"自动":value==Library.LOCAL?"本地":value==Library.NETEASE?"网易云":"QQ 音乐"));
+                    }
+                }
+                break;
             case "refreshExtPl":loadExternalPlaylists(true);break;
             case "extPl":openExternalPlaylist(arg);break;
             case "extTrack":
@@ -890,6 +1015,48 @@ public final class Main extends Activity {
         Runnable r=()->receive(code,data);if(media==null)awaiting=r;else r.run();
     }
     void receive(int code,Intent intent){
+        if(code==10){
+            Uri dst=intent.getData();
+            if(dst==null)return;
+            final String json=Backup.exportJson(lib);
+            Files.worker.execute(()->{
+                String msg;
+                try(java.io.OutputStream out=getContentResolver().openOutputStream(dst)){
+                    if(out==null)throw new java.io.IOException("无法写入");
+                    out.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    msg="已导出收藏与歌单备份（不含账号凭证）";
+                }catch(Exception e){msg="导出失败，请检查目标目录权限";}
+                final String fm=msg;
+                main.post(()->{if(!isDestroyed())notice(fm);});
+            });
+            return;
+        }
+        if(code==11){
+            Uri src=intent.getData();
+            if(src==null)return;
+            Files.worker.execute(()->{
+                String msg;
+                try(java.io.InputStream in=getContentResolver().openInputStream(src);
+                    java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+                    if(in==null)throw new java.io.IOException("无法读取");
+                    byte[] buf=new byte[8192];int n;
+                    while((n=in.read(buf))>0){out.write(buf,0,n);if(out.size()>8*1024*1024)throw new java.io.IOException("文件过大");}
+                    final String raw=new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8);
+                    main.post(()->{
+                        if(isDestroyed())return;
+                        try{
+                            Backup.Summary s=Backup.mergeImport(lib,raw);
+                            media.store();canvas.invalidate();
+                            notice("已恢复备份："+s.text());
+                        }catch(Exception e){notice("备份文件无效或已损坏");}
+                    });
+                    return;
+                }catch(Exception e){msg="读取备份文件失败";}
+                final String fm=msg;
+                main.post(()->{if(!isDestroyed())notice(fm);});
+            });
+            return;
+        }
         if(code==9){
             syncAccountFlag();
             if(canvas!=null)canvas.invalidate();

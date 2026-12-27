@@ -172,6 +172,27 @@ final class Netease {
         return created;
     }
 
+    /** 获取网易云歌词（含译文），失败或纯音乐返回 Lyrics.EMPTY。 */
+    static Lyrics.Sheet fetchLyrics(long songId, String rawCookie) {
+        if (songId <= 0) return Lyrics.EMPTY;
+        String cacheKey = "ne:" + songId;
+        Lyrics.Sheet hit = Lyrics.getCached(cacheKey);
+        if (hit != null) return hit;
+        try {
+            String url = BASE + "/api/song/lyric?id=" + songId + "&lv=1&tv=1";
+            JSONObject root = json(url, PlaylistLink.cookie(rawCookie));
+            JSONObject lrc = root.optJSONObject("lrc");
+            JSONObject tlyric = root.optJSONObject("tlyric");
+            String mainLrc = lrc == null ? "" : lrc.optString("lyric", "");
+            String transLrc = tlyric == null ? "" : tlyric.optString("lyric", "");
+            Lyrics.Sheet sheet = Lyrics.parse(mainLrc, transLrc);
+            Lyrics.putCached(cacheKey, sheet);
+            return sheet;
+        } catch (Exception e) {
+            return Lyrics.EMPTY;
+        }
+    }
+
     /** 将网易云歌单详情转换为在线歌曲列表（用于外部歌单预览与直播）。 */
     static List<OnlineTrack> playlistTracks(long id, String rawCookie) throws IOException {
         Playlist p = playlist(String.valueOf(id), PlaylistLink.cookie(rawCookie));

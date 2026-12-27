@@ -23,7 +23,7 @@ final class State {
     static void save(Context app,Library db){
         try{
             JSONObject doc=new JSONObject();
-            doc.put("version",3);
+            doc.put("version",4);
             doc.put("current",db.current).put("mode",db.mode).put("prefer",db.prefer);
             doc.put("deck",new JSONArray(db.deck)).put("history",new JSONArray(db.history)).put("queue",new JSONArray(db.queue));
             JSONArray songs=new JSONArray();
@@ -35,6 +35,7 @@ final class State {
                     if(s.neteaseId>0)o.put("neteaseId",s.neteaseId);
                     if(s.qqMid!=null&&!s.qqMid.isEmpty())o.put("qqMid",s.qqMid);
                     if(s.coverUrl!=null&&!s.coverUrl.isEmpty())o.put("coverUrl",s.coverUrl);
+                    if(s.preferredSource!=0)o.put("preferredSource",s.preferredSource);
                     JSONArray files=new JSONArray();
                     for(FileRef f:s.files)files.put(new JSONArray().put(f.uri).put(f.codec).put(f.rate).put(f.bits).put(f.kbps));
                     o.put("files",files);
@@ -85,6 +86,7 @@ final class State {
                 s.neteaseId=o.optLong("neteaseId",0);
                 s.qqMid=o.optString("qqMid","");
                 s.coverUrl=o.optString("coverUrl","");
+                s.preferredSource=o.optInt("preferredSource",0);
                 JSONArray arr=o.optJSONArray("files");
                 if(arr!=null){
                     for(int j=0;j<arr.length();j++){

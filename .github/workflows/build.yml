@@ -86,7 +86,7 @@ jobs:
         run: |
           bash tools/render.sh 2 | tee out-test.log
           mkdir -p out/preview
-          cp docs/ui/{home,playing,cards,library,device,search,quality,next,playlists,online-action}.png out/preview/
+          cp docs/ui/{home,playing,lyrics,cards,library,device,search,quality,next,playlists,online-action,import,settings,downloads}.png out/preview/
 
       - name: Render 12s motion preview
         if: ${{ github.event.inputs.render_motion != 'false' }}

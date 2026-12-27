@@ -1,4 +1,5 @@
 package studio.flow;
+
 import java.awt.*;
 import java.awt.geom.*;
 import java.awt.image.BufferedImage;
@@ -9,132 +10,163 @@ import java.util.HashMap;
 import studio.flow.provider.OnlineTrack;
 import studio.flow.provider.RemotePlaylist;
 
-/** Headless design proof. Uses Studio, not a screenshot of a device. */
+/** Headless design proof for ShangyinMusic 0.5.0. Uses Studio directly. */
 public final class Preview extends Brush {
     Graphics2D g;
     static BufferedImage covers;
-    ArrayDeque<Graphics2D> stack=new ArrayDeque<>();
-    HashMap<String,Path2D.Float> paths=new HashMap<>();
-    static String fontName=System.getProperty("flow.font","Noto Sans CJK SC");
-    Preview(Graphics2D graph){
-        g=graph;
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,RenderingHints.VALUE_FRACTIONALMETRICS_ON);
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+    ArrayDeque<Graphics2D> stack = new ArrayDeque<>();
+    HashMap<String, Path2D.Float> paths = new HashMap<>();
+    static String fontName = System.getProperty("flow.font", "Noto Sans CJK SC");
+
+    Preview(Graphics2D graph) {
+        g = graph;
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
     }
-    void save(){stack.push(g);g=(Graphics2D)g.create();}
-    void saveAlpha(float x,float y,float w,float h,float alpha){
-        stack.push(g);g=(Graphics2D)g.create();
-        float a=Math.max(0f,Math.min(1f,alpha));
-        if(a<0.996f){
-            float base=1f;
-            if(g.getComposite() instanceof AlphaComposite)base=((AlphaComposite)g.getComposite()).getAlpha();
-            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,Math.max(0f,Math.min(1f,base*a))));
+
+    void save() { stack.push(g); g = (Graphics2D) g.create(); }
+    void saveAlpha(float x, float y, float w, float h, float alpha) {
+        stack.push(g); g = (Graphics2D) g.create();
+        float a = Math.max(0f, Math.min(1f, alpha));
+        if (a < 0.996f) {
+            float base = 1f;
+            if (g.getComposite() instanceof AlphaComposite) base = ((AlphaComposite) g.getComposite()).getAlpha();
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, Math.min(1f, base * a))));
         }
     }
-    void restore(){g.dispose();g=stack.pop();}
-    void translate(float dx,float dy){g.translate(dx,dy);}
-    void scale(float sx,float sy,float cx,float cy){g.translate(cx,cy);g.scale(sx,sy);g.translate(-cx,-cy);}
-    void rotate(float d,float x,float y){g.rotate(Math.toRadians(d),x,y);}
-    Shape box(float x,float y,float w,float h,float r){return new RoundRectangle2D.Float(x,y,w,h,r*2,r*2);}
-    void clip(float x,float y,float w,float h,float r){g.clip(box(x,y,w,h,r));}
-    void glow(float x,float y,float r,int c){
-        g.setPaint(new RadialGradientPaint(x,y,r,new float[]{0,1},new Color[]{new Color(c,true),new Color(c&0xffffff,true)}));
-        g.fill(new Ellipse2D.Float(x-r,y-r,r*2,r*2));
+    void restore() { g.dispose(); g = stack.pop(); }
+    void translate(float dx, float dy) { g.translate(dx, dy); }
+    void scale(float sx, float sy, float cx, float cy) { g.translate(cx, cy); g.scale(sx, sy); g.translate(-cx, -cy); }
+    void rotate(float d, float x, float y) { g.rotate(Math.toRadians(d), x, y); }
+    Shape box(float x, float y, float w, float h, float r) { return new RoundRectangle2D.Float(x, y, w, h, r * 2, r * 2); }
+    void clip(float x, float y, float w, float h, float r) { g.clip(box(x, y, w, h, r)); }
+    void glow(float x, float y, float r, int c) {
+        g.setPaint(new RadialGradientPaint(x, y, r, new float[]{0, 1}, new Color[]{new Color(c, true), new Color(c & 0xffffff, true)}));
+        g.fill(new Ellipse2D.Float(x - r, y - r, r * 2, r * 2));
     }
-    void fill(float x,float y,float w,float h,float r,int c){g.setColor(new Color(c,true));g.fill(box(x,y,w,h,r));}
-    void edge(float x,float y,float w,float h,float r,float t,int c){
-        g.setColor(new Color(c,true));g.setStroke(new BasicStroke(t));g.draw(box(x,y,w,h,r));
+    void fill(float x, float y, float w, float h, float r, int c) { g.setColor(new Color(c, true)); g.fill(box(x, y, w, h, r)); }
+    void edge(float x, float y, float w, float h, float r, float t, int c) {
+        g.setColor(new Color(c, true)); g.setStroke(new BasicStroke(t)); g.draw(box(x, y, w, h, r));
     }
-    void edgeDiag(float x,float y,float w,float h,float r,float t,int a,int b){
-        if(w<=0||h<=0)return;
-        g.setPaint(new GradientPaint(x,y,new Color(a,true),x+w,y+h,new Color(b,true)));
-        g.setStroke(new BasicStroke(t));g.draw(box(x,y,w,h,r));
+    void edgeDiag(float x, float y, float w, float h, float r, float t, int a, int b) {
+        if (w <= 0 || h <= 0) return;
+        g.setPaint(new GradientPaint(x, y, new Color(a, true), x + w, y + h, new Color(b, true)));
+        g.setStroke(new BasicStroke(t)); g.draw(box(x, y, w, h, r));
     }
-    void gradient(float x,float y,float w,float h,float r,int a,int b){
-        g.setPaint(new GradientPaint(x,y,new Color(a,true),x,y+h,new Color(b,true)));g.fill(box(x,y,w,h,r));
+    void gradient(float x, float y, float w, float h, float r, int a, int b) {
+        g.setPaint(new GradientPaint(x, y, new Color(a, true), x, y + h, new Color(b, true))); g.fill(box(x, y, w, h, r));
     }
-    void gradientDiag(float x,float y,float w,float h,float r,int a,int b){
-        if(w<=0||h<=0)return;
-        g.setPaint(new GradientPaint(x,y,new Color(a,true),x+w,y+h,new Color(b,true)));g.fill(box(x,y,w,h,r));
+    void gradientDiag(float x, float y, float w, float h, float r, int a, int b) {
+        if (w <= 0 || h <= 0) return;
+        g.setPaint(new GradientPaint(x, y, new Color(a, true), x + w, y + h, new Color(b, true))); g.fill(box(x, y, w, h, r));
     }
-    void art(int i,float x,float y,float w,float h,float r){
-        if(i<0){gradient(x,y,w,h,r,0xff39548d,0xff202245);path(Icons.MUSIC,x+w*.31f,y+h*.31f,w*.38f,2,-1);return;}
-        save();clip(x,y,w,h,r);
-        double k=covers.getWidth()*.5, scale=Math.max(w,h)/(k-6);
-        g.translate(x+w/2,y+h/2);g.scale(scale,scale);g.translate(-k*(i%2+.5),-k*(i/2+.5));
-        g.drawImage(covers,0,0,null);restore();
+    void art(int i, float x, float y, float w, float h, float r) {
+        if (i < 0) { gradient(x, y, w, h, r, 0xff2c3342, 0xff16171d); path(Icons.MUSIC, x + w * .31f, y + h * .31f, w * .38f, 1.8f, 0xd8ffffff); return; }
+        save(); clip(x, y, w, h, r);
+        double k = covers.getWidth() * .5, scale = Math.max(w, h) / (k - 6);
+        g.translate(x + w / 2, y + h / 2); g.scale(scale, scale); g.translate(-k * (i % 2 + .5), -k * (i / 2 + .5));
+        g.drawImage(covers, 0, 0, null); restore();
     }
-    void path(String d,float x,float y,float size,float t,int c){
-        Path2D.Float p=paths.get(d);
-        if(p==null){
-            final Path2D.Float shape=new Path2D.Float();
-            Brush.trace(d,new Pen(){
-                public void move(float x,float y){shape.moveTo(x,y);}
-                public void line(float x,float y){shape.lineTo(x,y);}
-                public void cubic(float a,float b,float c,float d,float e,float f){shape.curveTo(a,b,c,d,e,f);}
-                public void close(){shape.closePath();}
+    void path(String d, float x, float y, float size, float t, int c) {
+        Path2D.Float p = paths.get(d);
+        if (p == null) {
+            final Path2D.Float shape = new Path2D.Float();
+            Brush.trace(d, new Pen() {
+                public void move(float x, float y) { shape.moveTo(x, y); }
+                public void line(float x, float y) { shape.lineTo(x, y); }
+                public void cubic(float a, float b, float c, float d, float e, float f) { shape.curveTo(a, b, c, d, e, f); }
+                public void close() { shape.closePath(); }
             });
-            paths.put(d,shape);p=shape;
+            paths.put(d, shape); p = shape;
         }
-        save();g.translate(x,y);g.scale(size/24,size/24);g.setColor(new Color(c,true));
-        if(t==0)g.fill(p);else{g.setStroke(new BasicStroke(t*24/size,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));g.draw(p);}
+        save(); g.translate(x, y); g.scale(size / 24, size / 24); g.setColor(new Color(c, true));
+        if (t == 0) g.fill(p);
+        else { g.setStroke(new BasicStroke(t * 24 / size, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)); g.draw(p); }
         restore();
     }
-    void text(String s,float x,float y,float size,boolean bold,int c,int align,float width){
-        Font font=new Font(fontName,bold?Font.BOLD:Font.PLAIN,12).deriveFont(size);
-        g.setFont(font);g.setColor(new Color(c,true));
-        FontMetrics m=g.getFontMetrics();
-        if(m.stringWidth(s)>width){
-            while(s.length()>0&&m.stringWidth(s+"…")>width)s=s.substring(0,s.length()-1);
-            s+="…";
+    void text(String s, float x, float y, float size, boolean bold, int c, int align, float width) {
+        Font font = new Font(fontName, bold ? Font.BOLD : Font.PLAIN, 12).deriveFont(size);
+        g.setFont(font); g.setColor(new Color(c, true));
+        FontMetrics m = g.getFontMetrics();
+        if (m.stringWidth(s) > width) {
+            while (s.length() > 0 && m.stringWidth(s + "…") > width) s = s.substring(0, s.length() - 1);
+            s += "…";
         }
-        g.drawString(s,x-m.stringWidth(s)*align/2f,y+(m.getAscent()-m.getDescent())/2f);
+        g.drawString(s, x - m.stringWidth(s) * align / 2f, y + (m.getAscent() - m.getDescent()) / 2f);
     }
-    static BufferedImage screen(Studio ui,int width,int h,int scale) {
-        BufferedImage img=new BufferedImage(width*scale,h*scale,BufferedImage.TYPE_INT_RGB);
-        Preview brush=new Preview(img.createGraphics());
-        brush.g.scale(scale,scale);
-        ui.draw(brush,width,h,26,14);
-        brush.g.dispose();return img;
+    static BufferedImage screen(Studio ui, int width, int h, int scale) {
+        BufferedImage img = new BufferedImage(width * scale, h * scale, BufferedImage.TYPE_INT_RGB);
+        Preview brush = new Preview(img.createGraphics());
+        brush.g.scale(scale, scale);
+        ui.draw(brush, width, h, 26, 14);
+        brush.g.dispose(); return img;
     }
-    public static void main(String[] args)throws Exception{
-        covers=ImageIO.read(new File("app/src/main/assets/covers.png"));
-        Library lib=new Library();
-        Studio ui=new Studio(lib);ui.length=32000;
-        int sc=args.length>0?Integer.parseInt(args[0]):2;
-        File out=new File("docs/ui");out.mkdirs();
-        for(String key:new String[]{"home","playing","cards","library","device","search","quality","next","playlists","online-action"}){
-            ui.sheet="";ui.renderSheet="";ui.sheetOpen=-1f;ui.player=false;ui.tab=0;ui.filter=0;
-            ui.neteaseBound=false;ui.qqBound=false;
-            ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();ui.qqPlaylists.clear();
+
+    public static void main(String[] args) throws Exception {
+        covers = ImageIO.read(new File("app/src/main/assets/covers.png"));
+        Library lib = new Library();
+        Studio ui = new Studio(lib); ui.length = 32000;
+        int sc = args.length > 0 ? Integer.parseInt(args[0]) : 2;
+        File out = new File("docs/ui"); out.mkdirs();
+
+        String[] views = {"home", "playing", "lyrics", "cards", "library", "device", "search",
+            "quality", "next", "playlists", "online-action", "import", "settings", "downloads"};
+        for (String key : views) {
+            ui.sheet = ""; ui.renderSheet = ""; ui.sheetOpen = -1f; ui.player = false;
+            ui.tab = 0; ui.filter = 0; ui.lyricsOpen = false; ui.index = 0;
+            ui.neteaseBound = false; ui.qqBound = false; ui.accountActive = false;
+            ui.neteaseCreated.clear(); ui.neteaseSubscribed.clear(); ui.qqPlaylists.clear();
+            ui.onlineResults.clear(); ui.query = ""; ui.downloadQueue = new DownloadQueue();
             lib.playlists.clear();
-            if(!key.equals("home")){ui.playing=true;ui.position=11000;lib.now().liked=true;}
-            if(key.equals("playing"))ui.player=true;
-            if(key.equals("cards"))ui.sheet="custom";
-            if(key.equals("library"))ui.tab=2;
-            if(key.equals("device"))ui.tab=3;
-            if(key.equals("search"))ui.tab=1;
-            if(key.equals("quality")){ui.player=true;ui.sheet="quality";}
-            if(key.equals("next"))ui.index=1;
-            if(key.equals("playlists")){
-                ui.tab=2;ui.filter=2;
+
+            if (!key.equals("home")) { ui.playing = true; ui.position = 11000; lib.now().liked = true; }
+            if (key.equals("playing")) ui.player = true;
+            if (key.equals("lyrics")) {
+                ui.player = true; ui.lyricsOpen = true; ui.position = 11200;
+                ui.lyricsSheet = Lyrics.parse("[00:04.00]海风吹过窗台\n[00:08.50]信纸折成纸飞机\n[00:11.00]我们在黄昏里相遇\n[00:15.20]听云朵缓慢靠近\n[00:19.00]所有喧嚣都沉入海底", null);
+            }
+            if (key.equals("cards")) ui.sheet = "custom";
+            if (key.equals("library")) ui.tab = 2;
+            if (key.equals("device")) ui.tab = 3;
+            if (key.equals("search")) ui.tab = 1;
+            if (key.equals("quality")) { ui.player = true; ui.sheet = "quality"; }
+            if (key.equals("next")) ui.index = 1;
+            if (key.equals("import")) {
+                ui.tab = 2; ui.sheet = "import"; ui.neteaseBound = true; ui.accountActive = true;
+                ui.downloadQueue.upsertTrack(1L, "示例曲", "歌手", "", DownloadOptions.Quality.EXHIGH, DownloadOptions.Format.MP3, true);
+            }
+            if (key.equals("settings")) {
+                ui.sheet = "settings"; ui.neteaseBound = true; ui.accountActive = true;
+                ui.neteaseBadge = "已绑定 · 示例账号"; ui.cacheSizeText = "12.4 MB";
+            }
+            if (key.equals("downloads")) {
+                ui.sheet = "downloads";
+                DownloadQueue.Task t1 = ui.downloadQueue.upsertTrack(1L, "海风来信", "Shangyin Studio", "", DownloadOptions.Quality.EXHIGH, DownloadOptions.Format.MP3, true);
+                ui.downloadQueue.update(t1.id, DownloadQueue.RUNNING, 62, "转码 MP3");
+                DownloadQueue.Task t2 = ui.downloadQueue.upsertTrack(2L, "红色时差", "Shangyin Studio", "", DownloadOptions.Quality.LOSSLESS, DownloadOptions.Format.FLAC, true);
+                ui.downloadQueue.update(t2.id, DownloadQueue.DONE, 100, "FLAC");
+                DownloadQueue.Task t3 = ui.downloadQueue.upsertTrack(3L, "烂泥", "草东没有派对", "", DownloadOptions.Quality.EXHIGH, DownloadOptions.Format.MP3, true);
+                ui.downloadQueue.update(t3.id, DownloadQueue.FAILED, 0, "需要会员");
+            }
+            if (key.equals("playlists")) {
+                ui.tab = 2; ui.filter = 2;
                 lib.createPlaylist("通勤精选");
-                ui.neteaseBound=true;ui.qqBound=false;
-                ui.neteaseCreated.add(new RemotePlaylist(OnlineTrack.Platform.NETEASE,1L,"我喜欢的音乐","我","",128,false));
-                ui.neteaseCreated.add(new RemotePlaylist(OnlineTrack.Platform.NETEASE,2L,"深夜独立摇滚","我","",46,false));
-                ui.neteaseSubscribed.add(new RemotePlaylist(OnlineTrack.Platform.NETEASE,3L,"云音乐热歌榜","网易云音乐","",200,true));
+                ui.neteaseBound = true; ui.accountActive = true;
+                ui.neteaseCreated.add(new RemotePlaylist(OnlineTrack.Platform.NETEASE, 1L, "我喜欢的音乐", "我", "", 128, false));
+                ui.neteaseCreated.add(new RemotePlaylist(OnlineTrack.Platform.NETEASE, 2L, "深夜独立摇滚", "我", "", 46, false));
+                ui.neteaseSubscribed.add(new RemotePlaylist(OnlineTrack.Platform.NETEASE, 3L, "云音乐热歌榜", "网易云音乐", "", 200, true));
             }
-            if(key.equals("online-action")){
-                ui.tab=1;ui.query="草东";
-                OnlineTrack demo=OnlineTrack.netease(409872504L,"烂泥","草东没有派对","丑奴儿",149000,"",true);
-                ui.onlineResults.clear();ui.onlineResults.add(demo);
-                ui.onlineStatus="网易云 15 首 · QQ 音乐 12 首";
-                ui.pendingOnlineTrack=demo;
-                ui.sheet="onlineAction";ui.renderSheet="onlineAction";ui.sheetOpen=1f;
+            if (key.equals("online-action")) {
+                ui.tab = 1; ui.query = "草东";
+                OnlineTrack demo = OnlineTrack.netease(409872504L, "烂泥", "草东没有派对", "丑奴儿", 149000, "", true);
+                ui.onlineResults.add(demo);
+                ui.onlineStatus = "网易云 15 首 · QQ 音乐 12 首";
+                ui.pendingOnlineTrack = demo;
+                ui.sheet = "onlineAction"; ui.renderSheet = "onlineAction"; ui.sheetOpen = 1f;
             }
-            BufferedImage img=screen(ui,412,892,sc);
-            ImageIO.write(img,"png",new File(out,key+".png"));
+            BufferedImage img = screen(ui, 412, 892, sc);
+            ImageIO.write(img, "png", new File(out, key + ".png"));
         }
     }
 }

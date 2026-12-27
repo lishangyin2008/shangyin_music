@@ -33,6 +33,7 @@ final class Library {
         long neteaseId;
         String qqMid="";
         String coverUrl="";
+        int preferredSource; // 0=自动, 2=本地优先, 4=网易云优先, 8=QQ优先
         ArrayList<FileRef> files=new ArrayList<>();
         Song(String n,String a,String b,int ms,int cover,int from){
             name=n==null?"":n;artist=a==null?"":a;album=b==null?"":b;time=Math.max(0,ms);art=cover;origins=from;
@@ -207,6 +208,7 @@ final class Library {
         history.remove(Integer.valueOf(i));history.add(0,i);
         if(history.size()>100)history.remove(history.size()-1);
     }
+    void clearHistory(){history.clear();}
     ArrayList<Integer> shown(String q,int filter){
         String term=norm(q);
         ArrayList<Integer> res=new ArrayList<>();
