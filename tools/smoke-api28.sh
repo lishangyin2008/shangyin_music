@@ -32,6 +32,11 @@ adb shell input tap 282 733
 sleep 2
 capture baseline
 adb shell am force-stop "$pkg"
+adb install -r downloads/Flow-0.8.2.apk
+test "$before" = "$(identity)"
+launch
+capture prior
+adb shell am force-stop "$pkg"
 adb install -r "downloads/Flow-$version.apk"
 test "$before" = "$(identity)"
 adb shell dumpsys package "$pkg" | grep -F "versionName=$version"
@@ -49,8 +54,22 @@ awk -v pkg="$pkg" '/package=/{ours = index($0, "package=" pkg) != 0}
 adb shell input tap 373 52
 sleep 1
 capture menu
-adb shell input keyevent 4
+# Save the demo album, pull out its sleeve, then play its second track.
+adb shell input tap 202 737
 sleep 2
+capture records
+adb shell input tap 107 232
+sleep 2
+capture sleeve
+adb shell input tap 122 422
+sleep 3
+capture second
+adb shell dumpsys media_session >out/api28/second.txt
+grep -F '红色时差' out/api28/second.txt
+awk -v pkg="$pkg" '/package=/{ours = index($0, "package=" pkg) != 0}
+    ours && /state=PlaybackState .*state=3,/ {playing=1}
+    END {exit !playing}' out/api28/second.txt
+echo "PASS album second track playing"
 adb shell input keyevent 4
 sleep 3
 adb shell input tap 374 54

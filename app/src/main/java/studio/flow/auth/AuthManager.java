@@ -48,6 +48,8 @@ public final class AuthManager {
     private final Session netease = new Session(Platform.NETEASE);
     private final Session qq = new Session(Platform.QQ);
     private SharedPreferences prefs;
+    private long accountRevision;
+    public synchronized long accountRevision(){return accountRevision;}
 
     private AuthManager() {}
 
@@ -79,6 +81,7 @@ public final class AuthManager {
                                   boolean verified, boolean persistEncrypted) {
         Session s = session(platform);
         String c = rawCookie == null ? "" : rawCookie.trim();
+        if(!s.cookie.equals(c))accountRevision++;
         s.cookie = c;
         s.nickname = nickname == null ? "" : nickname.trim();
         s.status = c.isEmpty() ? Status.SIGNED_OUT : (verified ? Status.VERIFIED : Status.CONFIGURED);
@@ -116,6 +119,7 @@ public final class AuthManager {
 
     public synchronized void clear(Platform platform) {
         Session s = session(platform);
+        if(!s.cookie.isEmpty())accountRevision++;
         s.cookie = "";
         s.nickname = "";
         s.status = Status.SIGNED_OUT;

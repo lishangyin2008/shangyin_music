@@ -33,7 +33,13 @@ final class AndroidBrush extends Brush {
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     final TextPaint tp=new TextPaint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
     final HashMap<String,Path> cache=new HashMap<>();
-    final LruCache<Bitmap,BitmapShader> shaderCache=new LruCache<>(24);
+    final LruCache<Bitmap,BitmapShader> shaderCache=new LruCache<Bitmap,BitmapShader>(6*1024){
+        @Override protected int sizeOf(Bitmap b,BitmapShader v){return Math.max(64,b.getByteCount()/1024);}
+    };
+    // One viewport of small artwork remains drawable even during background eviction.
+    private final LruCache<String,Bitmap> visibleArt=new LruCache<String,Bitmap>(4*1024){
+        @Override protected int sizeOf(String url,Bitmap b){return Math.max(128,b.getByteCount()/1024);}
+    };
     final Path clipper=new Path();
     // Reuse a bounded palette of shaders. Move gradients via their local transform.
     private final LinearGradient[] ramps=new LinearGradient[128];
@@ -143,7 +149,12 @@ final class AndroidBrush extends Brush {
     }
     @Override void remoteArt(String url,float x,float y,float w,float h,float r,int topCol,int botCol,String icon){
         if(url!=null&&!url.isEmpty()){
-            Bitmap b=CoverLoader.peekOrLoad(url,Math.max(w,h)>=160f);
+            boolean big=Math.max(w,h)>=160f;
+            Bitmap b=big?null:visibleArt.get(url);
+            if(b==null){
+                b=CoverLoader.peekOrLoad(url,big);
+                if(b!=null&&!big&&b.getByteCount()<=256*1024)visibleArt.put(url,b);
+            }
             if(b!=null){drawBitmap(b,x,y,w,h,r);return;}
         }
         gradient(x,y,w,h,r,topCol,botCol);

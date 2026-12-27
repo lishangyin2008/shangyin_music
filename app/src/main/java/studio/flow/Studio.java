@@ -33,7 +33,7 @@ final class Studio {
     final ArrayList<Hit> hits = new ArrayList<>();
     int tab, index, filter, position, length, source;
     boolean playing, player, editing, accountActive;
-    boolean neteaseBound, qqBound, extLoading, extTracksLoading;
+    boolean neteaseBound, qqBound, extLoading, extTracksLoading, extRetry;
     boolean lyricsOpen, hapticsEnabled = true, autoSyncPlaylists = true;
     boolean downloadRunning, downloadPaused;
     int accentMode = Theme.ACCENT_COVER;
@@ -1189,7 +1189,14 @@ final class Studio {
             drawDownloadsBody(y, foot);
         } else if (extPlaylist && activeExtPlaylist != null) {
             RemotePlaylist rp = activeExtPlaylist;
-            left(rp.badge() + "  ·  " + (extTracksLoading ? "已载入 "+rp.tracks.size()+" / "+rp.trackCount : rp.tracks.size() + " 首"), 24, y - 6, 12, false, Theme.TEXT_SECONDARY, w - 48);
+            String count=rp.tracks.size()+" 首";
+            if(extTracksLoading)count=rp.trackCount>rp.tracks.size()?"已载入 "+rp.tracks.size()+" / "+rp.trackCount:"正在载入 · "+count;
+            else if(extRetry)count="中断 · "+count;
+            left(rp.badge()+"  ·  "+count,24,y-6,12,false,Theme.TEXT_SECONDARY,w-(extRetry?128:48));
+            if(extRetry){
+                right("重试",w-26,y-6,13,true,accent(),64);
+                hit(w-92,y-23,72,36,"retryTracks","重新同步歌单");
+            }
             y += 14;
             float bw = (w - 50) / 2f;
             button(20, y, bw, "播放全部", "extPlayAll", true);
@@ -1316,10 +1323,10 @@ final class Studio {
         cy += 168;
 
         glass(20,cy,w-40,100,18,Theme.SURFACE_CARD,0x0c141418,false);
-        settingsRow(20,cy,w-40,"在 GitHub 查看更新","0.8.2","updates",true,true);
+        settingsRow(20,cy,w-40,"在 GitHub 查看更新","0.8.3","updates",true,true);
         settingsRow(20,cy+50,w-40,"检查本地安装包","签名与版本","verifyApp",false,true);
         cy+=118;
-        center("ShangyinMusic  0.8.2  ·  离线曲目 " + offlineCacheText + "  ·  " + backupStatusText, w / 2, cy + 10, 11.2f, false, Theme.TEXT_TERTIARY, w - 40);
+        center("ShangyinMusic  0.8.3  ·  离线曲目 " + offlineCacheText + "  ·  " + backupStatusText, w / 2, cy + 10, 11.2f, false, Theme.TEXT_TERTIARY, w - 40);
         g.restore(); upper = 0; lower = h;
     }
 

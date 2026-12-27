@@ -205,7 +205,17 @@ final class Netease {
 
     interface Page {void append(List<OnlineTrack> tracks,int total,boolean complete)throws IOException;}
     static Playlist playlist(String input,String cookie)throws IOException{return playlist(input,cookie,null);}
+    static final class Recent {
+        private final Map<Long,Track> values=new LinkedHashMap<Long,Track>(512,.75f,true){
+            protected boolean removeEldestEntry(Map.Entry<Long,Track> e){return size()>4096;}
+        };
+        synchronized Track get(long id){return values.get(id);}
+        synchronized void add(List<Track> page){for(Track t:page)values.put(t.id,t);}
+    }
     static Playlist playlist(String input,String cookie,Page page)throws IOException {
+        return playlist(input,cookie,page,null);
+    }
+    static Playlist playlist(String input,String cookie,Page page,Recent recent)throws IOException {
         long id = PlaylistLink.playlistId(input);
         if (id < 0) throw new IOException("请粘贴网易云歌单链接（含 playlist?id=…）或歌单 ID");
         JSONObject root = json(BASE + "/api/v6/playlist/detail?id=" + id + "&n="+(page==null?1000:64), cookie);
@@ -237,37 +247,61 @@ final class Netease {
             }
         }
         if (order.isEmpty()) order.addAll(byId.keySet());
-        for(int from=0;from<order.size();){
+        // The detail response sometimes already contains part (or all) of the first page.
+        // Publish its contiguous prefix immediately. Never let a slow gap reorder the list.
+        final int total=Math.max(out.declaredTotal,order.size());
+        PageWindow.Emit<List<Track>> publish=(batch,last)->{
             NetworkGate.check();
-            int to=Math.min(order.size(),from+(from==0?64:120));
-            ArrayList<Long> missing=new ArrayList<>();
-            for(int i=from;i<to;i++)if(!byId.containsKey(order.get(i)))missing.add(order.get(i));
-            if(!missing.isEmpty()){
-            int start=0,end=missing.size();
-            StringBuilder list = new StringBuilder("[");
-            for (int i = start; i < end; i++) {
-                if (i > start) list.append(',');
-                list.append(missing.get(i));
+            out.tracks.addAll(batch);
+            if(recent!=null)recent.add(batch);
+            if(page!=null){
+                List<OnlineTrack> added=new ArrayList<>(batch.size());
+                for(Track t:batch)added.add(OnlineTrack.netease(t.id,t.name,t.artist,t.album,t.durationMs,t.coverUrl,false));
+                page.append(added,total,last&&!out.tracks.isEmpty());
             }
-            list.append(']');
-            JSONObject detail = json(BASE + "/api/song/detail?ids=" + URLEncoder.encode(list.toString(), "UTF-8"), cookie);
-            JSONArray songs = detail.optJSONArray("songs");
-            if (songs != null) {
-                for (int i = 0; i < songs.length(); i++) {
-                    Track t = readTrack(songs.optJSONObject(i));
-                    if (t != null) byId.put(t.id, t);
+        };
+        int first=0;
+        if(page!=null){
+            if(recent!=null)for(long key:order)if(!byId.containsKey(key)){
+                Track cached=recent.get(key);
+                if(cached!=null)byId.put(key,cached);
+            }
+            ArrayList<Track> ready=new ArrayList<>();
+            while(first<order.size()&&first<64){
+                Track t=byId.get(order.get(first));
+                if(t==null||t.name.isEmpty())break;
+                ready.add(t);first++;
+            }
+            if(first>0)publish.send(ready,first==order.size());
+        }
+        // Each worker owns its response map. DownloadService remains sequential.
+        PageWindow.run(first,order.size(),120,page==null?1:3,(from,to)->{
+            Map<Long,Track> fetched=new HashMap<>();
+            StringBuilder list=new StringBuilder("[");
+            for(int i=from;i<to;i++){
+                long key=order.get(i);
+                if(byId.containsKey(key))continue;
+                if(list.length()>1)list.append(',');
+                list.append(key);
+            }
+            if(list.length()>1){
+                JSONObject detail=json(BASE+"/api/song/detail?ids="+URLEncoder.encode(list.append(']').toString(),"UTF-8"),cookie);
+                JSONArray songs=detail.optJSONArray("songs");
+                if(songs==null)throw new IOException("平台未返回这批曲目");
+                for(int i=0;i<songs.length();i++){
+                    Track t=readTrack(songs.optJSONObject(i));
+                    if(t!=null)fetched.put(t.id,t);
                 }
             }
-            }
-            List<OnlineTrack> added=new ArrayList<>();
+            List<Track> batch=new ArrayList<>(to-from);
             for(int i=from;i<to;i++){
-                Track t=byId.get(order.get(i));if(t==null||t.name.isEmpty())continue;
-                out.tracks.add(t);
-                if(page!=null)added.add(OnlineTrack.netease(t.id,t.name,t.artist,t.album,t.durationMs,t.coverUrl,false));
+                long key=order.get(i);
+                Track t=byId.get(key);
+                if(t==null)t=fetched.get(key);
+                if(t!=null&&!t.name.isEmpty())batch.add(t);
             }
-            if(page!=null)page.append(added,Math.max(out.declaredTotal,order.size()),to==order.size());
-            from=to;
-        }
+            return batch;
+        },publish);
         if (out.tracks.isEmpty()) throw new IOException("歌单里没有可读取的歌曲");
         return out;
     }
@@ -405,7 +439,7 @@ final class Netease {
             if (expected > 0 && total != expected) throw new IOException("音频下载不完整");
             return total;
         } finally {
-            if (connection != null) connection.disconnect();
+            if (connection != null) NetworkGate.release(connection);
         }
     }
 
@@ -429,7 +463,7 @@ final class Netease {
         } catch (Exception e) {
             throw new IOException("网络连接失败", e);
         } finally {
-            if (connection != null) connection.disconnect();
+            if (connection != null) NetworkGate.release(connection);
         }
     }
 
@@ -449,10 +483,12 @@ final class Netease {
             if (!"https".equalsIgnoreCase(parsed.getProtocol())) throw new IOException("仅允许 HTTPS 连接");
             String scopedCookie = isNeteaseHost(parsed.getHost()) ? cookie : "";
             HttpURLConnection conn = open(parsed, scopedCookie, readTimeout, accept);
-            int code = conn.getResponseCode();
+            int code;
+            try{code=conn.getResponseCode();}
+            catch(IOException ex){NetworkGate.release(conn);throw ex;}
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = conn.getHeaderField("Location");
-                conn.disconnect();
+                NetworkGate.release(conn);
                 if (loc == null || loc.trim().isEmpty()) throw new IOException("重定向目标缺失");
                 URL next = new URL(parsed, loc.trim());
                 String nextUrl = next.toString();

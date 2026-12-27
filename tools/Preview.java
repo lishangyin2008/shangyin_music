@@ -131,7 +131,7 @@ public final class Preview extends Brush {
         ui.listening.revision++;
         ui.sleeves.clear();
         for(int i=0;i<4;i++){
-            ui.lib.songs.get(i).album=ui.lib.songs.get(i).name;ui.sleeves.add(i);
+            ui.lib.songs.get(i).album=ui.lib.songs.get(i).name;ui.sleeves.add(i);ui.albums.add(CollectionView.key(ui.lib.songs.get(i)));
         }
     }
     public static void main(String[] args) throws Exception {
@@ -142,7 +142,7 @@ public final class Preview extends Brush {
         File out = new File("docs/ui"); out.mkdirs();
 
         String[] views = {"home", "playing", "lyrics", "lyrics-guide", "lyrics-zen", "cards", "library", "device", "search",
-            "quality", "next", "playlists", "online-action", "import", "settings", "downloads", "sound", "landscape", "calendar", "playOptions", "records"};
+            "quality", "next", "playlists", "online-action", "import", "settings", "downloads", "sound", "landscape", "calendar", "playOptions", "records", "sleeve"};
         for (String key : views) {
             ui.sheet = ""; ui.renderSheet = ""; ui.sheetOpen = -1f; ui.player = false;
             ui.tab = 0; ui.filter = 0; ui.lyricsOpen = false; ui.lyricMix = -1f; ui.lyricFocus = 0f; ui.index = 0;
@@ -156,6 +156,10 @@ public final class Preview extends Brush {
             if(ui.collection.handles(key)){
                 ui.sheet=key;ui.tab=2;
                 sampleLibrary(ui);
+            }
+            if(key.equals("sleeve")){
+                ui.tab=2;ui.sheet="records";
+                ui.collection.openSleeve(ui,1);ui.collection.drawer.snap(1);
             }
             if (key.equals("playing")) ui.player = true;
             if (key.equals("lyrics") || key.equals("lyrics-guide") || key.equals("lyrics-zen")) {

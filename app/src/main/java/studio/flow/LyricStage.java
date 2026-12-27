@@ -113,11 +113,15 @@ final class LyricStage {
         offsetMs=u.lyricOffset;
         if (sheet != u.lyricsSheet || width != w || fontStep!=u.fontStep || translation!=u.translation) layout(u, w);
         if (rows.length == 0) {
-            u.center(u.lyricsLoading?"正在加载歌词…":"暂无歌词", (x + w / 2), y + height * .43f, 23, true, 0xeaffffff, w);
-            if (!zen&&!u.lyricsLoading) {
-                u.glass((x + w / 2) - 65, y + height * .43f + 28, 130, 42, 21, Theme.SURFACE_GLASS_TOP, Theme.SURFACE_GLASS_BOT, false);
-                u.center("导入本地歌词", (x + w / 2), y + height * .43f + 49, 14, true, 0xffffffff, 124);
-                u.hit((x + w / 2) - 72, y + height * .43f + 24, 144, 52, "importLyrics", "导入歌词");
+            boolean remote=u.lib.now().hasOnline()&&u.lib.now().lyricUri.isEmpty();
+            boolean retry=remote&&u.globalSourceOrder!=3;
+            String empty=remote?(retry?"暂未获取到歌词":"离线暂无歌词"):"暂无歌词";
+            float mid=x+w/2,base=y+height*.43f;
+            u.center(u.lyricsLoading?"正在加载歌词…":empty,mid,base,23,true,0xeaffffff,w);
+            if(!zen&&!u.lyricsLoading){
+                float bw=retry?Math.min(128,(w-20)/2):Math.min(144,w-8);
+                if(retry)u.button(mid-bw-5,base+28,bw,"重新加载","retryLyrics",true);
+                u.button(retry?mid+5:mid-bw/2,base+28,bw,"导入本地歌词","importLyrics",false);
             }
             return;
         }

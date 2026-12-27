@@ -52,6 +52,8 @@ public final class Walkthrough {
             u.renderSheet=t<13?"calendar":"records";
             sheet.setTarget(calendar||records?1:0);sheet.step(dt);u.sheetOpen=sheet.value;
 
+            if(i==819||i==906)u.collection.openSleeve(u,1);
+            u.collection.stepDrawer(dt,false);
             deckPos.step(dt);cardScale.step(dt);cardTilt.step(dt);
             tabPill.step(dt);playerOpen.step(dt);coverBreath.step(dt);trackSlide.step(dt);
 
