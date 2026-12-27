@@ -1,6 +1,6 @@
 # 同步与接手记录
 
-更新于 2026-12-27　·　Android 0.3.0（ShangyinMusic）　·　主分支 main
+更新于 2026-12-27　·　Android 0.3.1（ShangyinMusic）　·　主分支 main
 
 **接手入口**　[工程交接](docs/HANDOFF.md)　[验证报告](docs/QA.md)　[策划书](docs/PLAN.md)　[移植研究](docs/PORTING.md)　[清单样例](examples/README.md)　[素材与隐私](NOTICES.md)
 
@@ -8,13 +8,14 @@
 
 | 项目 | 现状 |
 | --- | --- |
-| 品牌与主包 | **ShangyinMusic**（原 Flow / 流音），全新猫耳耳机自适应图标；[从 README 下载](README.md) · Flow-0.3.0.apk，`studio.flow.music`，`versionCode 7`，Android 9 起，云编译临时测试签名 |
-| 动效与手感 | **彻底移除长按选中/浮起**；按下轻缩、松手 Q 弹回弹、零等待直接滑动；底部播放器**卡片式跃入展开**（共享封面飞跃放大）、**左/右滑换歌连续横向动画**、**全按钮欠阻尼弹性动效**、60 fps 动效视频 |
-| 接口、账号与歌单 | **新增双平台账号绑定页（`AuthManager` 支持 Keystore 加密记住或仅内存）、独立 `QqMusic.java` 与 `Netease.provider()`、`UnifiedSearch` 同时搜索网易云 & QQ 音乐并智能合并、自建歌单 CRUD（创建/重命名/删除/加歌/播放）与 `Playback` 自动音源切换** |
-| 双平台匹配 | 新增独立子包 `studio.flow.match.TrackMatcher`，支持多歌手分隔符、`feat.` 剥离、繁简对照、版本词强守卫、时长梯度分级与批量对账报告，已接入 `Library.add` 与 `Library.previewImport` |
-| 音乐与下载 | 4 段原创试听、本地导入、混合队列、收藏（含 `snapshot_backup` 防清空备份）、音质偏好；网易云歌单批量下载（含 Android 15 `onTimeout`、取消动作、`platform:trackId` 防重下、跨站重定向剥离 Cookie）与 NCM 解密 |
+| 品牌与主包 | **ShangyinMusic**（原 Flow / 流音），猫耳耳机自适应图标；[从 README 下载](README.md) · Flow-0.3.1.apk，`studio.flow.music`，`versionCode 8`，Android 9 起，云编译临时测试签名 |
+| 动效与手感 | **0.3.1 无限循环齿轮棘轮切卡与切歌**：`Spring.gearStep` 统一轻拨阈值（卡片 ≥ 28dp 或 ≥ 180 dp/s，切歌 ≥ 26dp 或 ≥ 180 dp/s）、整数目标齿位锚定、`CLOCK_TICK` 触觉反馈、卡片飞出 ≥ 96% 直接跳过绘制（消除左侧残留）、`trackSlide` 残差归零；保留 0.3.0 去长按弹性滑卡、卡片式跃入展开与全按钮 Q 弹反馈 |
+| 登录与账号 | **0.3.1 新增内置官方网页登录页 `LoginActivity`**（网易云扫码 / 手机号验证码登录，QQ 音乐 QQ / 微信扫码登录，支持桌面扫码版/移动版切换、Android 15 安全区避让与预测性返回），仅读取 `music.163.com` / `y.qq.com` / `u.y.qq.com` 登录 Cookie 交由 `AuthManager` 管理（默认仅内存、可选 Keystore AES/GCM 加密记住）；保留手动粘贴 Cookie 备用入口 |
+| 接口、搜索与歌单 | 独立 `QqMusic.java`、`Netease.provider()`、`UnifiedSearch` 并发双平台检索与 `TrackMatcher` 智能合并、自建歌单 CRUD（创建/重命名/删除/加歌/播放）与 `Playback` 自动音源切换（本地 → 网易云 → QQ） |
+| 双平台匹配 | 独立子包 `studio.flow.match.TrackMatcher`，支持多歌手分隔符、`feat.` 剥离、繁简对照、版本词强守卫、时长梯度分级与批量对账报告，已接入 `Library.add` 与 `Library.previewImport` |
+| 音乐与下载 | 4 段原创试听、本地导入、混合队列、收藏（含 `snapshot_backup` 防清空备份）、6 档音质 × 5 种输出格式歌单批量下载（含 Android 15 `onTimeout`、取消动作、`platform:trackId:fmt:quality` 防重下、跨站重定向剥离 Cookie）、自动 NCM 解密与纯 Java `jump3r` MP3 编码 |
 | 设备 | 选取目录后原样复制已导入的 MP3，跳过目标同名文件，不转码。真实 OTG 设备待测 |
-| 尚未交付 | 独立 `provider`（网易云/QQ）模块化封装、QQ 音乐在线能力、统一播放跨平台自动换源、账号授权管理、断点续传/并发下载、MP3 转码、真机（S23 Ultra）验证、正式固定签名托管 |
+| 尚未交付 / 待实测 | Galaxy S23 Ultra 真机实测（120Hz 齿轮手感、`LoginActivity` 扫码/短信登录风控、双平台在线检索与自动切换播停、Keystore 加密记住凭证、OTG 复制、6 档下载转码）、QQ 音乐受限加密直链正式授权、下载断点续传/暂停恢复、正式固定签名托管 |
 
 ## 关键提交
 
@@ -30,17 +31,18 @@
 | [db49ddf](https://github.com/lishangyin2008/shangyin_music/commit/db49ddf) | **0.2.0 安装包源码基线**：网易云歌单下载与 NCM 解密 |
 | [befab63](https://github.com/lishangyin2008/shangyin_music/commit/befab63) | **0.2.1** Bug 修复、苹果式阻尼动画、长按浮起滑卡、增强液态玻璃、`TrackMatcher` 引擎与 GitHub Actions 云编译 |
 | [24fd9e6](https://github.com/lishangyin2008/shangyin_music/commit/24fd9e6) | **0.2.2** `Choreographer` 连续动画、6 档音质 × 5 种格式与自动 NCM 解密转码 |
-| feat/0.3.0-shangyin-music | **0.3.0** 更名 **ShangyinMusic** & 新猫耳耳机图标、去长按弹性滑卡、卡片式跃入展开、左滑换歌动画、全按钮弹性、`AuthManager`、双平台同时搜索、自建歌单与自动换源播放 |
+| `122088a` | **0.3.0** 更名 **ShangyinMusic** & 新猫耳耳机图标、去长按弹性滑卡、卡片式跃入展开、左滑换歌动画、全按钮弹性、`AuthManager`、双平台同时搜索、自建歌单与自动换源播放 |
+| `985c336` | **0.3.1** 内置官方网页登录页 `LoginActivity`（扫码 / 手机号验证码）、`Spring.gearStep` 无限循环齿轮棘轮切卡与切歌、零左侧残留修复与社区登录开源项目调研 |
 
 ## 最近一次回归
 
-0.3.0 云编译验证（GitHub Actions Run `52060353807`）：`FlowTest` **376 项断言通过**（含双平台搜索合并保留双 ID、自建歌单 CRUD、卡片跃入展开与左滑换歌帧绘制）；APK（8,459,616 字节）通过签名、对齐、权限、自适应图标与未压缩 MP3 检查；已刷新 8 张预览图、60 fps 动效视频并目检跃入展开与换歌中间帧。**0.3.0 尚未在 Android 真机或模拟器安装运行**。
+0.3.1 云编译验证（GitHub Actions Run `52061865807`）：`FlowTest` **390 项断言通过**（较 0.3.0 新增 14 项：`Spring.gearStep` 轻拨/轻弹/微抖动判定、齿轮弹簧 0.40s 收敛、`deckPos` 边界及 `out >= 0.96` 飞出、`trackSlide` 微小残差归零）；APK（8,471,904 字节）通过签名、对齐、权限白名单、自适应图标与未压缩 MP3 检查；已刷新 8 张预览图与 60 fps 动效视频并提取 `t=0.80/0.83/0.90/3.15/9.27/9.32` 关键帧目检，确认零左侧残留、回环衔接干净。**0.3.1 尚未在 Android 真机或模拟器安装运行**。
 
 ## 当前优先级
 
-1. 在 Galaxy S23 Ultra（或测试机）上实测 0.2.1：检查长按卡片浮起拖拽、按压弹性、全屏/弹层转场、底栏液态胶囊滑动流畅度与震动反馈，并验证短歌单下载、取消按钮、NCM 解密与 OTG 复制。
+1. 在 Galaxy S23 Ultra（或测试机）上实测 0.3.1：重点体验无限循环齿轮切卡与迷你栏左/右滑切歌是否一格一格干净咬合、测试 `LoginActivity` 网易云扫码/手机号验证码与 QQ 音乐 QQ/微信扫码登录及 Android 15 顶部/底部安全区避让、验证双平台同时搜索与自动音源切换、短歌单下载转码与 OTG 复制。
 2. 在 GitHub Repository Secrets 配置固定签名密钥（`FLOW_KEYSTORE_BASE64` 等），后续云编译自动使用同一签名实现覆盖升级。
-3. 推进 `0.3.0` 模块化架构：建立 `provider.netease` / `provider.qq` 独立接口、统一搜索与自动音源切换（`QueueCoordinator` + `PlaybackAdapter`）、账号授权管理、断点续传/并发下载与 MP3 转换导出。
+3. 视真机实测结果继续完善下载队列暂停/继续/断点续传/失败重试与 QQ 音乐受限曲目说明；必要时评估原生扫码接口（需权衡 `weapi` / `ptlogin2` 风控维护成本）。
 4. 补充无障碍虚拟节点与更多机型安全区回归；继续保留离线模式、首页叠卡与固定底栏。
 
 ## 交接时可直接使用的说明

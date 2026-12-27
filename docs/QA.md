@@ -1,8 +1,35 @@
 # 验证报告
 
-最新：Flow-0.3.0.apk（**ShangyinMusic**，`versionCode 7`，2026-12-27，GitHub Actions 云编译 Run `52060353807`）。0.2.2 / 0.2.1 / 0.2.0 / 0.1.2 历史验证保留在下文。
+最新：Flow-0.3.1.apk（**ShangyinMusic**，`versionCode 8`，2026-12-27，GitHub Actions 云编译 Run `52061865807`）。0.3.0 / 0.2.2 / 0.2.1 / 0.2.0 / 0.1.2 历史验证保留在下文。
 
-## 0.3.0 云编译与验证
+## 0.3.1 云编译与验证
+
+| 检查 | 结果 |
+| --- | --- |
+| 源码基线 | `main` `122088a` + 分支 `feat/0.3.1-login-gear`（`985c336`） |
+| 构建环境 | GitHub Actions `ubuntu-latest`（Run `52061865807`）；Temurin JDK 21、Android SDK Platform 35、Build Tools 35.0.0、`fonts-noto-cjk`、`ffmpeg` |
+| APK | 8,471,904 字节（`8.1 MiB`），应用名 `ShangyinMusic`，包名 `studio.flow.music`，`versionCode 8`，`versionName 0.3.1`，`minSdk 28`，`targetSdk 35`，入口 `studio.flow.Main`，登录页 `studio.flow.LoginActivity`（`exported=false`），自适应图标 `res/mipmap-anydpi-v26/ic_launcher.xml` |
+| 权限与签名 | 仍为 `INTERNET`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS`（零新增权限）；`apksigner`、`zipalign -c 4`、`check-apk.sh` 全绿通过 |
+| 逻辑与齿轮判定测试 | `FlowTest` 报告 **390 个断言通过**（较 0.3.0 新增 14 项）：覆盖 `Spring.gearStep` 左右轻拨距离/轻弹速度/微抖动归零判定、齿轮棘轮弹簧 0.40s 收敛、`deckPos` 负向/越界/回环及 `out >= 0.96` 飞出边界绘制、`trackSlide` 微小残差归零回归 |
+| 预览与动效目检 | 云端刷新 `docs/ui` 8 张 2x 预览图及 **60 fps** 动效演示 `docs/ui/motion.mp4`（3,019,615 字节）；已抽取并目检 `t=0.80`（卡片滑出中）、`t=0.83`（飞出 50ms，左侧零残留）、`t=0.90`（锁位完成）、`t=3.15`（第 4 张回环至第 1 张）、`t=9.27/9.32`（齿轮切歌滑入与归中），全程无左侧边缘残留、无底栏抖动 |
+| 关键修复 | 1) `FlowView` 拖动基准改为整数 `Math.round(deckPosSpring.target)`，杜绝连滑半途重抓偏移；2) `Studio.drawCard` 在 `out >= 0.96f` 直接跳过绘制并采用加速出画曲线 `w+96f`；3) `Spring.gearStep` 放宽轻拨阈值并注入最小飞出速度 `±3.6f`；4) `LoginActivity` 接入 API 30+ `systemBars | displayCutout` 避让、API 33+ `OnBackInvokedCallback`、禁用文件/内容访问，并修复 QQ Cookie 在 `y.qq.com` 与 `u.y.qq.com` 的独立探测与空值过滤 |
+| 未验证 | 0.3.1 尚未在 Android 真机（Galaxy S23 Ultra）或模拟器安装实测；真机 120Hz 齿轮手感与 `CLOCK_TICK` 触觉、WebView 内真实网易云/QQ 官方页面扫码与短信登录流程（含风控与 Cookie 写入）、双平台在线播放与自动换源、Keystore 加密记住凭证及 OTG 复制均待实测 |
+
+**Flow-0.3.1.apk SHA-256**
+
+~~~
+f770093a6ec4a37229b85c47451b0674a3e26b1c943f14c72a1d8be350392b69
+~~~
+
+**0.3.1 云编译临时签名证书 SHA-256**
+
+~~~
+9bc8c7c1468d490c8a6796d88fbf3b283ea66e2d8eaafa0f320816f2491a23ad
+~~~
+
+该证书由云端临时生成，与旧版不同，不能直接覆盖安装；全新安装不受影响。如需固定签名持续覆盖升级，请在仓库 Secrets 配置 `FLOW_KEYSTORE_BASE64`、`FLOW_KEYSTORE_PASS`、`FLOW_KEY_ALIAS`、`FLOW_KEY_PASS`。
+
+## 0.3.0 历史验证
 
 | 检查 | 结果 |
 | --- | --- |
