@@ -1,17 +1,17 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.3.2.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.3.2.apk)
+## [下载安卓安装包 · Flow-0.3.3.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.3.3.apk)
 
-Android 9 及以上　·　8.1 MiB　·　测试签名版　·　[打开文件页](downloads/Flow-0.3.2.apk)
-<!-- SHA-256 35049e0500f5335fdfc4b31717718263805462c6b2e6fb9b7461d471a01c5333 -->
+Android 9 及以上　·　8.1 MiB　·　测试签名版　·　[打开文件页](downloads/Flow-0.3.3.apk)
+<!-- SHA-256 cbcc12464a94d577156dd02b55f24bc9a0e6ecc22f11e67176f7f0de7f20d369 -->
 <!-- flow-apk:end -->
 
 私有仓库，请先登录有访问权限的 GitHub 账号。如果手机没有自动下载，打开上方文件页，点右上角的下载图标。
 
 <img src="docs/ui/app-icon.png" width="76" align="left" alt="ShangyinMusic 图标">
 
-竖屏听歌、管理收藏、自建歌单、**双平台账号绑定（内置官方网页扫码 / 手机号登录）与同时在线搜索（网易云 + QQ 音乐）**，再把本地 MP3 带到随身听。**0.3.2 紧急修复真机必现的致命状态锁死 Bug：此前 `FlowView` 在 `ACTION_UP`/`ACTION_CANCEL` 漏写了 `gesture = 0;`，导致松手后首页卡片、切歌封面、下滑收起与越界回弹弹簧被永久跳过、死卡在屏幕边缘。本版改用显式 `touchDown` 状态并在派发动作前立即释放手势，彻底根治卡在半路的问题。**
+竖屏听歌、管理收藏、**统一查看本机自建 / 网易云创建与收藏 / QQ 音乐歌单**、双平台账号绑定（内置官方网页扫码 / 手机号登录）与同时在线搜索，再把本地 MP3 带到随身听。**0.3.3 增强在线播放稳定性（`User-Agent`+`Referer`、音轨校验、媒体音量为 0 提醒、直连失败自动单曲缓存本地解码播放）与真实专辑封面补齐；修复 QQ 音乐搜出 0 首问题；在「资料库 → 歌单」分栏展示自建歌单、网易云创建/收藏歌单与 QQ 歌单；并将歌曲操作与加歌单弹窗全面重设计为液态玻璃底部面板。**
 
 <br clear="left"/>
 
@@ -27,7 +27,7 @@ Android 9 及以上　·　8.1 MiB　·　测试签名版　·　[打开文件�
 
 ## 手机安装
 
-打开下载的 APK，按系统提示安装「ShangyinMusic」。这是测试签名版，签名冲突时请保留旧应用和里面的资料。[文件摘要和证书信息](docs/QA.md) 可用于核验。0.3.2 云编译预览包使用临时测试签名，不能直接覆盖安装旧版；全新安装不受影响。如需固定覆盖升级，请仓库所有者在 GitHub Secrets 中配置签名密钥。
+打开下载的 APK，按系统提示安装「ShangyinMusic」。这是测试签名版，签名冲突时请保留旧应用和里面的资料。[文件摘要和证书信息](docs/QA.md) 可用于核验。0.3.3 云编译预览包使用临时测试签名，不能直接覆盖安装旧版；全新安装不受影响。如需固定覆盖升级，请仓库所有者在 GitHub Secrets 中配置签名密钥。
 
 如果想试双来源收藏，用 [两份模拟清单](examples/README.md) 就能体验完整匹配流程，无需提供账号信息。
 
@@ -77,8 +77,8 @@ bash tools/render.sh 1
 没有 Bash 时可以用 `python tools/check_apk.py out/android/Flow.apk` 做同样的离线检查（需要设置 `ANDROID_SDK_ROOT` 或 `ANDROID_HOME` 以及 `JAVA_HOME`）。
 
 <p align="center">
-<img src="docs/ui/cards.png" width="23%" alt="管理首页卡片">
+<img src="docs/ui/playlists.png" width="23%" alt="自建与外部歌单总览">
+<img src="docs/ui/online-action.png" width="23%" alt="液态玻璃歌曲操作面板">
 <img src="docs/ui/search.png" width="23%" alt="跨清单搜索">
-<img src="docs/ui/library.png" width="23%" alt="资料库">
 <img src="docs/ui/device.png" width="23%" alt="设备">
 </p>

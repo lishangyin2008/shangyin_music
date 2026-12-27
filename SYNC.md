@@ -1,6 +1,6 @@
 # 同步与接手记录
 
-更新于 2026-12-27　·　Android 0.3.2（ShangyinMusic）　·　主分支 main
+更新于 2026-12-27　·　Android 0.3.3（ShangyinMusic）　·　主分支 main
 
 **接手入口**　[工程交接](docs/HANDOFF.md)　[验证报告](docs/QA.md)　[策划书](docs/PLAN.md)　[移植研究](docs/PORTING.md)　[清单样例](examples/README.md)　[素材与隐私](NOTICES.md)
 
@@ -8,8 +8,9 @@
 
 | 项目 | 现状 |
 | --- | --- |
-| 品牌与主包 | **ShangyinMusic**（原 Flow / 流音），猫耳耳机自适应图标；[从 README 下载](README.md) · Flow-0.3.2.apk，`studio.flow.music`，`versionCode 9`，Android 9 起，云编译临时测试签名 |
-| 动效与手感 | **0.3.2 修复真机截图定位的手势锁死 Bug**：`FlowView` 的 `ACTION_UP`/`ACTION_CANCEL` 此前漏写 `gesture = 0;`（且 `pressedKey` 清理条件写反），导致松手后 `deckPosSpring`、`trackSlideSpring`、`playerSpring`、`sheetSpring`、`overscrollSpring` 被永久跳过而冻结在半路。已改用显式 `touchDown` 状态并在动作派发前立刻释放手势；保留 0.3.1 无限循环齿轮棘轮判定与零左侧残留剔除 |
+| 品牌与主包 | **ShangyinMusic**（原 Flow / 流音），猫耳耳机自适应图标；[从 README 下载](README.md) · Flow-0.3.3.apk，`studio.flow.music`，`versionCode 10`，Android 9 起，云编译临时测试签名 |
+| 动效与界面 | 0.3.2 根治松手 `gesture` 未重置卡死 Bug；**0.3.3 新增液态玻璃 `onlineAction`、`pickPlaylist`、`extPlaylist` 底部面板**，并统一暗色圆角玻璃风格弹窗（替换系统灰框） |
+| 歌单与在线播放 | **0.3.3 在「资料库 → 歌单」分栏展示自建歌单、网易云创建/收藏歌单与 QQ 歌单**（点开可看曲目/播放全部/下载整张）；`Playback` 补齐 `User-Agent`+`Referer`、音轨校验、音量为 0 提醒、缓冲状态与**单曲缓存本地解码回退**；`Netease.search` 改用 `cloudsearch` 并补抓封面；`QqMusic` 补齐 `comm` 与 `name` 字段解析 |
 | 登录与账号 | **0.3.1 新增内置官方网页登录页 `LoginActivity`**（网易云扫码 / 手机号验证码登录，QQ 音乐 QQ / 微信扫码登录，支持桌面扫码版/移动版切换、Android 15 安全区避让与预测性返回），仅读取 `music.163.com` / `y.qq.com` / `u.y.qq.com` 登录 Cookie 交由 `AuthManager` 管理（默认仅内存、可选 Keystore AES/GCM 加密记住）；保留手动粘贴 Cookie 备用入口 |
 | 接口、搜索与歌单 | 独立 `QqMusic.java`、`Netease.provider()`、`UnifiedSearch` 并发双平台检索与 `TrackMatcher` 智能合并、自建歌单 CRUD（创建/重命名/删除/加歌/播放）与 `Playback` 自动音源切换（本地 → 网易云 → QQ） |
 | 双平台匹配 | 独立子包 `studio.flow.match.TrackMatcher`，支持多歌手分隔符、`feat.` 剥离、繁简对照、版本词强守卫、时长梯度分级与批量对账报告，已接入 `Library.add` 与 `Library.previewImport` |
@@ -34,10 +35,11 @@
 | `122088a` | **0.3.0** 更名 **ShangyinMusic** & 新猫耳耳机图标、去长按弹性滑卡、卡片式跃入展开、左滑换歌动画、全按钮弹性、`AuthManager`、双平台同时搜索、自建歌单与自动换源播放 |
 | `985c336` | **0.3.1** 内置官方网页登录页 `LoginActivity`（扫码 / 手机号验证码）、`Spring.gearStep` 无限循环齿轮棘轮切卡与切歌、零左侧残留修复与社区登录开源项目调研 |
 | `792f897` | **0.3.2** 紧急修复 `FlowView` 在 `ACTION_UP`/`ACTION_CANCEL` 未重置 `gesture` 导致的卡片/切歌封面冻结半路 Bug，并修正 `pressedKey` 清理条件 |
+| `b72208d` | **0.3.3** 在线播放缓存回退/封面补抓/音量为 0 提示、QQ 搜索 `comm`/`name` 修复、网易云创建与收藏外部歌单接入、液态玻璃 `onlineAction`/`pickPlaylist`/`extPlaylist` 面板与暗色玻璃弹窗 |
 
 ## 最近一次回归
 
-0.3.2 云编译验证（GitHub Actions Run `52063857344`）：`FlowTest` **392 项断言通过**（新增双向齿轮切卡 `0.18→1.0` / `-0.22→-1.0` 与 `trackSlide` `0.62→0.0` 在 `0.40s` 内精确收敛断言）；APK（8,471,904 字节）通过签名、对齐、权限白名单、自适应图标与未压缩 MP3 检查。**0.3.2 待用户真机复测**（用户此前真机截图已确认 `0.3.1` 复现了卡片卡在左缘与切歌封面卡在右缘两个由同一根因引发的现象）。
+0.3.3 云编译验证（GitHub Actions Run `52068997016`）：`FlowTest` **398 项断言通过**（较 0.3.2 新增 6 项：外部歌单模型、`资料库 → 歌单` 三栏命中、`onlineAction`/`pickPlaylist`/`extPlaylist` 液态玻璃面板渲染与按钮命中）；APK（8,492,384 字节）通过签名、对齐、权限白名单、自适应图标与未压缩 MP3 检查；已目检 `playlists.png`、`online-action.png` 与 `quality.png`。**0.3.3 待用户 Galaxy S23 Ultra 真机复测**（重点确认在线播放出声与封面加载、网易云个人与收藏歌单同步、QQ 搜歌结果数与新液态玻璃弹窗观感）。
 
 ## 当前优先级
 

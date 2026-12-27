@@ -1,8 +1,33 @@
 # 验证报告
 
-最新：Flow-0.3.2.apk（**ShangyinMusic**，`versionCode 9`，2026-12-27，GitHub Actions 云编译 Run `52063857344`）。0.3.1 / 0.3.0 / 0.2.2 / 0.2.1 / 0.2.0 / 0.1.2 历史验证保留在下文。
+最新：Flow-0.3.3.apk（**ShangyinMusic**，`versionCode 10`，2026-12-27，GitHub Actions 云编译 Run `52068997016`）。0.3.2 / 0.3.1 / 0.3.0 / 0.2.2 / 0.2.1 / 0.2.0 / 0.1.2 历史验证保留在下文。
 
-## 0.3.2 紧急修复与验证
+## 0.3.3 修复、外部歌单与液态玻璃面板验证
+
+| 检查 | 结果 |
+| --- | --- |
+| 真机缺陷反馈（来自 `0.3.2` 截图） | ① 网易云账号已成功绑定（右上角绿点）且搜出 15 首真歌，《烂泥》解析到 `320k` 进度走至 `1:07 / 2:29`，但用户反馈无声/播不了且封面为空白蓝底音符；② QQ 音乐搜索 `"草东"` 返回 `0 首`；③ 希望在歌单页看到网易云创建与收藏的外部歌单以及本机自建歌单；④ 在线歌曲点击后弹出的系统灰色 `AlertDialog` 无 UI 设计 |
+| 改动摘要 | 1) `Playback.java`：在线播放补充 `User-Agent`+`Referer`、音轨校验、缓冲状态提示、媒体音量为 0 提醒、直连流异常自动**缓存单曲至私有临时文件本地解码播放**（不传 Cookie 给 CDN，切歌自动删除）；`fetchArt` 按 `neteaseId` 自动补抓封面。2) `Netease.java`：搜索优先走 `/api/cloudsearch/get/web` 获取 `al.picUrl`；新增 `fetchAccount`、`userPlaylists`（分离创建/收藏）、`playlistTracks`。3) `QqMusic.java`：`searchMusicu` 补齐 `comm` 字段并兼容 `name` 字段，空结果回退旧接口；新增 `downloadStream`（零 Cookie）与尽力读取 `userPlaylists`。4) `Studio.java` + `Main.java`：「资料库 → 歌单」三栏展示自建歌单、网易云创建/收藏歌单与 QQ 歌单；新增液态玻璃 `onlineAction`、`pickPlaylist`、`extPlaylist` 底部面板；其余输入框弹窗统一应用暗色圆角液态玻璃样式 |
+| 构建与源码 | `main` `0e15118` + 分支 `feat/0.3.3-playback-playlists-ui`（`b72208d`）；GitHub Actions `ubuntu-latest`（Run `52068997016`），Temurin JDK 21、Android SDK 35 |
+| APK | 8,492,384 字节（`8.1 MiB`），应用名 `ShangyinMusic`，包名 `studio.flow.music`，`versionCode 10`，`versionName 0.3.3`，`minSdk 28`，`targetSdk 35`，零新增权限；`apksigner`、`zipalign -c 4`、`check-apk.sh` 全绿通过 |
+| 自动化测试与目检 | `FlowTest` 报告 **398 个断言通过**（较 0.3.2 新增 6 项）；已目检云端渲染的 `docs/ui/playlists.png`、`docs/ui/online-action.png` 与 `docs/ui/quality.png`，液态玻璃层次、圆角高光、按钮间距均干净无遮挡 |
+| 未验证 | 0.3.3 尚未在 Galaxy S23 Ultra 真机复测；真机播放出声（请一并确认手机系统媒体音量非 0、蓝牙/静音状态）、封面实拉、`userPlaylists` 与 `extPlaylist` 在线同步、QQ 搜歌实际返回数量及 QQ 歌单接口隐私限制均待实测 |
+
+**Flow-0.3.3.apk SHA-256**
+
+~~~
+cbcc12464a94d577156dd02b55f24bc9a0e6ecc22f11e67176f7f0de7f20d369
+~~~
+
+**0.3.3 云编译临时签名证书 SHA-256**
+
+~~~
+0539df8ad44f01394f3185cfed0841126ccc04dffdfddc6e9050a1310f096277
+~~~
+
+该证书由云端临时生成，与旧版不同，不能直接覆盖安装；全新安装不受影响。如需固定签名持续覆盖升级，请在仓库 Secrets 配置 `FLOW_KEYSTORE_BASE64`、`FLOW_KEYSTORE_PASS`、`FLOW_KEY_ALIAS`、`FLOW_KEY_PASS`。
+
+## 0.3.2 历史验证
 
 | 检查 | 结果 |
 | --- | --- |
