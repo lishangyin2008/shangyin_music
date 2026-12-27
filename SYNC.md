@@ -6,7 +6,9 @@
 
 - 安装包为 `downloads/Flow-0.8.2.apk`，8,643,936 字节，SHA-256 为 `18870615a4f75051ee40a88b25beb430750cd87d9102cd2c749e13057d9eb09e`。
 - 完成分批歌单、点歌即播、歌词独立加载与缓存、离线管理、双平台推荐入口、日历、专辑架、播放交互和 USB 输出偏好。能力边界见 [README](README.md)。
-- 检查项见 [QA](docs/QA.md)。下方记录是发布前的历史状态。
+- [候选分支验证](https://github.com/lishangyin2008/shangyin_music/actions/runs/52187546338) 通过 649 项桌面断言、正式包校验及 Android 9 模拟器升级测试，保留了一首内置曲目的收藏。真机待测项目见 [QA](docs/QA.md)。
+
+## 发布前历史记录
 
 2026-12-27　·　主分支 `main` 仍为正式签名 **0.8.0**（`versionCode 12`）　·　开发分支 `feat/v081` 为 **0.8.1** 候选（`versionCode 13`）
 

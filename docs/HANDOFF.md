@@ -8,7 +8,7 @@
 - Playback 独立加载歌词并检查切歌序号。AudioDownloads 按曲目管理任务，StreamCache 维护内存索引，校验音轨和时长后原子替换。任务可暂停并从头重试。第三方歌曲只处理账号允许的普通音频。
 - Listening 按当地午夜分日。PlayLog 用单调时钟和媒体进度较小值采样，约每 5 秒持久化。意外终止时末尾少量进度可能丢失。专辑架、听歌记录、歌词偏好和离线文件不在原 JSON 歌单备份内。
 - AndroidBrush 在 API 31 以上使用 RenderNode 和 RenderEffect 处理弹层后的画布。UsbOutput 把 API 34 专用调用隔离到内部类，按系统路由和格式申请偏好，暂停与释放时清除。
-- Actions 验证仓库内 APK 并在空白 Android 9 模拟器上尝试覆盖安装。另行构建的预览包使用一次性密钥，严禁将其复制到 downloads。
+- Actions 验证仓库内 APK 并在空白 Android 9 模拟器上从 0.8.0 覆盖安装，核验收藏、安装身份与播放会话。另行构建的预览包使用一次性密钥，严禁将其复制到 downloads。
 
 ## 先跑起来
 
@@ -47,7 +47,7 @@ python3 tools/readme_apk.py --check
 
 - 音源获取由现有平台适配器负责。用户账号仅用于对应服务。没有可播放权限、仅短预览或链接失效时，要保留可用音源或明确失败。请勿提交 Cookie、下载直链、账号截图或受保护文件。
 - 热切换给每次准备分配代次。候补准备好后按当前播放点重新校准。用户在准备中暂停时保持暂停。新请求取消旧候补，不替换已工作的主播放器。顺序本地预载与换音质共用候补，只有一条路径可以接管。
-- 修改曲目持久字段后调用 `lib.mark(index)`。修改队列使用 `lib.setQueue` 或增加 queueVersion。资料库结构变化时调用 `media.store()`。正在播放时每 10 秒记录断点，暂停、拖动后及退出服务时也记录。
+- 修改曲目持久字段后调用 `lib.mark(index)`。修改队列使用 `lib.setQueue` 或增加 queueVersion。资料库结构变化时调用 `media.store()`。正在播放时每 5 秒记录断点，暂停、拖动后及退出服务时也记录。
 - 歌词展示只使用歌词时间标签。内置器乐使用听音导览测试交互。导入文件使用系统长期读取权限。云盘、被移动的文件或已撤销授权的目录可能需要重新选择。
 - 本地模式下测试空账号启动、网络断开和远端未就绪的分支。官方授权变化需重做端到端测试，见 [QA](QA.md)。
 
@@ -67,6 +67,6 @@ git diff --cached --check
 python3 tools/readme_apk.py --staged
 ```
 
-现有 GitHub Actions 在未配置对应密钥时可能使用临时签名。Actions 的测试产物与 README 发布入口独立。不要用临时包替换正式包。本次没有向 GitHub 写入私钥或修改 Secrets。
+GitHub Actions 只使用临时密钥编译预览包。Actions 的测试产物与 README 发布入口独立。不要用临时包替换正式包。本次没有向 GitHub 写入私钥或修改 Secrets。
 
 [历史交接](https://github.com/lishangyin2008/shangyin_music/blob/2e4f9eabc9c1d1cd1c75d4fdb012a3c30dbfbd92/docs/HANDOFF.md)　·　[下一阶段](PLAN.md)

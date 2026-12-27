@@ -50,12 +50,15 @@ adb shell input tap 373 52
 sleep 1
 capture menu
 adb shell input keyevent 4
-sleep 1
+sleep 2
 adb shell input keyevent 4
-sleep 1
+sleep 3
 adb shell input tap 374 54
-sleep 1
+sleep 2
 capture settings
+adb shell input tap 155 295
+sleep 2
+capture calendar
 adb shell pidof "$pkg"
 adb logcat -b crash -d >out/api28/crash.txt
 if grep -F "$pkg" out/api28/crash.txt; then exit 1; fi
