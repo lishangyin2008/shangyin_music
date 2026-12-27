@@ -192,11 +192,11 @@ public final class Playback extends Service {
         promote();
         if(!getFocus()){pause();return;}
         Song s=lib.now();
-        int effOrder=s.preferredSource!=0?s.preferredSource:Prefs.get(this).globalSourceOrder;
+        int effOrder=effectiveSourceOrder(s);
         // 仅本地离线模式不发起在线请求
         if(effOrder==3){
             attemptLocal(token,lib.candidates(s),0,false);
-        }else if((effOrder==Library.NETEASE||effOrder==Library.QQ||effOrder==1||effOrder==2)&&s.hasOnline()){
+        }else if((effOrder==1||effOrder==2)&&s.hasOnline()){
             ArrayList<MusicProvider> ordered=buildOnlineProviders(s,effOrder);
             if(!ordered.isEmpty()){
                 attemptOnlineProviders(token,s,ordered,0,"");
@@ -206,6 +206,15 @@ public final class Playback extends Service {
         }else{
             attemptLocal(token,lib.candidates(s),0,true);
         }
+    }
+    /** 将单曲 bitmask 偏好 (2=本地,4=网易云,8=QQ) 与全局枚举 (0=自动,1=网易云,2=QQ,3=仅本地) 统一归一化。 */
+    private int effectiveSourceOrder(Song s){
+        if(s!=null&&s.preferredSource!=0){
+            if(s.preferredSource==Library.NETEASE)return 1;
+            if(s.preferredSource==Library.QQ)return 2;
+            if(s.preferredSource==Library.LOCAL)return 3;
+        }
+        return Prefs.get(this).globalSourceOrder;
     }
     void fetchLyricsFor(final int token,final Song s){
         activeLyrics=Lyrics.EMPTY;
@@ -255,7 +264,7 @@ public final class Playback extends Service {
         if(k>=order.size()){
             // 本地文件全部不可用或纯在线条目 → 自动尝试双平台在线音源切换
             if(allowOnline&&s.hasOnline()){
-                int eff=s.preferredSource!=0?s.preferredSource:Prefs.get(this).globalSourceOrder;
+                int eff=effectiveSourceOrder(s);
                 attemptOnlineProviders(token,s,buildOnlineProviders(s,eff),0,"");
                 return;
             }
@@ -282,7 +291,7 @@ public final class Playback extends Service {
 
     private ArrayList<MusicProvider> buildOnlineProviders(Song s,int effOrder){
         ArrayList<MusicProvider> list=new ArrayList<>(2);
-        boolean preferQq=effOrder==Library.QQ||effOrder==2;
+        boolean preferQq=effOrder==2;
         if(preferQq){
             if(s.qqMid!=null&&!s.qqMid.isEmpty())list.add(QqMusic.provider());
             if(s.neteaseId>0)list.add(Netease.provider());

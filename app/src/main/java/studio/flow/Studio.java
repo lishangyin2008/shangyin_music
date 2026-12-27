@@ -1338,9 +1338,9 @@ final class Studio {
 
     private static String sourceOrderLabel(int order) {
         switch (order) {
-            case 1: case Library.NETEASE: return "网易云优先";
-            case 2: case Library.QQ: return "QQ 优先";
-            case 3: case Library.LOCAL: return "仅本地";
+            case 1: return "网易云优先";
+            case 2: return "QQ 优先";
+            case 3: return "仅本地";
             default: return "自动切换";
         }
     }
