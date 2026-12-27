@@ -28,7 +28,10 @@ public final class Playback extends Service {
     static final int NOTE=10;
     private final ExecutorService lyricWork=Executors.newFixedThreadPool(2);
     final ExecutorService maintenance=Executors.newSingleThreadExecutor();
-    private Future<?> lyricJob;
+    private Future<?> lyricJob,warmJob;
+    private NetworkGate.Scope lyricRequest,warmRequest;
+    private Song warming;
+    private final Runnable lookAhead=this::warmNext;
     private final Runnable coverNotify=this::refresh;
     boolean usingCache,lyricsLoading,dead,scanning=true;
     AudioDownloads downloads;
@@ -273,11 +276,36 @@ public final class Playback extends Service {
         rack.volume(mp,duck*(step/12f));
         if(step<12)main.postDelayed(()->fadeIn(mp,step+1),16);
     }
-    private final Object[] lyricLocks={new Object(),new Object(),new Object(),new Object(),new Object(),new Object(),new Object(),new Object()};
+    // The library canonicalizes a song by its platform ID. Unrelated titles never share
+    // a network lock, even when their cache keys have the same hash suffix.
+    private void stopWarm(){
+        main.removeCallbacks(lookAhead);
+        if(warmRequest!=null)warmRequest.cancel();
+        if(warmJob!=null)warmJob.cancel(true);
+        warmJob=null;warmRequest=null;warming=null;
+    }
+    private void stopLyric(){
+        if(lyricRequest!=null)lyricRequest.cancel();
+        if(lyricJob!=null)lyricJob.cancel(true);
+        lyricRequest=null;lyricJob=null;lyricsLoading=false;
+    }
+    private void warmNext(){
+        if(dead||!playing||offline()||lib.mode!=0||lib.queue.size()<2)return;
+        Song next=lib.songs.get(lib.adjacent(1));
+        if(next==lib.now()||next.demo())return;
+        CoverLoader.requestSongCover(next);
+        if(!next.lyricUri.isEmpty()||!next.hasOnline()||Lyrics.getCached(StreamCache.key(next))!=null)return;
+        if(next==warming&&warmJob!=null&&!warmJob.isDone())return;
+        if(warming==lib.now()&&lyricsLoading)return;
+        stopWarm();
+        warming=next;
+        warmRequest=new NetworkGate.Scope();
+        warmJob=lyricWork.submit(warmRequest.wrap(()->lyricSheet(next)));
+    }
     private Lyrics.Sheet lyricSheet(Song song){
         String key=StreamCache.key(song);
         if(key.isEmpty())return Lyrics.EMPTY;
-        synchronized(lyricLocks[key.hashCode()&7]){
+        synchronized(song){
             Lyrics.Sheet result=Lyrics.getCached(key);
             if(result!=null&&!result.isEmpty())return result;
             File folder=StreamCache.get(song)==null?getCacheDir():getFilesDir();
@@ -313,7 +341,7 @@ public final class Playback extends Service {
     void prefetchLyrics(Song song){
         if(dead||!song.lyricUri.isEmpty())return;
         maintenance.execute(NetworkGate.scoped(()->{
-            synchronized(lyricLocks[StreamCache.key(song).hashCode()&7]){
+            synchronized(song){
                 String name="text_"+StreamCache.key(song)+".lrcbin";
                 File from=new File(getCacheDir(),name),to=new File(getFilesDir(),name);
                 if(!to.exists())from.renameTo(to);
@@ -322,22 +350,28 @@ public final class Playback extends Service {
         }));
     }
     void reloadLyrics(){
-        if(lyricJob!=null)lyricJob.cancel(true);
-        lyricsLoading=false;
+        stopLyric();
         final int token=++playToken;final Song s=lib.now();
+        main.removeCallbacks(lookAhead);
+        if(s!=warming||offline())stopWarm();
         activeLyrics=Lyrics.EMPTY;activeLyricsSongId=s.neteaseId;guide=false;
         final String uri=s.lyricUri;
         if(uri.isEmpty()&&s.demo()){
             activeLyrics=Lyrics.guide(s.art);guide=true;refresh();return;
         }
         if(uri.isEmpty()&&!s.hasOnline()){refresh();return;}
+        if(uri.isEmpty()){
+            Lyrics.Sheet hit=Lyrics.getCached(StreamCache.key(s));
+            if(hit!=null&&!hit.isEmpty()){activeLyrics=hit;refresh();return;}
+        }
         lyricsLoading=true;refresh();
-        lyricJob=lyricWork.submit(NetworkGate.scoped(()->{
+        lyricRequest=new NetworkGate.Scope();
+        lyricJob=lyricWork.submit(lyricRequest.wrap(()->{
             Lyrics.Sheet result=Lyrics.EMPTY;
             if(!uri.isEmpty()){
                 try(InputStream in=getContentResolver().openInputStream(Uri.parse(uri));ByteArrayOutputStream out=new ByteArrayOutputStream()){
                     int n;byte[] b=new byte[8192];
-                    while((n=in.read(b))>0){if(out.size()+n>1048576)throw new IOException();out.write(b,0,n);}
+                    while((n=in.read(b))>0){if(Thread.currentThread().isInterrupted())return;if(out.size()+n>1048576)throw new IOException();out.write(b,0,n);}
                     result=Lyrics.parse(out.toString("UTF-8").replace("\ufeff",""));
                 }catch(Exception ignored){}
             }else try{result=lyricSheet(s);}catch(Exception ignored){}
@@ -399,11 +433,13 @@ public final class Playback extends Service {
             }
         }catch(RuntimeException e){pause();return;}
         playing=true;requested=false;log.start(pos());usb.apply(player);
+        main.removeCallbacks(lookAhead);main.postDelayed(lookAhead,1800);
         if(lib.history.isEmpty()||lib.history.get(0)!=lib.current)lib.remember(lib.current);
         main.removeCallbacks(heartbeat);main.postDelayed(heartbeat,5000);
         checkpoint(false);publish();if(!switching)handoff.preload();
     }
     private void pauseInternal(boolean abandon){
+        stopWarm();
         requested=false;interrupted=false;
         if(playing&&ready&&player!=null)try{player.pause();}catch(Exception ignored){}
         log.sample(pos(),true);playing=false;usb.reset();main.removeCallbacks(heartbeat);checkpoint(false);
@@ -421,7 +457,7 @@ public final class Playback extends Service {
         online=false;rack.detach();
     }
     private void finishPlayback(){
-        playToken++;
+        playToken++;stopLyric();
         handoff.cancel();pause();releasePlayer();pendingSeek=0;checkpoint(false);session.setActive(false);
         getSystemService(NotificationManager.class).cancel(NOTE);stopSelf();
         if(changed!=null)changed.run();
@@ -461,7 +497,7 @@ public final class Playback extends Service {
         if(changed!=null)changed.run();
     }
     @Override public void onDestroy(){
-        dead=true;changed=null;CoverLoader.detach(coverNotify);downloads.close();lyricWork.shutdownNow();maintenance.shutdownNow();
+        dead=true;stopLyric();stopWarm();changed=null;CoverLoader.detach(coverNotify);downloads.close();lyricWork.shutdownNow();maintenance.shutdownNow();
         try{unregisterReceiver(unplug);}catch(IllegalArgumentException ignored){}
         if(hasFocus)manager.abandonAudioFocusRequest(focus);
         ++playToken;checkpoint(false);handoff.close();main.removeCallbacksAndMessages(null);releasePlayer();session.release();getSystemService(NotificationManager.class).cancel(NOTE);

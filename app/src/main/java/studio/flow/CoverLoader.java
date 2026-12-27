@@ -34,10 +34,15 @@ final class CoverLoader {
     private static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     private static final int MAX_BYTES = 3 * 1024 * 1024;
     private static final long MAX_DISK_BYTES = 48L * 1024 * 1024;
-    private static final LruCache<String, Bitmap> MEMORY = new LruCache<String, Bitmap>(16 * 1024) {
+    private static final LruCache<String, Bitmap> MEMORY = new LruCache<String, Bitmap>(8 * 1024) {
         @Override protected int sizeOf(String key, Bitmap value) {
             return Math.max(1, value.getByteCount() / 1024);
         }
+    };
+    // Keep small row thumbnails independent of large player art. Avoid evicting
+    // a full viewport whenever high-resolution images arrive during a scroll.
+    private static final LruCache<String,Bitmap> LARGE=new LruCache<String,Bitmap>(8*1024){
+        @Override protected int sizeOf(String key,Bitmap b){return Math.max(1,b.getByteCount()/1024);}
     };
     private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
     private static final Set<Song> LOCAL_IN_FLIGHT = ConcurrentHashMap.newKeySet();
@@ -75,7 +80,9 @@ final class CoverLoader {
     private static Context appCtx;
     private static volatile Runnable listener;
     private static boolean notifyQueued;
-    private static long lastTrim;
+    private static final java.util.concurrent.atomic.AtomicLong lastTrim=new java.util.concurrent.atomic.AtomicLong();
+    private static final LruCache<String,String> thumbUrls=new LruCache<>(384);
+    private static final LruCache<String,String> fullUrls=new LruCache<>(96);
 
     private CoverLoader() {}
 
@@ -97,39 +104,38 @@ final class CoverLoader {
     static Bitmap peekOrLoad(String url, boolean big) {
         String key = normalize(url, big);
         if (key.isEmpty()) return null;
-        Bitmap cached = MEMORY.get(key);
-        if (cached != null) return cached;
-        if (!big) {
-            String bigKey = normalize(url, true);
-            Bitmap bigger = MEMORY.get(bigKey);
-            if (bigger != null) return bigger;
-        }
-        Context ctx = appCtx;
-        if (ctx == null || failed(key)) return null;
-        if (!IN_FLIGHT.add(key)) return null;
+        LruCache<String,Bitmap> tier=big?LARGE:MEMORY;
+        Bitmap cached=tier.get(key);
+        if(cached!=null)return cached;
+        Bitmap fallback=big?MEMORY.get(normalize(url,false)):LARGE.get(normalize(url,true));
+        if(!big&&fallback!=null)return fallback;
+        Context ctx=appCtx;
+        String task=big?"large:"+key:key;
+        if(ctx==null||failed(task)||!IN_FLIGHT.add(task))return fallback;
         if(!offer(() -> {
             try {
-                Bitmap bm = readDisk(ctx, key, big ? 640 : 280);
+                if(tier.get(key)!=null)return;
+                Bitmap bm = readDisk(ctx, key, big ? 640 : 240);
                 if (bm == null&&!isOffline(ctx)) {
                     byte[] raw = fetch(key);
                     if (raw != null && raw.length > 64) {
-                        bm = decode(raw, big ? 640 : 280);
+                        bm = decode(raw, big ? 640 : 240);
                         if (bm != null) writeDisk(ctx, key, raw);
                     }
                 }
                 if (bm != null) {
-                    sample(bm);MEMORY.put(key, bm);
+                    sample(bm);tier.put(key,bm);
                     scheduleNotify();
                 } else {
-                    fail(key);
+                    if(!isOffline(ctx))fail(task);
                 }
             } catch (Exception ignored) {
-                fail(key);
+                if(!isOffline(ctx))fail(task);
             } finally {
-                IN_FLIGHT.remove(key);
+                IN_FLIGHT.remove(task);
             }
-        }))IN_FLIGHT.remove(key);
-        return null;
+        }))IN_FLIGHT.remove(task);
+        return fallback;
     }
 
     /** 懒加载资料库歌曲封面：优先本地内嵌图，其次已知 coverUrl，最后按网易云 ID 补齐封面 URL。 */
@@ -146,7 +152,7 @@ final class CoverLoader {
                         Bitmap local=Files.art.get(s);
                         if(local!=null)sample(local);else EMPTY.put(s,true);
                         scheduleNotify();
-                    }
+                    }else EMPTY.put(s,true);
                 } finally {
                     LOCAL_IN_FLIGHT.remove(s);
                 }
@@ -187,6 +193,9 @@ final class CoverLoader {
 
     static String normalize(String raw, boolean big) {
         if (raw == null) return "";
+        LruCache<String,String> urls=big?fullUrls:thumbUrls;
+        String known=urls.get(raw);
+        if(known!=null)return known;
         String url = raw.trim();
         if (url.isEmpty()) return "";
         if (url.startsWith("http://")) url = "https://" + url.substring(7);
@@ -196,6 +205,7 @@ final class CoverLoader {
             int sz = big ? 640 : 240;
             url = url + (url.contains("?") ? "&" : "?") + "param=" + sz + "y" + sz;
         }
+        if(raw.length()<=2048)urls.put(raw,url);
         return url;
     }
 
@@ -251,7 +261,7 @@ final class CoverLoader {
                     return out.toByteArray();
                 }
             } finally {
-                conn.disconnect();
+                NetworkGate.release(conn);
             }
         }
         return null;
@@ -279,7 +289,10 @@ final class CoverLoader {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] digest = md.digest(key.getBytes(StandardCharsets.UTF_8));
             StringBuilder sb = new StringBuilder(32);
-            for (int i = 0; i < 16; i++) sb.append(String.format("%02x", digest[i] & 255));
+            for (int i = 0; i < 16; i++) {
+                sb.append(Character.forDigit((digest[i]&255)>>>4,16));
+                sb.append(Character.forDigit(digest[i]&15,16));
+            }
             return new File(diskDir(ctx), sb + ".img");
         } catch (Exception e) {
             return new File(diskDir(ctx), Integer.toHexString(key.hashCode()) + ".img");
@@ -302,7 +315,7 @@ final class CoverLoader {
 
     private static void writeDisk(Context ctx, String key, byte[] raw) {
         File f = diskFile(ctx, key);
-        File tmp = new File(f.getParentFile(), f.getName() + ".tmp");
+        File tmp = new File(f.getParentFile(), f.getName() + "." + Thread.currentThread().getId()+".tmp");
         try (FileOutputStream out = new FileOutputStream(tmp)) {
             out.write(raw);
         } catch (Exception e) {
@@ -311,14 +324,14 @@ final class CoverLoader {
         }
         if (!tmp.renameTo(f)) tmp.delete();
         long now = System.currentTimeMillis();
-        if (now - lastTrim > 60_000L) {
-            lastTrim = now;
+        long prev=lastTrim.get();
+        if (now - prev > 60_000L&&lastTrim.compareAndSet(prev,now)) {
             trimDisk(diskDir(ctx));
         }
     }
 
     private static void trimDisk(File dir) {
-        File[] files = dir.listFiles();
+        File[] files = dir.listFiles((folder,name)->name.endsWith(".img"));
         if (files == null) return;
         long total = 0;
         for (File f : files) if (f.isFile()) total += f.length();

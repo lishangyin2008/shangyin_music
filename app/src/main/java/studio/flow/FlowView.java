@@ -213,6 +213,7 @@ final class FlowView extends View {
                     tabSpring,filterSpring,coverSpring,trackSlideSpring,bgSpring,toastSpring,pressSpring,overscrollSpring})a.snap(a.target);
             }
         }
+        if("records".equals(ui.sheet))active|=ui.collection.stepDrawer(dt,ui.sound.reduceMotion);
         active|=lyrics.step(dt)|knob.step(dt);
         boolean canZen=!ui.sound.reduceMotion&&ui.player&&ui.lyricsOpen&&ui.sheet.isEmpty()
             &&!touchDown&&!seeking&&!ui.stage.browsing()&&ui.w<=ui.h&&activity.media!=null&&activity.media.playing&&ui.lyricDelay>0&&!ui.lyricsSheet.isEmpty();

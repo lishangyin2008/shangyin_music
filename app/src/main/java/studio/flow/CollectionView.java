@@ -65,7 +65,7 @@ final class CollectionView {
     }
     void draw(Studio u,String name,float y,float foot){
         update(u);
-        float height=name.equals("calendar")?523:name.equals("records")?Math.max(400,123+u.sleeves.size()*108):615;
+        float height=name.equals("calendar")?523:name.equals("records")?Math.max(400,107+u.sleeves.size()*108+extra()):615;
         u.upper=y-8;u.lower=u.h-foot-12;
         u.sheetMax=Math.max(0,y+height-u.lower);
         u.g.save();u.g.clip(0,u.upper,u.w,Math.max(1,u.lower-u.upper),0);
@@ -112,6 +112,43 @@ final class CollectionView {
         u.right("回到今天",w-28,y+39,12,true,u.accent(),116);
         u.hit(w-120,y+17,100,44,"today","回到今天");
     }
+    final Spring drawer=Spring.fromResponse(0,.42f,.73f,.002f);
+    final java.util.ArrayList<Integer> tracks=new java.util.ArrayList<>();
+    private int slot=-1;
+    private float pull(){return Spring.clamp(drawer.value,0,1);}
+    private float extra(){return (68+Math.max(1,tracks.size())*48)*pull();}
+    void closeDrawer(){
+        drawer.snap(0);slot=-1;tracks.clear();
+    }
+    boolean stepDrawer(float dt,boolean reduce){
+        if(slot<0)return false;
+        if(reduce)drawer.snap(drawer.target);
+        boolean moving=drawer.step(dt);
+        if(!moving&&drawer.target==0)closeDrawer();
+        return moving;
+    }
+    void openSleeve(Studio u,int id){
+        int next=u.sleeves.indexOf(id);
+        if(next<0)return;
+        if(next==slot){
+            drawer.setTarget(drawer.target==1?0:1);
+            return;
+        }
+        if(slot>=0&&next>slot)u.sheetScroll=Math.max(0,u.sheetScroll-extra());
+        closeDrawer();
+        slot=next;
+        String title=key(u.lib.songs.get(id));
+        for(int i=0;i<u.lib.songs.size();i++){
+            Song s=u.lib.songs.get(i);
+            if(s.playable()&&key(s).equals(title))tracks.add(i);
+        }
+        // Keep both the jacket and first track in reach at the bottom of the rack.
+        float top=47+slot*108;
+        float room=Math.max(234,u.h-u.sheetY-150);
+        u.sheetScroll=Math.max(0,Math.min(top,Math.max(u.sheetScroll,top+228-room)));
+        drawer.setTarget(1);
+        if(u.sound.reduceMotion)drawer.snap(1);
+    }
     private void records(Studio u,float y){
         float w=u.w;
         u.left("已收藏  /  "+u.sleeves.size()+" 张",24,y+11,12,true,TEXT_SECONDARY,w/2);
@@ -125,37 +162,90 @@ final class CollectionView {
         }
         y+=47;
         float progress=Spring.clamp(u.resolvedSheet(),0,1);
-        for(int i=Math.max(0,(int)((u.upper-y-220)/108));i<u.sleeves.size()&&y+i*108<u.lower;i++){
+        float extra=extra(),skip=u.upper-y-148;
+        if(slot>=0&&skip>slot*108)skip=Math.max(slot*108,skip-extra);
+        for(int i=Math.max(0,(int)(skip/108));i<u.sleeves.size();i++){
             int id=u.sleeves.get(i);Song s=u.lib.songs.get(id);
-            float top=y+i*108+(1-progress)*(i%5)*17;
-            float pressed=1-u.pressFactor("album:"+id);
+            float top=y+i*108+(slot>=0&&i>slot?extra:0)+(1-progress)*(i%5)*17;
+            if(top>=u.lower)break;
+            boolean selected=i==slot;
+            float a=selected?pull():0,depth=selected?extra:0;
+            float pressed=1-u.pressFactor("sleeve:"+id);
+            float height=146+depth;
+            float fit=Math.min(1,(w-40)/366);
+            float side=(110+21*a)*fit;
+            float mid=top+67+17*a;
+            float labelX=34+(160+44*a)*fit;
             Brush g=u.g;
-            g.save();g.translate(0,-pressed*80);
-            u.softShadow(20,top,w-40,164,19,0xff000000,.6f);
-            g.gradientDiag(20,top,w-40,164,19,Spring.lerpColor(Studio.SKY[Studio.artIndex(s)],0xff566575,.23f),0xff101015);
-            g.edgeDiag(20,top,w-40,164,19,1,0x58ffffff,0x0fffffff);
-            g.save();g.clip(21,top+1,w-42,162,18);
-            vinyl(u,113+progress*18+pressed*100,top+79,65,s.art);
-            g.save();g.rotate(-5f+pressed*36,85,top+79);
-            g.art(s.art,34,top+12,125,125,6);
-            g.edgeDiag(34,top+12,125,125,6,1,0x62ffffff,0x13ffffff);
-            g.restore();g.restore();
-            float x=207;
-            u.left("LP   /   "+(i<9?"0":"")+(i+1),x,top+22,10,true,u.accent(),w-x-73);
-            u.left(s.album.isEmpty()?s.name:s.album,x,top+52,16,true,TEXT_PRIMARY,w-x-30);
-            u.left(s.artist,x,top+77,12,false,TEXT_SECONDARY,w-x-30);
-            u.icon(X,w-45,top+23,13,1.6f,TEXT_SECONDARY);
-            if(i==u.sleeves.size()-1)u.glass(24,top+131,w-48,31,14,0x32ffffff,0x30111116);
-            g.restore();
-            u.hit(20,top,w-40,i==u.sleeves.size()-1?155:108,"album:"+id,"播放资料库中的专辑曲目");
+            g.save();g.translate(0,-pressed*55);
+            int hue=Studio.SKY[Studio.artIndex(s)];
+            u.softShadow(20,top,w-40,Math.min(height,200),21,0xff000000,.55f);
+            g.gradientDiag(20,top,w-40,height,21,Spring.lerpColor(hue,0xff4e6174,.18f),0xff101015);
+            g.edgeDiag(20,top,w-40,height,21,1,0x68ffffff,0x14ffffff);
+            g.save();g.clip(21,top+1,w-42,height-2,20);
+            if(top+165>u.upper){
+                float cx=34+(78+9*progress+39*a+pressed*55)*fit;
+                g.save();g.rotate(100*(selected?drawer.value:0)+pressed*44,cx,mid);
+                vinyl(u,cx,mid,side*.49f,s.art);
+                g.restore();
+                float x=35,cy=mid-side/2;
+                g.save();g.rotate(-4.5f+6*a+pressed*24,x+side/2,mid);
+                u.softShadow(x,cy,side,side,6,0xff000000,.65f);
+                g.art(s.art,x,cy,side,side,5);
+                g.edgeDiag(x,cy,side,side,5,1,0x85ffffff,0x13ffffff);
+                g.fill(x+4,cy+2,1,side-4,0,0x38ffffff);
+                g.restore();
+                u.left("LP   /   "+(i<9?"0":"")+(i+1),labelX,top+22,10,true,u.accent(),w-labelX-65);
+                u.left(s.album.isEmpty()?s.name:s.album,labelX,top+51,16,true,TEXT_PRIMARY,w-labelX-33);
+                u.left(s.artist,labelX,top+76,12,false,TEXT_SECONDARY,w-labelX-33);
+                u.icon(X,w-45,top+23,13,1.6f,TEXT_SECONDARY);
+                if(a>.4f&&!tracks.isEmpty()){
+                    float bw=w-labelX-35,py=top+100;
+                    g.saveAlpha(labelX,py,bw,40,Spring.clamp((a-.4f)/.6f,0,1));
+                    g.fill(labelX,py,bw,38,19,u.accent());
+                    u.icon(PLAY,labelX+17,py+19,13,0,Theme.onAccent(u.accent()));
+                    u.center("播放 "+tracks.size()+" 首",labelX+bw/2+8,py+19,12,true,Theme.onAccent(u.accent()),bw-32);
+                    g.restore();
+                }
+            }
+            u.hit(20,top,w-40,108+54*a,"sleeve:"+id,a>.5f?"收起专辑":"展开专辑曲目");
             u.hit(w-68,top,48,44,"unAlbum:"+id,"移出唱片架");
+            if(a>.8f&&!tracks.isEmpty())u.hit(labelX-3,top+96,w-labelX-30,46,"album:"+id,"播放整张专辑");
+            if(selected&&depth>54){
+                float rows=top+165,end=top+108+depth;
+                g.save();g.clip(22,rows,w-44,Math.max(0,end-rows),0);
+                if(tracks.isEmpty())u.center("资料库中还没有可播放的曲目",w/2,rows+24,13,false,TEXT_SECONDARY,w-70);
+                for(int j=Math.max(0,(int)((u.upper-rows)/48));j<tracks.size();j++){
+                    float line=rows+j*48;
+                    if(line>=u.lower||line>=end)break;
+                    int songId=tracks.get(j);Song t=u.lib.songs.get(songId);
+                    boolean current=songId==u.lib.current;
+                    int color=current?u.accent():TEXT_PRIMARY;
+                    g.fill(37,line,w-74,.65f,0,0x22ffffff);
+                    if(current&&u.playing)u.wave(40,line+24,color);
+                    else u.center((j<9?"0":"")+(j+1),51,line+24,12,true,TEXT_SECONDARY,35);
+                    u.left(t.name,78,line+24,14,true,color,w-178);
+                    u.right(t.time>0?Library.clock(t.time):"—",w-39,line+24,12,false,TEXT_SECONDARY,57);
+                    if(line+43<=end)u.hit(26,line,w-52,48,"albumSong:"+songId,"从此曲播放专辑");
+                }
+                g.restore();
+            }
+            g.restore();g.restore();
         }
     }
     private void vinyl(Studio u,float x,float y,float r,int art){
         Brush g=u.g;g.gradientDiag(x-r,y-r,2*r,2*r,r,0xff373940,0xff030406);
+        g.edgeDiag(x-r,y-r,2*r,2*r,r,1.25f,0x77ffffff,0x28ffffff);
         for(int i=0;i<10;i++){
             float a=r*(.96f-.057f*i);
             g.edge(x-a,y-a,a*2,a*2,a,.7f,i%3==0?0x30ffffff:0x13ffffff);
+        }
+        for(int k=0;k<2;k++){
+            g.save();g.rotate(k*180+29,x,y);
+            for(int i=-5;i<=5;i++){
+                g.rotate(2,x,y);g.fill(x-1.1f,y-r*.93f,2.3f,r*.54f,1,(18-3*Math.abs(i))<<24|0xffffff);
+            }
+            g.restore();
         }
         g.art(art,x-r*.33f,y-r*.33f,r*.66f,r*.66f,r*.33f);g.fill(x-3,y-3,6,6,3,0xff121219);
     }

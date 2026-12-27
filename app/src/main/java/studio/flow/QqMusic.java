@@ -283,7 +283,7 @@ final class QqMusic {
                 int code = conn.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                     String loc = conn.getHeaderField("Location");
-                    conn.disconnect();
+                    NetworkGate.release(conn);
                     if (loc == null || loc.trim().isEmpty()) throw new IOException("重定向目标缺失");
                     URL next = new URL(new URL(current), loc.trim());
                     String ns = next.toString();
@@ -305,7 +305,7 @@ final class QqMusic {
                 if (total == 0) throw new IOException("音频内容为空");
                 return total;
             } finally {
-                if (conn != null) conn.disconnect();
+                if (conn != null) NetworkGate.release(conn);
             }
         }
         throw new IOException("重定向次数过多");
@@ -319,7 +319,7 @@ final class QqMusic {
             if (code != 200) throw new IOException("QQ 音乐返回 HTTP " + code);
             return readAll(conn.getInputStream());
         } finally {
-            if (conn != null) conn.disconnect();
+            if (conn != null) NetworkGate.release(conn);
         }
     }
 
@@ -335,7 +335,7 @@ final class QqMusic {
             if (code != 200) throw new IOException("QQ 音乐接口返回 HTTP " + code);
             return readAll(conn.getInputStream());
         } finally {
-            if (conn != null) conn.disconnect();
+            if (conn != null) NetworkGate.release(conn);
         }
     }
 
@@ -416,7 +416,7 @@ final class QqMusic {
         List<RemotePlaylist> result=new ArrayList<>();result.add(liked);result.addAll(out.values());return result;
     }
     static void pages(RemotePlaylist pl,String raw,Netease.Page cb)throws IOException{
-        String auth=normalizeCookie(raw);int start=0;
+        String auth=normalizeCookie(raw);int start=0;final int declared=pl.trackCount;
         try{
             Set<String> seen=new HashSet<>();
             while(start<5000){
@@ -424,16 +424,22 @@ final class QqMusic {
                 if(pl.id==0||"我喜欢".equals(pl.name))p.put("dirid",201).put("hostuin",extractUin(auth));
                 JSONObject data=query("music.srfDissInfo.DissInfo","CgiGetDiss",p,auth);
                 JSONArray rows=data.optJSONArray("songlist");
-                if(rows==null||rows.length()==0)break;
+                if(rows==null)break;
+                if(rows.length()==0){
+                    if(start>0&&declared<=start){cb.append(Collections.emptyList(),start,true);return;}
+                    break;
+                }
                 List<OnlineTrack> page=parseSongList(rows);page.removeIf(t->!seen.add(t.qqMid));
                 if(page.isEmpty())break;
                 start+=rows.length();
-                int total=Math.max(data.optInt("total_song_num"),pl.trackCount);
+                int total=data.optInt("total_song_num");
+                if(total<=0)total=declared;
                 boolean done=total>0?start>=total:rows.length()<100;
                 cb.append(page,Math.max(total,start),done);
                 if(done)return;
             }
         }catch(Exception e){if(start>0)throw new IOException("QQ 歌单同步中断");}
+        NetworkGate.check();
         if(start>0)throw new IOException("QQ 音乐只返回了部分曲目");
         if(pl.id<=0)throw new IOException("QQ 未返回喜欢列表，请检查登录和可见权限");
         RemotePlaylist back=playlist(pl.shareUrl(),raw);

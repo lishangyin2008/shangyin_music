@@ -19,10 +19,11 @@ final class StreamCache {
     private static File folder(Context c){
         File f=new File(c.getFilesDir(),"cached_audio");if(!f.isDirectory())f.mkdirs();return f;
     }
+    private static final java.util.regex.Pattern MID=java.util.regex.Pattern.compile("[a-zA-Z0-9_-]{1,128}");
     static String key(Song s){
         if(s==null||s.demo())return "";
         if(s.neteaseId>0)return "ne_"+s.neteaseId;
-        return s.qqMid!=null&&!s.qqMid.isEmpty()&&s.qqMid.matches("[a-zA-Z0-9_-]{1,128}")?"qq_"+s.qqMid:"";
+        return s.qqMid!=null&&!s.qqMid.isEmpty()&&MID.matcher(s.qqMid).matches()?"qq_"+s.qqMid:"";
     }
     static Entry get(Song s){
         Entry e=entries.get(key(s));
