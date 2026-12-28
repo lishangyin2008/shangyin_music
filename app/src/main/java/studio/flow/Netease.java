@@ -5,6 +5,7 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.zip.GZIPInputStream;
 import org.json.*;
 import studio.flow.provider.MusicProvider;
 import studio.flow.provider.OnlineTrack;
@@ -24,6 +25,26 @@ final class Netease {
         String album = "";
         String coverUrl = "";
         int durationMs;
+        boolean vipOnly;
+    }
+
+    static final class WriteResult {
+        final int added;
+        final int skippedExisting;
+        final int failed;
+        final String error;
+        WriteResult(int added, int skippedExisting, int failed, String error) {
+            this.added = added;
+            this.skippedExisting = skippedExisting;
+            this.failed = failed;
+            this.error = error == null ? "" : error;
+        }
+        String summary() {
+            String base = "已写入 " + added + " 首 · 已存在跳过 " + skippedExisting + " 首";
+            if (failed > 0) base += " · 失败 " + failed + " 首";
+            if (!error.isEmpty()) base += "（" + error + "）";
+            return base;
+        }
     }
 
     static final class Playlist {
@@ -140,21 +161,24 @@ final class Netease {
         return ua.nickname;
     }
 
-    /** 读取当前网易云账号创建与收藏的全部歌单（按平台原始顺序保留 subscribed 区分）。 */
+    /** 读取当前网易云账号创建与收藏的全部歌单（分页读取最多 500 条，保留 subscribed 区分）。 */
     static List<RemotePlaylist> userPlaylists(String rawCookie) throws IOException {
         String c = PlaylistLink.cookie(rawCookie);
         UserAccount ua = fetchAccount(c);
         if (ua == null || ua.uid <= 0) throw new IOException("网易云登录态已失效，请重新登录");
-        JSONObject root = json(BASE + "/api/user/playlist?uid=" + ua.uid + "&limit=100&offset=0", c);
-        JSONArray list = root.optJSONArray("playlist");
         ArrayList<RemotePlaylist> created = new ArrayList<>();
         ArrayList<RemotePlaylist> subscribed = new ArrayList<>();
-        if (list != null) {
+        HashSet<Long> seen = new HashSet<>();
+        for (int offset = 0; offset < 500; offset += 100) {
+            NetworkGate.check();
+            JSONObject root = json(BASE + "/api/user/playlist?uid=" + ua.uid + "&limit=100&offset=" + offset, c);
+            JSONArray list = root.optJSONArray("playlist");
+            if (list == null || list.length() == 0) break;
             for (int i = 0; i < list.length(); i++) {
                 JSONObject o = list.optJSONObject(i);
                 if (o == null) continue;
                 long id = o.optLong("id", 0);
-                if (id <= 0) continue;
+                if (id <= 0 || !seen.add(id)) continue;
                 String name = o.optString("name", "网易云歌单");
                 int count = o.optInt("trackCount", 0);
                 String cover = o.optString("coverImgUrl", "");
@@ -167,9 +191,88 @@ final class Netease {
                 if (isSub) subscribed.add(rp);
                 else created.add(rp);
             }
+            if (!root.optBoolean("more", false) && list.length() < 100) break;
         }
         created.addAll(subscribed);
         return created;
+    }
+
+    /** 过滤目标歌单中已存在的网易云 ID，保持候选原顺序并去重（纯函数，便于单测）。 */
+    static List<Long> filterWriteIds(Collection<Long> existing, List<Long> candidates) {
+        HashSet<Long> seen = new HashSet<>();
+        if (existing != null) seen.addAll(existing);
+        ArrayList<Long> fresh = new ArrayList<>();
+        if (candidates == null) return fresh;
+        for (Long id : candidates) {
+            if (id != null && id > 0 && seen.add(id)) fresh.add(id);
+        }
+        return fresh;
+    }
+
+    /** 获取网易云歌单既有 trackIds（写回前幂等去重，避免重试重复添加）。 */
+    static Set<Long> fetchPlaylistTrackIds(long playlistId, String rawCookie) throws IOException {
+        String c = PlaylistLink.cookie(rawCookie);
+        JSONObject root = json(BASE + "/api/v6/playlist/detail?id=" + playlistId + "&n=0", c);
+        JSONObject p = root.optJSONObject("playlist");
+        if (p == null) throw new IOException("无法读取目标歌单详情");
+        HashSet<Long> out = new HashSet<>();
+        JSONArray ids = p.optJSONArray("trackIds");
+        if (ids != null) {
+            for (int i = 0; i < ids.length(); i++) {
+                JSONObject item = ids.optJSONObject(i);
+                if (item != null && item.optLong("id", 0) > 0) out.add(item.optLong("id"));
+            }
+        }
+        return out;
+    }
+
+    /** 向用户自建的网易云歌单按 50 首/批追加曲目（写前去重，重试安全）。 */
+    static WriteResult addTracksToPlaylist(long playlistId, List<Long> candidates, String rawCookie) throws IOException {
+        if (playlistId <= 0) throw new IOException("无效的目标歌单 ID");
+        String cookie = PlaylistLink.cookie(rawCookie);
+        if (cookie.isEmpty()) throw new IOException("请先登录网易云账号");
+        Set<Long> existing = fetchPlaylistTrackIds(playlistId, cookie);
+        List<Long> fresh = filterWriteIds(existing, candidates);
+        int skipped = Math.max(0, (candidates == null ? 0 : candidates.size()) - fresh.size());
+        if (fresh.isEmpty()) return new WriteResult(0, skipped, 0, "");
+        String csrf = extractCsrf(cookie);
+        int added = 0, failed = 0;
+        String lastErr = "";
+        for (int i = 0; i < fresh.size(); i += 50) {
+            NetworkGate.check();
+            List<Long> batch = fresh.subList(i, Math.min(fresh.size(), i + 50));
+            StringBuilder ids = new StringBuilder("[");
+            for (int j = 0; j < batch.size(); j++) {
+                if (j > 0) ids.append(',');
+                ids.append(batch.get(j));
+            }
+            ids.append(']');
+            String body = "op=add&pid=" + playlistId + "&trackIds=" + URLEncoder.encode(ids.toString(), "UTF-8");
+            String url = BASE + "/api/playlist/manipulate/tracks" + (csrf.isEmpty() ? "" : "?csrf_token=" + URLEncoder.encode(csrf, "UTF-8"));
+            try {
+                JSONObject root = postForm(url, body, cookie);
+                int code = root.optInt("code", 0);
+                if (code == 200 || code == 0) {
+                    added += batch.size();
+                } else {
+                    failed += batch.size();
+                    lastErr = root.optString("message", "接口返回 " + code);
+                }
+            } catch (IOException e) {
+                failed += batch.size();
+                lastErr = e.getMessage();
+            }
+        }
+        return new WriteResult(added, skipped, failed, lastErr);
+    }
+
+    private static String extractCsrf(String cookie) {
+        if (cookie == null) return "";
+        for (String part : cookie.split(";")) {
+            String t = part.trim();
+            if (t.startsWith("__csrf=")) return t.substring(7).trim();
+        }
+        return "";
     }
 
     /** 获取网易云歌词（含译文），失败或纯音乐返回 Lyrics.EMPTY。 */
@@ -198,7 +301,7 @@ final class Netease {
         Playlist p = playlist(String.valueOf(id), PlaylistLink.cookie(rawCookie));
         ArrayList<OnlineTrack> out = new ArrayList<>(p.tracks.size());
         for (Track t : p.tracks) {
-            out.add(OnlineTrack.netease(t.id, t.name, t.artist, t.album, t.durationMs, t.coverUrl, false));
+            out.add(OnlineTrack.netease(t.id, t.name, t.artist, t.album, t.durationMs, t.coverUrl, t.vipOnly));
         }
         return out;
     }
@@ -256,7 +359,7 @@ final class Netease {
             if(recent!=null)recent.add(batch);
             if(page!=null){
                 List<OnlineTrack> added=new ArrayList<>(batch.size());
-                for(Track t:batch)added.add(OnlineTrack.netease(t.id,t.name,t.artist,t.album,t.durationMs,t.coverUrl,false));
+                for(Track t:batch)added.add(OnlineTrack.netease(t.id,t.name,t.artist,t.album,t.durationMs,t.coverUrl,t.vipOnly));
                 page.append(added,total,last&&!out.tracks.isEmpty());
             }
         };
@@ -335,6 +438,7 @@ final class Netease {
             t.coverUrl = pic;
         }
         t.durationMs = o.optInt("dt", o.optInt("duration", 0));
+        t.vipOnly = o.optInt("fee", 0) == 1;
         return t;
     }
 
@@ -446,10 +550,10 @@ final class Netease {
     private static JSONObject json(String url, String cookie) throws IOException {
         HttpURLConnection connection = null;
         try {
-            connection = openFollowingRedirects(url, cookie, 15000, "application/json, text/plain, */*", null);
+            connection = openFollowingRedirects(url, cookie, 15000, "application/json, text/plain, */*", null, true);
             int code = connection.getResponseCode();
             InputStream in = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
-            String body = text(in, 8 * 1024 * 1024);
+            String body = text(in, connection.getContentEncoding(), 8 * 1024 * 1024);
             if (code != 200) throw new IOException("网易云接口返回 HTTP " + code);
             if (body.startsWith("\ufeff")) body = body.substring(1);
             JSONObject root = new JSONObject(body.trim());
@@ -467,6 +571,32 @@ final class Netease {
         }
     }
 
+    private static JSONObject postForm(String url, String formBody, String cookie) throws IOException {
+        URL parsed = new URL(url);
+        if (!"https".equalsIgnoreCase(parsed.getProtocol()) || !isNeteaseHost(parsed.getHost())) {
+            throw new IOException("拒绝向非网易云域名发送写入请求");
+        }
+        HttpURLConnection connection = null;
+        try {
+            connection = open(parsed, cookie, 15000, "application/json, text/plain, */*", true);
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded;charset=UTF-8");
+            byte[] payload = formBody.getBytes(StandardCharsets.UTF_8);
+            try (OutputStream out = connection.getOutputStream()) { out.write(payload); }
+            int code = connection.getResponseCode();
+            InputStream in = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
+            String body = text(in, connection.getContentEncoding(), 2 * 1024 * 1024);
+            if (code != 200) throw new IOException("写入接口返回 HTTP " + code);
+            if (body.startsWith("\ufeff")) body = body.substring(1);
+            return new JSONObject(body.trim());
+        } catch (JSONException e) {
+            throw new IOException("写入响应无法解析", e);
+        } finally {
+            if (connection != null) NetworkGate.release(connection);
+        }
+    }
+
     private static boolean isNeteaseHost(String host) {
         if (host == null) return false;
         String lower = host.toLowerCase(Locale.ROOT);
@@ -476,13 +606,18 @@ final class Netease {
     /** 手动跟随重定向，确保 Cookie 永远不会随 302 泄露给非 music.163.com 域名或明文 HTTP。 */
     private static HttpURLConnection openFollowingRedirects(String startUrl, String cookie, int readTimeout,
                                                             String accept, AtomicBoolean cancelled) throws IOException {
+        return openFollowingRedirects(startUrl, cookie, readTimeout, accept, cancelled, false);
+    }
+
+    private static HttpURLConnection openFollowingRedirects(String startUrl, String cookie, int readTimeout,
+                                                            String accept, AtomicBoolean cancelled, boolean allowGzip) throws IOException {
         String current = startUrl;
         for (int hops = 0; hops < 6; hops++) {
             if (cancelled != null && cancelled.get()) throw new IOException("任务已取消");
             URL parsed = new URL(current);
             if (!"https".equalsIgnoreCase(parsed.getProtocol())) throw new IOException("仅允许 HTTPS 连接");
             String scopedCookie = isNeteaseHost(parsed.getHost()) ? cookie : "";
-            HttpURLConnection conn = open(parsed, scopedCookie, readTimeout, accept);
+            HttpURLConnection conn = open(parsed, scopedCookie, readTimeout, accept, allowGzip);
             int code;
             try{code=conn.getResponseCode();}
             catch(IOException ex){NetworkGate.release(conn);throw ex;}
@@ -501,7 +636,7 @@ final class Netease {
         throw new IOException("重定向次数过多");
     }
 
-    private static HttpURLConnection open(URL url, String cookie, int readTimeout, String accept) throws IOException {
+    private static HttpURLConnection open(URL url, String cookie, int readTimeout, String accept, boolean allowGzip) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         NetworkGate.register(connection);
         connection.setConnectTimeout(url.getPath().contains("lyric")?4000:10000);
@@ -511,14 +646,16 @@ final class Netease {
         connection.setRequestProperty("User-Agent", UA);
         connection.setRequestProperty("Referer", "https://music.163.com/");
         connection.setRequestProperty("Accept", accept);
-        connection.setRequestProperty("Accept-Encoding", "identity");
+        connection.setRequestProperty("Accept-Encoding", allowGzip ? "gzip" : "identity");
         if (cookie != null && !cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
         return connection;
     }
 
-    private static String text(InputStream in, int limit) throws IOException {
+    static String decodeTextStream(InputStream in, String encoding, int limit) throws IOException {
         if (in == null) return "";
-        try (InputStream input = in; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+        InputStream src = encoding != null && encoding.toLowerCase(Locale.ROOT).contains("gzip")
+            ? new GZIPInputStream(in) : in;
+        try (InputStream input = src; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             int n;
             while ((n = input.read(buffer)) > 0) {
@@ -527,6 +664,10 @@ final class Netease {
             }
             return new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
+    }
+
+    private static String text(InputStream in, String encoding, int limit) throws IOException {
+        return decodeTextStream(in, encoding, limit);
     }
 
     static List<RemotePlaylist> discover(String raw){
@@ -538,7 +679,7 @@ final class Netease {
             RemotePlaylist day=new RemotePlaylist(OnlineTrack.Platform.NETEASE,0,"每日推荐","网易云","",0,false);
             if(songs!=null)for(int i=0;i<songs.length();i++){
                 Track t=readTrack(songs.optJSONObject(i));if(t==null)continue;
-                day.tracks.add(OnlineTrack.netease(t.id,t.name,t.artist,t.album,t.durationMs,t.coverUrl,false));
+                day.tracks.add(OnlineTrack.netease(t.id,t.name,t.artist,t.album,t.durationMs,t.coverUrl,t.vipOnly));
             }
             if(!day.tracks.isEmpty()){day.trackCount=day.tracks.size();day.coverUrl=day.tracks.get(0).coverUrl;result.add(day);}
         }catch(Exception ignored){}

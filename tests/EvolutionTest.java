@@ -55,5 +55,32 @@ final class EvolutionTest {
         check(c.rack.value==3,"cancel restores center");
         c.openSleeve(rack,3);c.stepDrawer(.02f,true);Preview.screen(rack,412,892,1);
         check(shows(rack,"albumSong:3")&&shows(rack,"album:3"),"focused jacket plays correct album");
+
+        // 0.9.5+ 歌单整合增强验证：批量加入、双源统计、疑似同曲提醒、CSV 转义、防覆盖与去重
+        Library lib2=new Library();
+        PlaylistMix mix2=new PlaylistMix();
+        OnlineTrack ne1=OnlineTrack.netease(501,"晴天, 晚风","周杰\"伦","叶惠美",269000,"https://p1.music.126.net/a.jpg",true);
+        OnlineTrack qq1=OnlineTrack.qq("qq501","晴天, 晚风","周杰\"伦","叶惠美",269200,"",false);
+        OnlineTrack likely=OnlineTrack.qq("qq502","晴天, 晚风","周杰\"伦","精选",272000,"",false);
+        OnlineTrack noId=new OnlineTrack();noId.title="缺ID曲目";
+        PlaylistMix.AddSummary sum=mix2.addAll(java.util.Arrays.asList(ne1,ne1.copy(),qq1,likely,noId));
+        check(sum.added==3&&sum.alreadyPicked==1&&sum.skippedNoId==1,"addAll counts accurately");
+        PlaylistMix.Plan p2=mix2.snapshot(lib2,null,"整合测试");p2.prepare();
+        check(p2.added.size()==2&&p2.crossMerged==1&&p2.likelyCount==1&&p2.restricted==1,"crossMerged + likely detection");
+        check(p2.neteaseIds().size()==1&&p2.neteaseIds().get(0)==501L,"extract writeback netease IDs");
+        String csv=p2.exportCsv();
+        check(csv.contains("\"晴天, 晚风\"")&&csv.contains("\"周杰\"\"伦\"")&&csv.contains(",是"),"CSV RFC4180 escaping");
+        Library.Playlist dst2=p2.apply(lib2,mix2);
+        check(dst2!=null&&dst2.songIds.size()==2,"apply merged playlist");
+        // 验证 applyPlannedSongs 不覆盖已有非空 ID / 封面
+        Library.Song s0=lib2.songs.get(dst2.songIds.get(0));
+        check(s0.neteaseId==501L&&"qq501".equals(s0.qqMid)&&!s0.coverUrl.isEmpty(),"preserve merged ids and cover");
+        // 验证本机歌单内去重
+        dst2.songIds.add(dst2.songIds.get(0));
+        check(lib2.dedupePlaylist(dst2)==1&&dst2.songIds.size()==2,"dedupe removes duplicate slot");
+        // 验证 playlistView 新增「整合同步」按钮
+        Studio st2=new Studio(lib2);st2.activePlaylistId=dst2.id;st2.sheet="playlistView";
+        Preview.screen(st2,412,892,1);
+        check(shows(st2,"syncLocal")&&shows(st2,"renamePlaylist")&&shows(st2,"deletePlaylist"),"playlistView syncLocal action");
     }
 }

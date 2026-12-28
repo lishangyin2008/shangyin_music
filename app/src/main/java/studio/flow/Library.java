@@ -135,20 +135,54 @@ final class Library {
         if(!songs.get(idx).demo())songs.get(idx).art=-1-idx;
         return idx;
     }
-    // Only merge catalogue metadata. Never overwrite favorites, files or user preferences.
+    // Only merge catalogue metadata. Never overwrite favorites, files, existing IDs or user preferences.
     void applyPlannedSongs(Library draft,int base){
         for(int i=base;i<draft.songs.size();i++)songs.add(draft.songs.get(i));
         for(int i:draft.dirty){
             Song row=draft.songs.get(i);
             if(i<base){
                 Song old=songs.get(i);
-                old.origins|=row.origins;old.neteaseId=row.neteaseId;old.qqMid=row.qqMid;
-                if(old.coverUrl.isEmpty())old.coverUrl=row.coverUrl;
-                if(old.album.isEmpty())old.album=row.album;
-                if(old.time==0)old.time=row.time;
+                old.origins|=row.origins;
+                if(old.neteaseId<=0&&row.neteaseId>0)old.neteaseId=row.neteaseId;
+                if((old.qqMid==null||old.qqMid.isEmpty())&&row.qqMid!=null&&!row.qqMid.isEmpty())old.qqMid=row.qqMid;
+                if((old.coverUrl==null||old.coverUrl.isEmpty())&&row.coverUrl!=null&&!row.coverUrl.isEmpty())old.coverUrl=row.coverUrl;
+                if(old.album.isEmpty()&&row.album!=null&&!row.album.isEmpty())old.album=row.album;
+                if(old.time<=0&&row.time>0)old.time=row.time;
             }
             indexId(i,songs.get(i));mark(i);
         }
+    }
+    /** 移除指定歌单内重复槽位或精确同曲，保留首次出现顺序，返回移除数量。 */
+    int dedupePlaylist(Playlist p){
+        if(p==null||p.songIds.size()<=1)return 0;
+        ArrayList<Integer> kept=new ArrayList<>(p.songIds.size());
+        HashSet<Integer> seenIdx=new HashSet<>();
+        HashMap<String,List<Integer>> bucket=new HashMap<>();
+        int removed=0;
+        for(int id:p.songIds){
+            if(id<0||id>=songs.size()||!seenIdx.add(id)){removed++;continue;}
+            Song cur=songs.get(id);
+            String key=TrackMatcher.coreKey(cur.name);
+            boolean dup=false;
+            List<Integer> prev=bucket.get(key);
+            if(prev!=null){
+                for(int pid:prev){
+                    Song other=songs.get(pid);
+                    if((cur.neteaseId>0&&cur.neteaseId==other.neteaseId)
+                        ||(!cur.qqMid.isEmpty()&&cur.qqMid.equals(other.qqMid))
+                        ||same(other,cur)){dup=true;break;}
+                }
+            }
+            if(dup){removed++;continue;}
+            kept.add(id);
+            bucket.computeIfAbsent(key,k->new ArrayList<>()).add(id);
+        }
+        if(removed>0){p.songIds.clear();p.songIds.addAll(kept);revision++;}
+        return removed;
+    }
+    List<Integer> candidatesByTitle(String title){
+        indexPending();
+        return byTitle.getOrDefault(TrackMatcher.coreKey(title),Collections.emptyList());
     }
     private static void mergeOnlineMeta(Song target,OnlineTrack in){
         target.origins|=in.origins;

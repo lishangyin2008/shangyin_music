@@ -2,6 +2,13 @@
 
 从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，0.9.6 正式版 versionCode 22，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8 系列、0.9.0 与 0.9.2 同签名正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
 
+## `feat/v097-playlist-merge` 交接
+
+- 基于 `main`（`b08c47a`，正式版 `0.9.6`）开发，未修改 `downloads/Flow-0.9.6.apk` 与 `README.md` 正式下载入口。
+- 核心改动：`PlaylistMix` 整单整合与 CSV 导出、`Netease.addTracksToPlaylist` 自建歌单幂等写回（写前核对 `trackIds`，50 首/批）、`Library.dedupePlaylist`、`Main.saveRemote` 后台化、`Netease` 分页 + `vipOnly` + `gzip` 解压、`CoverLoader` 减少热滚动磁盘元数据写入。
+- QQ 音乐写回接口受官方签名/会话限制，当前仅支持网易云自建歌单写回；QQ 曲目保留在本机整合歌单与导出的 UTF-8 CSV 中（绝不伪造成功）。
+- 待用户本机授权账号实测：网易云自建歌单写回权限/风控码（如 301/403/502）、千首大歌单 `gzip` 与后台快照耗时、以及后续是否正式签发 `0.9.7`。
+
 ## 0.9.6 正式发布记录
 
 - 基于 `origin/feat/android-096`（`02416f6`）与 CI `feat/v096-assemble`（Run `52313646975`）组装的 `unsigned.apk`，本机使用 `apksigner.jar`（v3 签名）与原正式证书（`21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`）签发 `downloads/Flow-0.9.6.apk`（`8,705,376` B，SHA-256 `aed1622bd987c35cbdb6473f66cdae2c6a755dc3cf916b93b6241d4e86ce7aff`）。

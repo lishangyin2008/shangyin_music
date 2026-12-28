@@ -1,5 +1,22 @@
 # 商隐音乐同步记录
 
+## 2026-12-28 · `feat/v097-playlist-merge`（歌单整合 + Bug 修复 + 效率优化）
+
+基于已正式签名的 `main`（`b08c47a`，`0.9.6` / `versionCode 22`），本分支仅聚焦 Android 端，不改动 `desktop/` 与 `downloads/Flow-0.9.6.apk` 正式入口：
+
+- **歌单整合落地（含 `0.9.5` 写回与本机维护）**：
+  - `PlaylistMix.java`：新增 `addAll`（统计新增 / 已勾选 / 缺 ID）、`fromSongs`、`exportCsv`（UTF-8 BOM + RFC-4180 转义）、`neteaseIds()`、跨平台双源合并计数 `crossMerged` 与 `O(1)` 标题桶疑似同曲检测 `likelyCount`（保留未误合并，严格保护 Live / 翻唱 / Remix 版本差异）。
+  - `Netease.java`：新增 `filterWriteIds`、`fetchPlaylistTrackIds`、`addTracksToPlaylist`（仅限用户自建 `!subscribed` 歌单，写前拉取既有 `trackIds` 去重，50 首/批，带 `__csrf` 参数与严格 `music.163.com` 域名 Cookie 隔离，失败如实返回并保留本机结果）。
+  - `Main.java` / `Studio.java`：`reviewMix` 整合为「新建/追加本机歌单 · 写回网易云自建歌单（二次确认预览） · 导出 UTF-8 CSV（`code=14`）」；本机歌单页新增「整合同步」按钮（歌单内精确去重 / 写回网易云 / 导出 CSV）。
+- **Bug 修复**：
+  - `Netease.Track` 补解析 `vipOnly = (fee == 1)` 并贯通 `playlistTracks`、`playlist`、`discover`，修复融合预览中网易云会员曲目计数恒为 0 的问题。
+  - `Netease.userPlaylists` 改为分页循环（最多 500 条），修复超过 100 个歌单被静默截断的问题。
+  - `Library.applyPlannedSongs` 改为仅在原有字段缺失时补填 `neteaseId`/`qqMid`/`coverUrl`/`album`/`time`，防止覆盖已有非空标识。
+- **效率优化**：
+  - `Main.java` `saveRemote`（存为快照）移至后台 `lists` 线程通过 `PlaylistMix.snapshotTracks` 执行，消除大歌单保存时主线程卡顿 / ANR 风险。
+  - `Netease.java` `json()` 与 `postForm()` 启用 `gzip` 压缩传输并通过 `decodeTextStream` 透明解压（音频下载仍保持 `identity` 以精确校验字节数），显著降低千首大歌单流量与耗时。
+  - `CoverLoader.readDisk` 仅在文件时间戳早于 1 小时前才调用 `setLastModified`，避免列表热滚动时频繁写入闪存元数据。
+
 ## 2026-12-28 · 0.9.6 正式签名包
 
 基于 `origin/feat/android-096`（`02416f6`）与 `feat/v096-assemble`（Run `52313646975`）编译的 `unsigned.apk`（SHA-256 `e5108fcdb134f452e2bbff75f0bdb8ed4408fe94b32ea532add41ea06163e8db`），在本机使用原正式发布证书（SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`，`CN=ShangyinMusic, O=Shangyin Studio`）经官方 `apksigner.jar` 执行 APK Signature Scheme v3 签名发布。

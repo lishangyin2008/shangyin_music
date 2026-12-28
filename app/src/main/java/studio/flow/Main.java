@@ -579,23 +579,124 @@ public final class Main extends Activity {
             .setNegativeButton("取消",null).create());
     }
     private boolean preparingMix;
+    private String pendingExportCsv="";
+    private void startExportCsv(String fileName,String csv){
+        pendingExportCsv=csv==null?"":csv;
+        Intent it=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        it.addCategory(Intent.CATEGORY_OPENABLE);
+        it.setType("text/csv");
+        it.putExtra(Intent.EXTRA_TITLE,fileName);
+        try{startActivityForResult(it,14);}catch(Exception e){notice("无法打开文件保存器");}
+    }
+    private void writeBackToNetease(List<Long> candidates,int missingCount,Runnable afterSuccess){
+        if(media.offline()){notice("仅本地模式下无法写回平台");return;}
+        String cookie=AuthManager.get(this).cookie(OnlineTrack.Platform.NETEASE);
+        if(cookie.isEmpty()){notice("请先绑定网易云账号");return;}
+        if(candidates.isEmpty()){notice("没有含网易云 ID 的可写回曲目，已保留本机歌单");return;}
+        ArrayList<RemotePlaylist> writable=new ArrayList<>();
+        for(RemotePlaylist rp:ui.neteaseCreated)if(!rp.subscribed&&rp.id>0)writable.add(rp);
+        if(writable.isEmpty()){notice("未找到可写入的自建网易云歌单，请先刷新歌单");return;}
+        String[] names=new String[writable.size()];
+        for(int i=0;i<writable.size();i++)names[i]=writable.get(i).name+" · "+writable.get(i).trackCount+" 首";
+        styleGlassDialog(new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("选择目标网易云自建歌单")
+            .setItems(names,(d,idx)->confirmNeteaseWrite(writable.get(idx),candidates,missingCount,cookie,afterSuccess))
+            .setNegativeButton("取消",null).create());
+    }
+    private void confirmNeteaseWrite(RemotePlaylist target,List<Long> candidates,int missingCount,String cookie,Runnable afterSuccess){
+        if(preparingMix){notice("正在准备歌单操作");return;}
+        preparingMix=true;notice("正在核对目标歌单既有曲目");
+        lists.execute(()->{
+            try{
+                Set<Long> existing=Netease.fetchPlaylistTrackIds(target.id,cookie);
+                List<Long> fresh=Netease.filterWriteIds(existing,candidates);
+                int skipped=Math.max(0,candidates.size()-fresh.size());
+                main.post(()->{
+                    preparingMix=false;
+                    if(isDestroyed()||media==null)return;
+                    String msg="目标："+target.name+"\n将新增 "+fresh.size()+" 首 · 已存在跳过 "+skipped+" 首"
+                        +(missingCount>0?" · 无网易云 ID 跳过 "+missingCount+" 首":"")
+                        +"\n源歌单保持不变，按 50 首/批写入。";
+                    android.app.AlertDialog.Builder b=new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
+                        .setTitle("确认写回网易云？").setMessage(msg).setNegativeButton("取消",null);
+                    if(!fresh.isEmpty())b.setPositiveButton("确认写入",(d,w)->executeNeteaseWrite(target,fresh,skipped,cookie,afterSuccess));
+                    styleGlassDialog(b.create());
+                });
+            }catch(Exception e){
+                main.post(()->{preparingMix=false;if(!isDestroyed())notice("核对失败："+NetworkGate.reason(e));});
+            }
+        });
+    }
+    private void executeNeteaseWrite(RemotePlaylist target,List<Long> fresh,int skippedBefore,String cookie,Runnable afterSuccess){
+        notice("正在写回网易云歌单…");
+        lists.execute(()->{
+            try{
+                Netease.WriteResult r=Netease.addTracksToPlaylist(target.id,fresh,cookie);
+                String msg="已写回「"+target.name+"」：新增 "+r.added+" · 跳过 "+(skippedBefore+r.skippedExisting)
+                    +(r.failed>0?" · 失败 "+r.failed:"")
+                    +(r.error.isEmpty()?"":"（"+r.error+"）");
+                main.post(()->{
+                    if(isDestroyed())return;
+                    if(r.added>0)target.trackCount+=r.added;
+                    if(r.added>0&&afterSuccess!=null)afterSuccess.run();
+                    notice(msg);
+                });
+            }catch(Exception e){
+                main.post(()->{if(!isDestroyed())notice("写回失败（已保留本机结果）："+NetworkGate.reason(e));});
+            }
+        });
+    }
+    private void syncLocalPlaylist(){
+        Playlist pl=lib.findPlaylist(ui.activePlaylistId);
+        if(pl==null)return;
+        String[] opts={"歌单内去重（按精确匹配）","写回到网易云自建歌单","导出清单（UTF-8 CSV）"};
+        styleGlassDialog(new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("整合与同步 · "+pl.name).setItems(opts,(d,i)->{
+                if(i==0){
+                    int removed=lib.dedupePlaylist(pl);
+                    if(removed>0){media.store();canvas.invalidate();notice("已移除 "+removed+" 首重复曲目");}
+                    else notice("歌单内没有重复曲目");
+                }else if(i==1){
+                    ArrayList<OnlineTrack> tracks=PlaylistMix.fromSongs(lib,pl.songIds);
+                    LinkedHashSet<Long> neIds=new LinkedHashSet<>();int miss=0;
+                    for(OnlineTrack t:tracks){if(t.neteaseId>0)neIds.add(t.neteaseId);else miss++;}
+                    writeBackToNetease(new ArrayList<>(neIds),miss,null);
+                }else if(i==2){
+                    String csv=PlaylistMix.exportCsv(PlaylistMix.fromSongs(lib,pl.songIds));
+                    startExportCsv(pl.name+".csv",csv);
+                }
+            }).setNegativeButton("取消",null).create());
+    }
     private void reviewMix(){
         if(ui.fusion.size()==0){notice("先勾选歌曲");return;}
         if(preparingMix){notice("正在核对重复曲目");return;}
         ArrayList<Playlist> targets=new ArrayList<>(lib.playlists);
-        String[] options=new String[targets.size()+1];options[0]="＋ 新建本机歌单";
-        for(int i=0;i<targets.size();i++)options[i+1]=targets.get(i).name+" · "+targets.get(i).songIds.size()+" 首";
+        String[] options=new String[targets.size()+3];
+        options[0]="＋ 新建本机歌单";
+        options[1]="↗ 写回到网易云自建歌单";
+        options[2]="↓ 导出整合清单（CSV）";
+        for(int i=0;i<targets.size();i++)options[i+3]=targets.get(i).name+" · "+targets.get(i).songIds.size()+" 首";
         styleGlassDialog(new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("融合到商隐音乐").setItems(options,(d,i)->{
-                if(i>0){planMix(targets.get(i-1),"");return;}
+            .setTitle("融合与整合（"+ui.fusion.size()+" 首）").setItems(options,(d,i)->{
+                if(i==1){planMix(null,"",true);return;}
+                if(i==2){
+                    PlaylistMix.Plan draft=ui.fusion.snapshot(lib,null,"导出清单");
+                    lists.execute(()->{
+                        draft.prepare();
+                        String csv=draft.exportCsv();
+                        main.post(()->{if(!isDestroyed())startExportCsv("商隐融合歌单-"+java.time.LocalDate.now()+".csv",csv);});
+                    });
+                    return;
+                }
+                if(i>=3){planMix(targets.get(i-3),"",false);return;}
                 EditText input=new EditText(this);input.setSingleLine();input.setTextColor(Theme.TEXT_PRIMARY);
                 input.setText("融合歌单 · "+java.time.LocalDate.now());input.selectAll();
                 styleGlassDialog(new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
                     .setTitle("新歌单名称").setView(input).setNegativeButton("取消",null)
-                    .setPositiveButton("预览",(dialog,which)->planMix(null,input.getText().toString().trim())).create());
+                    .setPositiveButton("预览",(dialog,which)->planMix(null,input.getText().toString().trim(),false)).create());
             }).setNegativeButton("返回",null).create());
     }
-    private void planMix(Playlist target,String name){
+    private void planMix(Playlist target,String name,boolean writeRemote){
         if(preparingMix||ui.fusion.size()==0||isDestroyed())return;
         PlaylistMix.Plan draft=ui.fusion.snapshot(lib,target,name.isEmpty()?"融合歌单":name);
         preparingMix=true;notice("正在核对重复曲目");
@@ -604,15 +705,19 @@ public final class Main extends Activity {
             main.post(()->{
                 preparingMix=false;
                 if(isDestroyed()||isFinishing()||media==null||ui.fusion.revision!=draft.selectionRevision)return;
-                String summary=draft.name+"\n新增 "+draft.added.size()+" · 重复 "+draft.duplicates+
-                    " · 跳过 "+draft.invalid+" · 会员标记 "+draft.restricted;
+                if(writeRemote){
+                    writeBackToNetease(draft.neteaseIds(),draft.missingNeteaseId,()->ui.fusion.clear());
+                    return;
+                }
+                String summary=draft.name+"\n"+draft.summaryLine();
                 android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
                     .setTitle(summary).setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,draft.lines){
                         public View getView(int pos,View view,ViewGroup parent){
                             TextView row=(TextView)super.getView(pos,view,parent);row.setTextColor(Theme.TEXT_PRIMARY);
                             row.setTextSize(14);row.setSingleLine(false);row.setMaxLines(3);return row;
                         }
-                    },null).setNegativeButton("返回",null);
+                    },null).setNegativeButton("返回",null)
+                    .setNeutralButton("导出 CSV",(d,w)->startExportCsv(draft.name+".csv",draft.exportCsv()));
                 if(!draft.added.isEmpty())dialog.setPositiveButton("确认合并",(d,which)->{
                     if(media==null||isDestroyed())return;
                     Playlist dst=draft.apply(lib,ui.fusion);
@@ -819,10 +924,10 @@ public final class Main extends Activity {
             }
             case "pickLoaded":{
                 if(ui.activeExtPlaylist==null)break;
-                int before=ui.fusion.size();
-                for(OnlineTrack t:ui.activeExtPlaylist.tracks)ui.fusion.add(t);
-                notice("新增勾选 "+(ui.fusion.size()-before)+" 首");break;
+                PlaylistMix.AddSummary sum=ui.fusion.addAll(ui.activeExtPlaylist.tracks);
+                notice("新增勾选 "+sum.added+" 首"+(sum.skippedNoId>0?" · 跳过缺ID "+sum.skippedNoId:""));break;
             }
+            case "syncLocal":syncLocalPlaylist();break;
             case "moreLists":showSheet("");ui.tab=2;ui.filter=2;ui.scroll=0;break;
             case "reviewMix":reviewMix();break;
             case "clearMix":ui.fusion.clear();break;
@@ -875,9 +980,21 @@ public final class Main extends Activity {
                 if(ui.extTracksLoading){notice("剩余曲目还在同步，请稍后保存");break;}
                 if(ui.extRetry){notice("同步中断，请重试后再保存");break;}
                 if(pl.trackCount>pl.tracks.size()){notice("曲目不完整，请刷新后再保存");break;}
-                Playlist dst=lib.createPlaylist(pl.name+" · "+pl.platform.label+" · "+java.time.LocalDate.now());LinkedHashSet<Integer> ids=new LinkedHashSet<>();
-                for(OnlineTrack entry:pl.tracks){int idx=lib.addOnline(entry);if(idx>=0)ids.add(idx);}
-                dst.songIds.addAll(ids);media.store();ui.activePlaylistId=dst.id;showSheet("playlistView");notice("已保存 "+ids.size()+" 条曲目信息");
+                if(preparingMix){notice("正在准备歌单快照");break;}
+                String title=pl.name+" · "+pl.platform.label+" · "+java.time.LocalDate.now();
+                PlaylistMix.Plan snap=PlaylistMix.snapshotTracks(lib,null,title,pl.tracks);
+                preparingMix=true;notice("正在后台保存歌单快照…");
+                lists.execute(()->{
+                    snap.prepare();
+                    main.post(()->{
+                        preparingMix=false;
+                        if(isDestroyed()||media==null)return;
+                        Playlist dst=snap.apply(lib,null);
+                        if(dst==null){notice(snap.added.isEmpty()?"歌单暂无可保存曲目":"资料库已变化，请重试");return;}
+                        media.store();ui.activePlaylistId=dst.id;showSheet("playlistView");
+                        notice("已保存 "+snap.added.size()+" 首 · "+snap.summaryLine());
+                    });
+                });
                 break;
             }
             case "extDownload":
@@ -1021,6 +1138,22 @@ public final class Main extends Activity {
             lib.songs.get(lyricSong).lyricUri=uri.toString();lib.mark(lyricSong);media.store();
             if(lib.current==lyricSong){media.reloadLyrics();ui.player=true;ui.lyricsOpen=true;ui.stage.jump();}
             lyricSong=-1;canvas.syncTargets();return;
+        }
+        if(code==14){
+            Uri dst=intent.getData();
+            String csv=pendingExportCsv;pendingExportCsv="";
+            if(dst==null||csv.isEmpty())return;
+            Files.worker.execute(()->{
+                String msg;
+                try(java.io.OutputStream out=getContentResolver().openOutputStream(dst)){
+                    if(out==null)throw new java.io.IOException("无法写入");
+                    out.write(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    msg="已导出歌单清单（UTF-8 CSV）";
+                }catch(Exception e){msg="导出失败，请检查目标目录权限";}
+                final String fm=msg;
+                main.post(()->{if(!isDestroyed())notice(fm);});
+            });
+            return;
         }
         if(code==13){
             final Uri uri=intent.getData();if(uri==null)return;

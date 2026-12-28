@@ -1,3 +1,13 @@
+# `feat/v097-playlist-merge` 验证记录
+
+2026-12-28 · 分支 `feat/v097-playlist-merge`（基线 `0.9.6` / `b08c47a`）
+
+- 新增单测断言于 `tests/EvolutionTest.java`：覆盖 `PlaylistMix.addAll` 计数、`crossMerged` 双源合并、`likelyCount` 疑似同曲提醒、CSV RFC-4180 转义、`neteaseIds()` 提取、`applyPlannedSongs` 防覆盖保护、`Library.dedupePlaylist` 歌单内去重及 `playlistView` 的 `syncLocal` 入口。
+- Android 编译、全部桌面 Java 断言及模拟器回归由 GitHub Actions `Build & Verify Flow` 执行验证。
+- 待真实账号验证：网易云自建歌单写回 API（`/api/playlist/manipulate/tracks`）实盘响应、大于 100 歌单账号分页拉取与千首大歌单 `gzip` 解析耗时。
+
+---
+
 # 0.9.6 正式版验收记录
 
 2026-12-28 · `versionCode 22` · `studio.flow.music` · Android 9 起 · 目标 API 35

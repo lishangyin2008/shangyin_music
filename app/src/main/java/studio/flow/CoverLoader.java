@@ -306,7 +306,8 @@ final class CoverLoader {
             byte[] buf = new byte[8192];
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            f.setLastModified(System.currentTimeMillis());
+            long now = System.currentTimeMillis();
+            if (now - f.lastModified() > 3_600_000L) f.setLastModified(now);
             return decode(out.toByteArray(), maxSide);
         } catch (Exception ignored) {
             return null;

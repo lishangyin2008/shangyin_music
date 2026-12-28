@@ -1265,10 +1265,14 @@ final class Studio {
         } else if (playlistView && activePl != null) {
             button(20, y, w - 40, "播放全部  ·  " + items.size() + " 首", "playPlaylist", true);
             y += 54;
-            float bw = (w - 50) / 2f;
-            button(20, y, bw, "重命名", "renamePlaylist", false);
-            button(30 + bw, y, bw, "删除歌单", "deletePlaylist", false);
-            y += 56;
+            float unit = (w - 40) / 3f;
+            String[] labels = {"重命名", "整合同步", "删除歌单"};
+            String[] actions = {"renamePlaylist", "syncLocal", "deletePlaylist"};
+            for (int i = 0; i < 3; i++) {
+                center(labels[i], 20 + unit * (i + .5f), y + 19, 13, true, i == 2 ? Theme.DANGER : accent(), unit - 6);
+                hit(20 + unit * i, y, unit, 40, actions[i], labels[i]);
+            }
+            y += 46;
             upper = y; lower = h - foot - 10; sheetMax = Math.max(0, y + items.size() * 66 - lower);
             g.save(); g.clip(0, y, w, Math.max(1, lower - y), 0); y -= Math.min(sheetMax, sheetScroll);
             for (int i = Math.max(0,(int)((upper-y)/66)); i < items.size() && y+66*i<lower; i++) row(items.get(i), y + 66 * i, "plRow", false, i < items.size() - 1);
