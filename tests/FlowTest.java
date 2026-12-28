@@ -602,7 +602,7 @@ public final class FlowTest {
         verifyUnifiedSearchAndPlaylists();
         verifyV050Modules();
         verifyV080();
-        verifyV081();verifyV082();FastPathTest.run();InteractionTest.run();
+        verifyV081();verifyV082();FastPathTest.run();InteractionTest.run();PolishTest.run();
         for(int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}})verifyLayout(size[0],size[1]);
         verifyInsets(24,48);
         verifyInsets(36,16);

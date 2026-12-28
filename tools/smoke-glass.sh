@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Signed build on an empty Android 15 virtual device. No accounts or external tracks.
+# Fresh preview on an empty Android 15 virtual device. No accounts or external tracks.
 set -euo pipefail
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
-pkg=studio.flow.music
-version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
+source tools/preview-version.sh
+pkg=$preview_package
+bash tools/build.sh
+bash tools/check-apk.sh
 mkdir -p out/glass
 adb shell wm size 824x1784
 adb shell wm density 320
 adb shell input keyevent 82
 # On cold boot the Google SDK setup task can still hold an ANR dialog above the launcher.
 adb shell am force-stop com.google.android.googlesdksetup
-adb install "downloads/Flow-$version.apk"
+adb install out/android/Flow.apk
 mkdir -p out/verify
 javac -d out/verify tools/CheckGlass.java
 adb logcat -c
@@ -39,22 +41,24 @@ grep -F "AGSL ready" out/glass/lens.txt
 sleep 4
 adb shell dumpsys window | grep 'mCurrentFocus=' | grep -F "$pkg"
 drag_tab(){
-    adb shell settings put system pointer_location 1
     adb shell input touchscreen swipe "$1" 1640 "$2" 1640 1800 &
     local gesture=$!
     sleep 1
     adb exec-out screencap -p >"out/glass/$3.png"
     wait "$gesture"
-    adb shell settings put system pointer_location 0
 }
 drag_tab 184 504 dragging
 capture library
-adb shell input swipe 180 1494 210 644 880
+adb shell input swipe 156 1480 156 746 520
 capture player
-adb shell input swipe 370 450 356 1344 710
+adb shell input swipe 370 450 370 1344 520
 capture closed
 drag_tab 504 184 returning
 capture returned
+adb shell input tap 148 1480
+capture tappedPlayer
+adb shell input keyevent 4
+capture tappedHome
 adb logcat -b crash -d >out/glass/crash.txt
 if grep -F "$pkg" out/glass/crash.txt; then exit 1; fi
 # Exercise the same tab with a tap for a reference independent of the drag handler.

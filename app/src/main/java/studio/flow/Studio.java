@@ -218,29 +218,20 @@ final class Studio {
         for (int i = 0; i < 5; i++) g.fill(x + i * 4.6f, y - lengths[i] * .5f, 2.6f, lengths[i], 1.3f, col);
     }
 
-    int blendedSky(int fallbackTone) {
-        int n = lib.deck.size();
-        if (!player && n > 1 && !Float.isNaN(deckPos)) {
-            int base = (int) Math.floor(deckPos);
-            float frac = deckPos - base;
-            int a = artIndex(lib.songs.get(lib.deck.get(wrapIndex(base, n))));
-            int b = artIndex(lib.songs.get(lib.deck.get(wrapIndex(base + 1, n))));
-            return Spring.lerpColor(SKY[a], SKY[b], Spring.clamp(frac, 0f, 1f));
-        }
-        return bgMix >= 0.995f ? (adaptiveTone?bgTo:SKY[fallbackTone]) : Spring.lerpColor(bgFrom, bgTo, bgMix);
+    private int palette(int[] colors,int tone,int from,int to) {
+        int n=lib.deck.size();
+        int target=adaptiveTone?to:colors[tone];
+        int playingColor=Spring.lerpColor(from,target,bgMix);
+        if(n==0)return playingColor;
+        float pos=resolvedDeckPos(n);
+        int base=(int)Math.floor(pos);
+        int a=artIndex(lib.songs.get(lib.deck.get(wrapIndex(base,n))));
+        int b=artIndex(lib.songs.get(lib.deck.get(wrapIndex(base+1,n))));
+        int homeColor=Spring.lerpColor(colors[a],colors[b],pos-base);
+        return Spring.lerpColor(homeColor,playingColor,resolvedPlayer());
     }
-
-    int blendedGlow(int fallbackTone) {
-        int n = lib.deck.size();
-        if (!player && n > 1 && !Float.isNaN(deckPos)) {
-            int base = (int) Math.floor(deckPos);
-            float frac = deckPos - base;
-            int a = artIndex(lib.songs.get(lib.deck.get(wrapIndex(base, n))));
-            int b = artIndex(lib.songs.get(lib.deck.get(wrapIndex(base + 1, n))));
-            return Spring.lerpColor(GLOW[a], GLOW[b], Spring.clamp(frac, 0f, 1f));
-        }
-        return bgMix >= 0.995f ? (adaptiveTone?glowTo:GLOW[fallbackTone]) : Spring.lerpColor(glowFrom, glowTo, bgMix);
-    }
+    int blendedSky(int tone){return palette(SKY,tone,bgFrom,bgTo);}
+    int blendedGlow(int tone){return palette(GLOW,tone,glowFrom,glowTo);}
 
     float fullCoverSize() {
         float available = nav + 60 - top;
@@ -251,7 +242,7 @@ final class Studio {
         g = brush; w = width; h = height; top = head; upper = 0; lower = h; hits.clear();
         nav = h - foot - 70; mini = nav - 71;
         int n = lib.deck.size();
-        int tone = player ? artIndex(lib.now()) : artIndex(lib.songs.get(lib.deck.get(wrapIndex(index, n))));
+        int tone = artIndex(lib.now());
         int bgTop = tab == 0 ? blendedSky(tone) : Theme.BG_VOID;
         int bgGlow = blendedGlow(tone);
 
@@ -261,8 +252,8 @@ final class Studio {
         float pRaw = rawPlayer();
         float pOpen = Spring.clamp(pRaw, 0f, 1.06f);
         float closeRecoil = pRaw < 0f ? Math.max(-0.08f, pRaw) : 0f;
-        lens=!frosted&&w<=h&&pOpen<.48f&&g.beginDock(w,h,mini);
-        if(pOpen<.995f){
+        lens=!frosted&&w<=h&&pOpen<.9995f&&g.beginDock(w,h,mini);
+        if(pOpen<.9995f){
         g.gradient(0, 0, w, h, 0, Spring.lerpColor(Theme.BG_VOID, bgTop, 0.80f), Theme.BG_VOID);
         if (tab == 0) {
             g.glow(w * .24f, top + 120, w * .92f, Spring.withAlpha(bgGlow, 0.20f));
@@ -271,10 +262,10 @@ final class Studio {
         }
 
 
-        if (pOpen < 0.995f && w<=h) {
+        if (pOpen < .9995f && w<=h) {
             float bgScale = 1f - Math.min(0.03f, pOpen * 0.03f);
             g.save();
-            if (pOpen > 0.005f) g.scale(bgScale, bgScale, w / 2, h / 2);
+            if (pOpen > .0005f) g.scale(bgScale, bgScale, w / 2, h / 2);
             lower=mini;
             if (tab == 0) home();
             else if (tab == 3) devices();
@@ -288,8 +279,8 @@ final class Studio {
             dock(foot, 1f - Spring.clamp(pOpen * 2.2f, 0f, 1f), closeRecoil);
         }
         if(w>h){hits.clear();widePlayer();}
-        else if (pOpen > 0.005f) {
-            if (pOpen >= 0.995f) {
+        else if (pOpen > .0005f) {
+            if (pOpen >= .9995f) {
                 hits.clear();
                 scene.full();
             } else {
@@ -334,14 +325,18 @@ final class Studio {
         // 使用柔和环境色晕影，彻底消除展开瞬间封面下方与面板背面的纯黑硬块
         softShadow(cx, cy, cw, ch, cr, Theme.COVER_GLOW[tone], 0.45f * cl * (1f - cl) * 4f);
         g.clip(cx, cy, cw, ch, cr);
-        int topCol = Spring.lerpColor(0xcc1a1c24, Spring.lerpColor(Theme.BG_VOID, blendedSky(tone), 0.90f), cl);
-        int botCol = Spring.lerpColor(0xd80e1017, Theme.BG_VOID, cl);
-        g.gradient(cx, cy, cw, ch, cr, topCol, botCol);
+        // Let the dock remain visible beneath the expanding surface on the first frames.
+        float opacity=Spring.clamp(cl/.26f,0,1);
+        opacity=opacity*opacity*(3-2*opacity);
+        int topCol = Spring.lerpColor(0xff1a1c24, Spring.lerpColor(Theme.BG_VOID, blendedSky(tone), 0.90f), cl);
+        int botCol = Spring.lerpColor(0xff0e1017, Theme.BG_VOID, cl);
+        g.gradient(cx, cy, cw, ch, cr, Spring.withAlpha(topCol,opacity), Spring.withAlpha(botCol,opacity));
         float dxGlow = (float) Math.sin(ambientPhase) * w * .125f;
         float dyGlow = (float) Math.cos(ambientPhase * 0.7f) * h * .06f;
         g.glow(cx + cw * .22f + dxGlow, cy + ch * .28f + dyGlow, cw * .90f, Spring.withAlpha(blendedGlow(tone), 0.39f * cl));
         g.glow(cx + cw * .88f - dxGlow, cy + ch * .57f - dyGlow, cw * .74f, Spring.withAlpha(blendedGlow(tone), 0.34f * cl));
 
+        g.glow(cx+cw*.34f-dxGlow,cy+ch*.87f,cw*.61f,Spring.withAlpha(Theme.COVER_ACCENT[(tone+3)%4],.075f*cl));
         float ctrlAlpha = Spring.clamp((cl - 0.30f) / 0.70f, 0f, 1f);
         if (ctrlAlpha > 0.02f) {
             g.saveAlpha(cx, cy, cw, ch, ctrlAlpha);
@@ -495,7 +490,7 @@ final class Studio {
         if (out >= 0.96f) return;
         Song s = lib.songs.get(id);
         float backLevel = Math.max(0f, effLevel);
-        float outEase = 1f - (float) Math.pow(1f - out, 1.55);
+        float outEase = out * out * (3f - 2f * out);
 
         float a = coverW - backLevel * 11f;
         float b = coverH - backLevel * 28f;
@@ -505,16 +500,17 @@ final class Studio {
 
         float sc = 1f - out * 0.06f;
         float rot = backLevel * 2.2f - out * 12f;
-        if (applyPress && effLevel <= 0.02f) {
-            sc *= cardScale;
-            rot += cardTilt * (1f - out * 0.4f);
+        float influence = Spring.clamp(1f-Math.abs(effLevel),0,1);
+        if (influence>0) {
+            sc *= Spring.lerp(1f,cardScale,influence);
+            rot += cardTilt * influence;
         }
 
         g.save();
         if (Math.abs(sc - 1f) > 0.001f) g.scale(sc, sc, cx, cy);
         if (Math.abs(rot) > 0.02f) g.rotate(rot, cx, cy);
 
-        float shadowLift = (applyPress && cardScale < 0.99f) ? 0.55f : 0.95f;
+        float shadowLift = .95f - .4f*influence*Spring.clamp((1-cardScale)*32,0,1);
         softShadow(x, v, a, b, 22, Theme.COVER_GLOW[artIndex(s)], shadowLift);
         g.art(s.art, x, v, a, b, 22);
         if (backLevel > 0.01f) {
@@ -570,7 +566,7 @@ final class Studio {
             g.save(); g.clip(18, mini + 4, w - 164, 52, 16);
             if (slideAlpha < 0.98f) g.saveAlpha(18, mini + 4, w - 164, 52, slideAlpha);
             g.translate(slidePx, 0);
-            if(rawPlayer()<=.005f)g.art(s.art, 22, y - 22, 44, 44, 18);
+            if(rawPlayer()<=.0005f)g.art(s.art, 22, y - 22, 44, 44, 18);
             left(s.name, 78, y - 9, 14.5f, true, Theme.TEXT_PRIMARY, w - 210);
             left(s.artist, 78, y + 11, 11.5f, false, Theme.TEXT_SECONDARY, w - 210);
             if (slideAlpha < 0.98f) g.restore();
@@ -819,6 +815,111 @@ final class Studio {
         return out;
     }
 
+    // Stable section numbers keep each fold independent of login state and filtering.
+    final ArrayList<RemotePlaylist> qqSubscribed = new ArrayList<>();
+    int playlistPlatform, foldedPlaylists;
+    private static final String[] PLATFORMS={"全部","本机","网易云","QQ 音乐"};
+    private static final String[] GROUPS={"本机 · 自建","网易云 · 我创建","网易云 · 我收藏","QQ 音乐 · 我创建","QQ 音乐 · 我收藏"};
+    private static final String[] GROUP_KEYS={"","nc","ns","qq","qs"};
+    private List<RemotePlaylist> groupLists(int group){
+        switch(group){
+            case 1:return neteaseCreated;
+            case 2:return neteaseSubscribed;
+            case 3:return qqPlaylists;
+            default:return qqSubscribed;
+        }
+    }
+    private boolean bound(int group){return group==0||(group<=2?neteaseBound:qqBound);}
+    private int groupCount(int group){
+        if(group==0)return lib.playlists.size();
+        return bound(group)?groupLists(group).size():0;
+    }
+    private boolean expanded(int group){return (foldedPlaylists&(1<<group))==0;}
+    private float groupHeight(int group){
+        int platform=group==0?1:group<=2?2:3;
+        if(playlistPlatform!=0&&platform!=playlistPlatform)return 0;
+        if((group==2||group==4)&&!bound(group))return 0;
+        return 44+(expanded(group)?Math.max(52,groupCount(group)*64f)+8:0);
+    }
+    private void playlistBrowser(float y){
+        float cell=(w-40)/4;
+        for(int i=0;i<PLATFORMS.length;i++){
+            float x=20+i*cell;
+            boolean active=playlistPlatform==i;
+            if(active)g.fill(x+2,y+1,cell-4,32,16,Spring.withAlpha(accent(),.15f));
+            center(PLATFORMS[i],x+cell/2,y+17,13,active,active?accent():Theme.TEXT_SECONDARY,cell-6);
+            hit(x,y-4,cell,42,"plPlatform:"+i,PLATFORMS[i]);
+        }
+        y+=42;
+        float total=0;
+        for(int i=0;i<GROUPS.length;i++)total+=groupHeight(i);
+        maxScroll=Math.max(0,y+total+16-mini);
+        scroll=Math.min(scroll,maxScroll);
+        float curY=y-scroll+overscrollY;
+        upper=y;g.save();g.clip(0,y,w,Math.max(1,contentBottom()-y),0);
+        for(int group=0;group<GROUPS.length;group++){
+            float height=groupHeight(group);
+            if(height==0)continue;
+            float header=curY;
+            curY+=height;
+            if(curY<=upper||header>=contentBottom())continue;
+            int count=groupCount(group);
+            boolean open=expanded(group);
+            boolean action=group==0||group==1||group==3;
+            if(header+44>upper){
+                String label=GROUPS[group]+(bound(group)?"  "+count:"");
+                icon(open?DOWN:RIGHT,33,header+22,13,2,Theme.TEXT_SECONDARY);
+                left(label,49,header+22,13,true,Theme.TEXT_PRIMARY,w-(action?142:72));
+                hit(20,header,w-(action?110:40),44,"plFold:"+group,(open?"收起":"展开")+label);
+                if(action){
+                    String title=group==0?"新建":!bound(group)?"绑定":extLoading?"同步中":"刷新";
+                    right(title,w-25,header+22,13,true,accent(),66);
+                    hit(w-90,header,70,44,group==0?"newPlaylist":bound(group)?"refreshExtPl":"accounts",title);
+                }
+            }
+            if(!open)continue;
+            float base=header+44;
+            if(count==0){
+                String msg=group==0?"新建歌单，收进喜欢的歌曲":!bound(group)?"绑定账号后同步歌单":
+                    extLoading?"正在同步歌单…":group%2==0?"暂未收到收藏歌单":"暂未收到创建的歌单";
+                glass(20,base,w-40,52,18,Theme.SURFACE_CARD,0x0c141418,false);
+                center(msg,w/2,base+26,13,false,Theme.TEXT_SECONDARY,w-64);
+                if(group==0||!bound(group))hit(20,base,w-40,52,group==0?"newPlaylist":"accounts",msg);
+                continue;
+            }
+            // Keep canvas coordinates bounded even for thousands of rows.
+            float start=Math.max(upper-24,base), end=Math.min(contentBottom()+24,base+count*64f);
+            if(end<=start)continue;
+            glass(20,start,w-40,end-start,20,Theme.SURFACE_CARD,0x0c141418,false);
+            for(int i=Math.max(0,(int)((upper-base)/64));i<count&&base+i*64<contentBottom();i++){
+                float rowY=base+i*64f;
+                if(group==0){
+                    Playlist p = lib.playlists.get(i);
+                    String coverUrl = "";
+                    int localArt = Integer.MIN_VALUE;
+                    if (!p.songIds.isEmpty()) {
+                        int firstId = p.songIds.get(0);
+                        if (firstId >= 0 && firstId < lib.songs.size()) {
+                            Song firstSong = lib.songs.get(firstId);
+                            if (firstSong.art >= 0) localArt = firstSong.art;
+                            else if (firstSong.coverUrl != null && !firstSong.coverUrl.isEmpty()) coverUrl = firstSong.coverUrl;
+                            else {localArt=-1-firstId;if(coverHook!=null)coverHook.needSong(firstId);}
+                        }
+                    }
+                    groupedPlaylistRow(LIB, 0xff2b364a, coverUrl, localArt, p.name, p.songIds.size() + " 首  ·  自建歌单",
+                        "pl:" + p.id, rowY, i < lib.playlists.size() - 1);
+                }else{
+                    RemotePlaylist rp=groupLists(group).get(i);
+                    String sub=(rp.trackCount>0?rp.trackCount+" 首":"曲数未知");
+                    if(rp.subscribed&&!rp.creator.isEmpty())sub+="  ·  "+rp.creator;
+                    groupedPlaylistRow(MUSIC,group<3?0xff5a2430:0xff1c4a3a,rp.coverUrl,Integer.MIN_VALUE,
+                        rp.name,sub,"extPl:"+GROUP_KEYS[group]+":"+i,rowY,i<count-1);
+                }
+            }
+        }
+        g.restore();upper=0;
+    }
+
     void browse() {
         header(TABS[tab], false);
         float y = top + 68;
@@ -881,104 +982,7 @@ final class Studio {
         y += 56;
 
         if (filter == 2) {
-            // Apple Inset Grouped 歌单分组总览
-            upper = y; g.save(); g.clip(0, y, w, Math.max(1, contentBottom() - y), 0);
-            float localH = lib.playlists.isEmpty() ? 56 : lib.playlists.size() * 64f;
-            float neMyH = !neteaseBound ? 56 : (neteaseCreated.isEmpty() ? 52 : neteaseCreated.size() * 64f);
-            float neSubH = (neteaseBound && !neteaseSubscribed.isEmpty()) ? (32 + neteaseSubscribed.size() * 64f) : 0;
-            float qqH = !qqBound ? 52 : (qqPlaylists.isEmpty() ? 52 : qqPlaylists.size() * 64f);
-            float totalH = 30 + localH + 38 + neMyH + neSubH + 38 + qqH + 28;
-            maxScroll = Math.max(0, totalH + y - mini + 20);
-            float curY = y - Math.min(scroll, maxScroll) + overscrollY;
-
-            // 分组 1：本软件自建歌单
-            left("我的自建歌单", 24, curY + 12, 12.5f, true, Theme.TEXT_SECONDARY, w - 130);
-            right("新建", w - 24, curY + 12, 12.5f, true, accent(), 64);
-            hit(w - 88, curY - 6, 74, 34, "newPlaylist", "新建歌单");
-            curY += 28;
-            glass(20, curY, w - 40, localH, 20, Theme.SURFACE_CARD, 0x0c141418, false);
-            if (lib.playlists.isEmpty()) {
-                center("点右上角「新建」或「＋」创建歌单", w / 2, curY + 28, 13, false, Theme.TEXT_TERTIARY, w - 60);
-                hit(20, curY, w - 40, 56, "newPlaylist", "新建歌单");
-            } else {
-                for (int i=Math.max(0,(int)((upper-curY)/64)); i<lib.playlists.size()&&curY+i*64<contentBottom(); i++) {
-                    Playlist p = lib.playlists.get(i);
-                    String coverUrl = "";
-                    int localArt = Integer.MIN_VALUE;
-                    if (!p.songIds.isEmpty()) {
-                        int firstId = p.songIds.get(0);
-                        if (firstId >= 0 && firstId < lib.songs.size()) {
-                            Song firstSong = lib.songs.get(firstId);
-                            if (firstSong.art >= 0) localArt = firstSong.art;
-                            else if (firstSong.coverUrl != null && !firstSong.coverUrl.isEmpty()) coverUrl = firstSong.coverUrl;
-                            else {localArt=-1-firstId;if(coverHook!=null)coverHook.needSong(firstId);}
-                        }
-                    }
-                    groupedPlaylistRow(LIB, 0xff2b364a, coverUrl, localArt, p.name, p.songIds.size() + " 首  ·  自建歌单",
-                        "pl:" + p.id, curY + i * 64f, i < lib.playlists.size() - 1);
-                }
-            }
-            curY += localH + 20;
-
-            // 分组 2：网易云音乐歌单（我创建 + 我收藏）
-            left("网易云 · 我的歌单", 24, curY + 10, 12.5f, true, Theme.TEXT_SECONDARY, w - 120);
-            right(neteaseBound ? (extLoading ? "同步中" : "刷新") : "去绑定", w - 24, curY + 10, 12.5f, true, accent(), 72);
-            hit(w - 94, curY - 8, 80, 34, neteaseBound ? "refreshExtPl" : "accounts", neteaseBound ? "刷新外部歌单" : "绑定账号");
-            curY += 26;
-            glass(20, curY, w - 40, neMyH, 20, Theme.SURFACE_CARD, 0x0c141418, false);
-            if (!neteaseBound) {
-                center("绑定网易云账号，同步创建与收藏的歌单", w / 2, curY + 28, 13, false, Theme.TEXT_SECONDARY, w - 60);
-                hit(20, curY, w - 40, 56, "accounts", "绑定网易云账号");
-            } else if (neteaseCreated.isEmpty()) {
-                String msg = extLoading ? "正在读取网易云歌单…" : (extPlaylistStatus.isEmpty() ? "点「刷新」同步歌单" : extPlaylistStatus);
-                center(msg, w / 2, curY + 26, 12.5f, false, Theme.TEXT_TERTIARY, w - 60);
-            } else {
-                for (int i=Math.max(0,(int)((upper-curY)/64)); i<neteaseCreated.size()&&curY+i*64<contentBottom(); i++) {
-                    RemotePlaylist rp = neteaseCreated.get(i);
-                    groupedPlaylistRow(MUSIC, 0xff5a2430, rp.coverUrl, Integer.MIN_VALUE, rp.name, rp.trackCount + " 首  ·  我创建",
-                        "extPl:nc:" + i, curY + i * 64f, i < neteaseCreated.size() - 1);
-                }
-            }
-            curY += neMyH + 16;
-
-            if (neteaseBound && !neteaseSubscribed.isEmpty()) {
-                left("网易云 · 我收藏的歌单", 24, curY + 10, 12.5f, true, Theme.TEXT_SECONDARY, w - 48);
-                curY += 26;
-                float sh = neteaseSubscribed.size() * 64f;
-                glass(20, curY, w - 40, sh, 20, Theme.SURFACE_CARD, 0x0c141418, false);
-                for (int i=Math.max(0,(int)((upper-curY)/64)); i<neteaseSubscribed.size()&&curY+i*64<contentBottom(); i++) {
-                    RemotePlaylist rp = neteaseSubscribed.get(i);
-                    String sub = rp.trackCount + " 首" + (rp.creator.isEmpty() ? "" : "  ·  " + rp.creator);
-                    groupedPlaylistRow(MUSIC, 0xff462332, rp.coverUrl, Integer.MIN_VALUE, rp.name, sub,
-                        "extPl:ns:" + i, curY + i * 64f, i < neteaseSubscribed.size() - 1);
-                }
-                curY += sh + 16;
-            }
-
-            // 分组 3：QQ 音乐歌单
-            left("QQ 音乐歌单", 24, curY + 10, 12.5f, true, Theme.TEXT_SECONDARY, w - 120);
-            if(qqBound){
-                right(extLoading?"同步中":"刷新",w-24,curY+10,12.5f,true,accent(),72);
-                hit(w-94,curY-8,80,34,"refreshExtPl","刷新 QQ 歌单");
-            }else{
-                right("去绑定", w - 24, curY + 10, 12.5f, true, accent(), 72);
-                hit(w - 94, curY - 8, 80, 34, "accounts", "绑定 QQ 音乐账号");
-            }
-            curY += 26;
-            glass(20, curY, w - 40, qqH, 20, Theme.SURFACE_CARD, 0x0c141418, false);
-            if (!qqBound) {
-                center("绑定 QQ 音乐账号后可尝试读取公开歌单", w / 2, curY + 26, 12.5f, false, Theme.TEXT_TERTIARY, w - 60);
-                hit(20, curY, w - 40, 52, "accounts", "绑定 QQ 音乐账号");
-            } else if (qqPlaylists.isEmpty()) {
-                center(extLoading ? "正在读取 QQ 音乐歌单…" : "暂未读取到 QQ 音乐歌单（受接口或隐私限制）", w / 2, curY + 26, 12, false, Theme.TEXT_TERTIARY, w - 60);
-            } else {
-                for (int i=Math.max(0,(int)((upper-curY)/64)); i<qqPlaylists.size()&&curY+i*64<contentBottom(); i++) {
-                    RemotePlaylist rp = qqPlaylists.get(i);
-                    groupedPlaylistRow(MUSIC, 0xff1c4a3a, rp.coverUrl, Integer.MIN_VALUE, rp.name, rp.trackCount + " 首  ·  QQ 音乐",
-                        "extPl:qq:" + i, curY + i * 64f, i < qqPlaylists.size() - 1);
-                }
-            }
-            g.restore(); upper = 0;
+            playlistBrowser(y);
             return;
         }
 

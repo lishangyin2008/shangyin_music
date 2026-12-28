@@ -46,6 +46,24 @@ final class Spring {
         this.damping = 2f * dampingRatio * omega;
     }
 
+    // Keep the remaining distance and the release velocity consistent, including
+    // when a finger stops right at the target or reverses during a transition.
+    void settleCard(int card, float speed) {
+        setResponse(.39f, 1f);
+        setTarget(card);
+        float remaining = card - value;
+        float limit = Math.min(7f, 12f * Math.abs(remaining));
+        velocity = speed * remaining > 0 ? clamp(speed, -limit, limit) : 0;
+    }
+
+    void settlePlayer(boolean open) {
+        float next = open ? 1 : 0;
+        setResponse(open ? .56f : .51f, 1f);
+        float limit = 9f * Math.abs(next - value);
+        velocity = clamp(velocity, -limit, limit);
+        setTarget(next);
+    }
+
     void snap(float v) {
         value = v;
         target = v;

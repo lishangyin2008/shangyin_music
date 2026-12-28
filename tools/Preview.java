@@ -180,7 +180,7 @@ public final class Preview extends Brush {
             ui.tab = 0; ui.filter = 0; ui.lyricsOpen = false; ui.lyricMix = -1f; ui.lyricFocus = 0f; ui.index = 0;
             ui.stage.jump();
             ui.neteaseBound = false; ui.qqBound = false; ui.accountActive = false;
-            ui.neteaseCreated.clear(); ui.neteaseSubscribed.clear(); ui.qqPlaylists.clear();
+            ui.neteaseCreated.clear(); ui.neteaseSubscribed.clear(); ui.qqPlaylists.clear(); ui.qqSubscribed.clear(); ui.playlistPlatform=0; ui.foldedPlaylists=0;
             ui.onlineResults.clear(); ui.query = ""; ui.downloadQueue = new DownloadQueue();
             lib.playlists.clear();
 
@@ -230,6 +230,10 @@ public final class Preview extends Brush {
             }
             if (key.equals("playlists")) {
                 ui.tab = 2; ui.filter = 2;
+                ui.qqBound=true;
+                ui.foldedPlaylists=2;
+                ui.qqPlaylists.add(new RemotePlaylist(OnlineTrack.Platform.QQ,4,"我喜欢","我","",91,false));
+                ui.qqSubscribed.add(new RemotePlaylist(OnlineTrack.Platform.QQ,5,"海岸公路","夏日来信","",36,true));
                 lib.createPlaylist("通勤精选");
                 ui.neteaseBound = true; ui.accountActive = true;
                 ui.neteaseCreated.add(new RemotePlaylist(OnlineTrack.Platform.NETEASE, 1L, "我喜欢的音乐", "我", "", 128, false));

@@ -26,6 +26,34 @@ public final class RemotePlaylist {
         this.subscribed = subscribed;
     }
 
+    public static String qqImage(String raw) {
+        if (raw == null) return "";
+        String url = raw.trim().replace("&amp;", "&");
+        if (url.startsWith("//")) url = "https:" + url;
+        if (url.startsWith("http://")) url = "https://" + url.substring(7);
+        if (!url.startsWith("https://")) return "";
+        try {
+            java.net.URI uri = java.net.URI.create(url);
+            String host = uri.getHost();
+            if (host == null || uri.getUserInfo() != null) return "";
+            host = host.toLowerCase(java.util.Locale.ROOT);
+            for (String domain : new String[]{"qpic.cn", "gtimg.cn", "gtimg.com", "qq.com"}) {
+                if (host.equals(domain) || host.endsWith("." + domain)) return url;
+            }
+        } catch (IllegalArgumentException ignored) {}
+        return "";
+    }
+
+    public void useTrackCover(Iterable<OnlineTrack> batch) {
+        if (!coverUrl.isEmpty()) return;
+        for (OnlineTrack track : batch) {
+            if (track != null && track.coverUrl != null && !track.coverUrl.trim().isEmpty()) {
+                coverUrl = track.coverUrl.trim();
+                return;
+            }
+        }
+    }
+
     public String badge() {
         String p = platform == OnlineTrack.Platform.NETEASE ? "网易云" : "QQ 音乐";
         return p + " · " + (subscribed ? "我收藏" : "我创建");

@@ -16,7 +16,17 @@ mkdir -p "$T/classes" "$T/deps" "$T/dex"
 # 仅解压 jump3r 中纯 Java mp3/mpg 核心类，剔除依赖桌面 javax.sound 的 lowlevel/ 包
 unzip -q app/libs/jump3r-1.0.5.jar -d "$T/deps" -x 'de/sciss/jump3r/lowlevel/*' 'META-INF/*'
 "$BT/aapt2" compile --dir app/src/main/res -o "$T/resources.zip"
-sed 's/<manifest /<manifest package="studio.flow.music" /' app/src/main/AndroidManifest.xml > "$T/AndroidManifest.xml"
+# Only the independent development build gets a separate sandbox and preview version.
+if [[ "$KEY_ALIAS" == androiddebugkey ]]; then
+    source tools/preview-version.sh
+    sed -E -e "s/<manifest /<manifest package=\"$preview_package\" /" \
+        -e "s/android:versionCode=\"[0-9]+\"/android:versionCode=\"$preview_code\"/" \
+        -e "s/android:versionName=\"[^\"]+\"/android:versionName=\"$preview_name\"/" \
+        -e 's/android:label="ShangyinMusic"/android:label="ShangyinMusic 预览"/' \
+        app/src/main/AndroidManifest.xml > "$T/AndroidManifest.xml"
+else
+    sed 's/<manifest /<manifest package="studio.flow.music" /' app/src/main/AndroidManifest.xml > "$T/AndroidManifest.xml"
+fi
 "$BT/aapt2" link -o "$T/flow.apk" -I "$PLAT" -A app/src/main/assets --manifest "$T/AndroidManifest.xml" -0 mp3 "$T/resources.zip"
 mapfile -d '' JAVA_FILES < <(find app/src/main/java -type f -name '*.java' ! -name 'Ncm.java' -print0 | sort -z)
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 -bootclasspath "$PLAT" -classpath "$BT/core-lambda-stubs.jar:$T/deps" -d "$T/classes" "${JAVA_FILES[@]}"
