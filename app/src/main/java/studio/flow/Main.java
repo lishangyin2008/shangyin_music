@@ -60,7 +60,10 @@ public final class Main extends Activity {
     final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName n,IBinder binder){
             media=((Playback.Local)binder).host();lib=media.lib;
-            ui=new Studio(lib);ui.sound=media.rack.profile;canvas=new FlowView(Main.this,ui);
+            ui=new Studio(lib);ui.sound=media.rack.profile;
+            ui.playlistPlatform=Math.max(0,Math.min(3,media.rack.sp.getInt("playlistPlatform",0)));
+            ui.foldedPlaylists=media.rack.sp.getInt("foldedPlaylists",0)&31;
+            canvas=new FlowView(Main.this,ui);
             syncAccountFlag();
             root.removeAllViews();root.addView(canvas);
             media.changed=()->{if(ui.tab==2&&ui.filter==4&&lastCacheRevision!=StreamCache.revision)rebuildOffline();main.removeCallbacks(tick);tick.run();};
@@ -140,7 +143,7 @@ public final class Main extends Activity {
         syncGeneration++;pageGeneration++;searchGen.incrementAndGet();
         stopPages();recentTracks=new Netease.Recent();finished.clear();
         inFlight=null;queueOrigin=null;pendingOrigin=null;
-        ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();ui.qqPlaylists.clear();
+        ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();ui.qqPlaylists.clear();ui.qqSubscribed.clear();
         ui.feed.clear();ui.extLoading=false;ui.extTracksLoading=false;ui.activeExtPlaylist=null;
         ui.onlineResults.clear();ui.pendingOnlineTrack=null;
         if("extPlaylist".equals(ui.sheet)||"onlineAction".equals(ui.sheet))showSheet("");
@@ -165,8 +168,8 @@ public final class Main extends Activity {
                     if(!validSync(generation))return;
                     if(!found.isEmpty()){
                         if(ne){ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();}
-                        else ui.qqPlaylists.clear();
-                        for(RemotePlaylist rp:found)(ne?(rp.subscribed?ui.neteaseSubscribed:ui.neteaseCreated):ui.qqPlaylists).add(rp);
+                        else {ui.qqPlaylists.clear();ui.qqSubscribed.clear();}
+                        for(RemotePlaylist rp:found)(ne?(rp.subscribed?ui.neteaseSubscribed:ui.neteaseCreated):(rp.subscribed?ui.qqSubscribed:ui.qqPlaylists)).add(rp);
                     }else notice((ne?"网易云":"QQ 音乐")+"未返回歌单，请检查登录状态");
                     ui.extLoading=--syncPending>0;
                     ui.extPlaylistStatus=ui.extLoading?"正在同步…":"";
@@ -192,7 +195,7 @@ public final class Main extends Activity {
         int sep=spec.indexOf(':');if(sep<0)return;
         String group=spec.substring(0,sep);int idx;
         try{idx=Integer.parseInt(spec.substring(sep+1));}catch(NumberFormatException ignored){return;}
-        List<RemotePlaylist> src="nc".equals(group)?ui.neteaseCreated:"ns".equals(group)?ui.neteaseSubscribed:"feed".equals(group)?ui.feed:ui.qqPlaylists;
+        List<RemotePlaylist> src="nc".equals(group)?ui.neteaseCreated:"ns".equals(group)?ui.neteaseSubscribed:"feed".equals(group)?ui.feed:"qs".equals(group)?ui.qqSubscribed:ui.qqPlaylists;
         if(idx<0||idx>=src.size())return;
         RemotePlaylist rp=src.get(idx);ui.activeExtPlaylist=rp;
         ui.extTracksLoading=inFlight==rp;showSheet("extPlaylist");
@@ -219,6 +222,7 @@ public final class Main extends Activity {
                         if(generation!=pageGeneration||isDestroyed()||media==null||media.offline())return;
                         if(start==0){rp.tracks.clear();if(queueOrigin==rp)queued=0;}
                         rp.tracks.addAll(batch);rp.trackCount=total;
+                        rp.useTrackCover(batch);
                         if(complete)finished.add(rp);
                         if(queueOrigin==rp)extendQueue(rp);
                         canvas.invalidate();
@@ -757,7 +761,20 @@ public final class Main extends Activity {
                 if(ui.extRetry)loadTracks(ui.activeExtPlaylist);break;
             case "retryLyrics":
                 if(!media.offline()&&!media.lyricsLoading)media.reloadLyrics();break;
-            case "refreshExtPl":loadExternalPlaylists(true);break;
+            case "plPlatform":
+                if(value>=0&&value<=3){
+                    ui.playlistPlatform=value;ui.scroll=0;
+                    sp.edit().putInt("playlistPlatform",value).apply();
+                }break;
+            case "plFold":
+                if(value>=0&&value<5){
+                    ui.foldedPlaylists^=1<<value;
+                    sp.edit().putInt("foldedPlaylists",ui.foldedPlaylists).apply();
+                }break;
+            case "refreshExtPl":
+                if(media.offline())notice("仅本地模式已开启");
+                else loadExternalPlaylists(true);
+                break;
             case "extPl":openExternalPlaylist(arg);break;
             case "moreextTrack":case "extTrack":
                 if(ui.activeExtPlaylist!=null&&value>=0&&value<ui.activeExtPlaylist.tracks.size())

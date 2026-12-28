@@ -6,20 +6,57 @@ import static studio.flow.Icons.*;
 final class PlayerScene {
     private final Studio u;
     PlayerScene(Studio studio){u=studio;}
-    void full() {
-        Song s = u.lib.now();
-        int tone = Studio.artIndex(s);
-        int color = Spring.lerpColor(Theme.BG_VOID, u.blendedSky(tone), 0.90f);
-        u.g.gradient(0, 0, u.w, u.h, 0, color, Theme.BG_VOID);
-        float dxGlow = (float) Math.sin(u.ambientPhase) * u.w*.125f;
-        float dyGlow = (float) Math.cos(u.ambientPhase * 0.7f) * u.h*.06f;
-        u.g.glow(u.w * .22f + dxGlow, u.h * .28f + dyGlow, u.w * .90f, Spring.withAlpha(u.blendedGlow(tone), 0.39f));
-        u.g.glow(u.w*.88f-dxGlow,u.h*.57f-dyGlow,u.w*.74f,Spring.withAlpha(u.blendedGlow(tone),.34f));
-        u.g.glow(u.w*.34f-dxGlow,u.h*.87f,u.w*.61f,Spring.withAlpha(Theme.COVER_ACCENT[(tone+3)%4],.075f));
-        fullControlsOnly(s, true);
+    // One artwork pass for both in-flight and resting frames. Change the
+    // clipping window, never the aspect ratio of the picture inside it.
+    void artwork(Song s,float p,float swell) {
+        float mix=u.lyricAmount(), zen=u.lyricFocusAmount()*mix;
+        float size=u.fullCoverSize(), breath=Spring.lerp(u.resolvedCoverBreath(),1,mix);
+        float slide=Math.abs(u.trackSlide)<.005f?0:u.trackSlide;
+        float scale=1-Math.min(.10f,Math.abs(slide)*.10f)*p;
+        float alpha=(1-zen*p)*Spring.clamp(1-Math.abs(slide)*.78f,.2f,1);
+        if(alpha<=0)return;
+        float cx=Spring.lerp(44,Spring.lerp(u.w/2,52,mix),p+.15f*swell)
+                +slide*Spring.lerp(92,u.w*.62f,p);
+        float cy=Spring.lerp(u.mini+30,Spring.lerp(u.top+72+size/2,u.top+87-14*zen,mix),p)
+                -Math.min(38,u.h*.046f)*swell;
+        float a=Spring.lerp(44,Spring.lerp(size,48,mix)*breath*scale,p);
+        float vinyl=u.sound.vinyl?Studio.ramp(.16f,.84f,p)*(1-mix):0;
+        float stretch=swell*(1-vinyl);
+        float w=a*(1-.055f*stretch), h=a*(1+.081f*stretch);
+        float x=cx-w/2, y=cy-h/2;
+        float radius=Spring.lerp(18,20-10*mix,p)+stretch*Math.min(25,a*.15f);
+        radius=Spring.lerp(Math.min(w/2,radius),w/2,vinyl);
+        u.g.saveAlpha(0,y-40,u.w,h+90,alpha);
+        u.g.rotate(-3.4f*stretch,cx,cy);
+        u.softShadow(x,y,w,h,radius,Theme.COVER_GLOW[Studio.artIndex(s)],p*(1-mix*.55f));
+        if(vinyl>0){
+            u.g.fill(x,y,w,h,radius,0xff121319);
+            float margin=.18f*w*vinyl;
+            for(int j=1;j<=15;j++){
+                float d=j*margin/16;
+                u.g.edge(x+d,y+d,w-2*d,h-2*d,radius-d,.84f,Spring.withAlpha(0x18ffffff,vinyl));
+            }
+            // Fade the rotating label through an upright crop instead of
+            // rewinding an arbitrary number of degrees on collapse.
+            float label=Studio.ramp(.32f,.97f,vinyl);
+            float ww=w-2*margin, hh=h-2*margin;
+            if(label<1)u.g.art(s.art,x+margin,y+margin,ww,hh,radius-margin);
+            if(label>0){
+                u.g.saveAlpha(x,y,w,h,label);
+                u.g.rotate(u.spin,cx,cy);
+                u.g.art(s.art,cx-ww/2,cy-ww/2,ww,ww,ww/2);
+                u.g.restore();
+            }
+            float hole=6*vinyl;
+            u.g.fill(cx-hole,cy-hole,2*hole,2*hole,hole,Spring.withAlpha(0xff0b0d11,vinyl));
+        }else u.g.art(s.art,x,y,w,h,radius);
+        u.g.edgeDiag(x+.35f,y+.35f,w-.7f,h-.7f,radius,.7f,
+            Spring.withAlpha(0x36ffffff,p),Spring.withAlpha(0x0affffff,p));
+        u.g.restore();
+        if(p>.94f&&zen<.7f)u.hit(x,y,w,h,"toggleLyrics",u.lyricsOpen?"切回封面":"显示歌词");
     }
 
-    void fullControlsOnly(Song s, boolean drawCover) {
+    void controls(Song s,float rise) {
         float header = u.top + 28;
         int acc = u.accent();
         float mix = u.lyricAmount();
@@ -27,10 +64,10 @@ final class PlayerScene {
         float ctrlAlpha = Spring.clamp(1f - zen, 0f, 1f);
 
         float available = u.nav + 60 - u.top;
-        float a = u.fullCoverSize(), x = (u.w - a) / 2, y = u.top + 72;
+        float a = u.fullCoverSize(), y = u.top + 72;
         u.seekStart = 30; u.seekEnd = u.w - 30;
         float gap = Math.max(0, available - a - 419);
-        u.seekY = Math.min(u.nav - 124, y + a + 143 + gap * .42f);
+        u.seekY = Math.min(u.nav - 124, y + a + 143 + gap * .42f) + rise;
 
         if (ctrlAlpha > 0.02f) {
             boolean useTopAlpha = ctrlAlpha < 0.99f;
@@ -67,48 +104,6 @@ final class PlayerScene {
                 u.hit(0, 0, u.w, u.h, "wakeLyrics", "显示控制");
             }
         }
-        if (drawCover && ctrlAlpha > 0.02f) {
-            float original = a;
-            a = Spring.lerp(a, 48, mix);
-            x = Spring.lerp(x, 28, mix);
-            y = Spring.lerp(y, u.top + 63 - 14f * zen, mix);
-            float breath = Spring.lerp(u.resolvedCoverBreath(), 1, mix);
-            float cleanSlide = Math.abs(u.trackSlide) < 0.005f ? 0f : u.trackSlide;
-            float slidePx = cleanSlide * u.w * 0.62f;
-            float slideAlpha = Spring.clamp(1f - Math.abs(cleanSlide) * 0.78f, 0.20f, 1f) * ctrlAlpha;
-            float slideScale = 1f - Math.min(0.10f, Math.abs(cleanSlide) * 0.10f);
-            float acx = x + a / 2, acy = y + a / 2;
-            u.g.save();
-            if (slideAlpha < 0.98f) u.g.saveAlpha(0, y - 28, u.w, a + 62, slideAlpha);
-            u.g.translate(slidePx, 0);
-            u.g.scale(breath * slideScale, breath * slideScale, acx, acy);
-            float radius = 20 - 10 * mix;
-            // 柔和环境色多层弥散阴影（彻底消除纯黑硬边矩形及小封面下巴残留）
-            int tone = Studio.artIndex(s);
-            u.softShadow(x, y, a, a, u.sound.vinyl && mix < .995f ? Spring.lerp(a / 2, 10, mix) : radius,
-                Theme.COVER_GLOW[tone], (1f - mix * 0.55f) * (0.72f + 0.28f * breath));
-            if (u.sound.vinyl && mix < .995f) {
-                radius = Spring.lerp(a / 2, 10, mix);
-                u.g.fill(x, y, a, a, radius, 0xff121319);
-                float r = a * .50f;
-                for (int j = 0; j < 15; j++) {
-                    float d = (j + 1) * a * .011f;
-                    u.g.edge(x + d, y + d, a - 2 * d, a - 2 * d, r - d, .84f, 0x18ffffff);
-                }
-                float margin = .18f * a * (1 - mix);
-                u.g.save(); u.g.rotate(u.spin * (1 - mix), acx, acy);
-                u.g.art(s.art, x + margin, y + margin, a - margin * 2, a - margin * 2, radius - margin); u.g.restore();
-                u.g.fill(acx - 6, acy - 6, 12, 12, 6, Spring.withAlpha(0xff0b0d11, 1 - mix));
-            } else {
-                u.g.art(s.art, x, y, a, a, radius);
-            }
-            u.g.edgeDiag(x + .35f, y + .35f, a - .7f, a - .7f, radius, 0.7f, 0x36ffffff, 0x0affffff);
-            if (slideAlpha < 0.98f) u.g.restore();
-            u.g.restore();
-            if (zen < 0.7f) u.hit(x, y, a, a, "toggleLyrics", u.lyricsOpen ? "切回封面" : "显示歌词");
-            a = original;
-        }
-
         // 沉浸全屏歌词下保留极细微进度丝线，避免丢失当前播放感知
         if (zen > 0.45f) {
             float fp = Spring.clamp(u.position / (float) Math.max(1, u.length), 0, 1);

@@ -46,7 +46,31 @@ final class Spring {
         this.damping = 2f * dampingRatio * omega;
     }
 
+    // Keep the remaining distance and the release velocity consistent, including
+    // when a finger stops right at the target or reverses during a transition.
+    void settleCard(int card, float speed) {
+        setResponse(.39f, 1f);
+        setTarget(card);
+        float remaining = card - value;
+        float limit = Math.min(7f, 12f * Math.abs(remaining));
+        velocity = speed * remaining > 0 ? clamp(speed, -limit, limit) : 0;
+    }
+
+    // Bounded Hermite travel. Repeated UI syncs must not restart the clock.
+    private float travel, elapsed, origin, initialSlope;
+    void settlePlayer(boolean open) {
+        float next = open ? 1 : 0;
+        if (travel > 0 && target == next) return;
+        if (next == value) { snap(next); return; }
+        origin = value;
+        target = next;
+        elapsed = 0;
+        travel = (open ? .34f : .30f) * (.35f + .65f * (float)Math.sqrt(Math.abs(next - origin)));
+        initialSlope = clamp(velocity * travel / (next - origin), 0, 2.6f);
+    }
+
     void snap(float v) {
+        travel = 0;
         value = v;
         target = v;
         velocity = 0f;
@@ -66,13 +90,22 @@ final class Spring {
     }
 
     boolean settled() {
-        return Math.abs(value - target) <= eps && Math.abs(velocity) <= eps * 1.5f;
+        return travel == 0 && Math.abs(value - target) <= eps && Math.abs(velocity) <= eps * 1.5f;
     }
 
     /** 推进弹簧 dt 秒；返回 true 表示仍在运动。 */
     boolean step(float dt) {
         if (dt <= 0f) return !settled();
         float remaining = Math.min(dt, 0.04f);
+        if (travel > 0) {
+            elapsed += remaining;
+            if (elapsed >= travel - .000001f) { snap(target); return false; }
+            float t = elapsed / travel, inv = 1 - t;
+            float q = t*t*(3 - 2*t) + initialSlope*t*inv*inv;
+            value = lerp(origin, target, q);
+            velocity = (target - origin) * inv * (6*t + initialSlope*(1 - 3*t)) / travel;
+            return true;
+        }
         final float maxStep = 1f / 360f;
         while (remaining > 0f) {
             float h = Math.min(remaining, maxStep);
