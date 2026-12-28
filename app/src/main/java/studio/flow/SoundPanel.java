@@ -61,7 +61,7 @@ final class SoundPanel {
         y+=22;
         u.glass(20,y,w-40,250,20,SURFACE_CARD,0x0bffffff);
         u.toggleRow(20,y,w-40,"动态音量均衡",p.autoLevel,"audioLevel",true);
-        u.toggleRow(20,y+50,w-40,"本地连播预载",p.gapless,"audioGap",true);
+        u.toggleRow(20,y+50,w-40,"下一首预载 · 在线会用流量",p.gapless,"audioGap",true);
         u.toggleRow(20,y+100,w-40,"切歌淡入",p.fade,"audioFade",true);
         u.toggleRow(20,y+150,w-40,"黑胶唱片",p.vinyl,"audioVinyl",true);
         u.toggleRow(20,y+200,w-40,"减少动态效果",p.reduceMotion,"audioMotion",false);

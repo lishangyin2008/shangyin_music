@@ -49,6 +49,18 @@ final class QualityPlan {
         return choices;
     }
 
+    // Speculate only on an equally ranked platform. Never race down a quality ladder.
+    static Choice peer(Choice first,Iterable<Choice> remaining){
+        if(first.provider==0)return null;
+        for(Choice c:remaining){
+            if(c.provider==0||c.quality!=first.quality)return null;
+            if(c.provider!=first.provider)return c;
+        }
+        return null;
+    }
+    static boolean mayWarm(boolean online,int mode,int queueSize,boolean enabled,int remainingMs){
+        return online&&enabled&&mode==0&&queueSize>1&&remainingMs>0&&remainingMs<=18000;
+    }
     static boolean complete(int actual,int expected){
         if(actual<=0)return false;
         if(expected<=0)return true;

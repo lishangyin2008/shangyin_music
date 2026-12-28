@@ -18,6 +18,12 @@ final class NetworkGate {
     static final class Scope {
         final long id=epoch;
         volatile boolean cancelled;
+        interface IO<T>{ T run()throws IOException; }
+        <T>T io(IO<T> job)throws IOException{
+            Scope old=group.get();group.set(this);
+            try{check();return job.run();}
+            finally{if(old==null)group.remove();else group.set(old);}
+        }
         Runnable wrap(Runnable job){
             return ()->{
                 Scope old=group.get();

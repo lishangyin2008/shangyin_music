@@ -145,7 +145,7 @@ public final class Playback extends Service {
         CatalogDb.get(this).save(lib,structure);
     }
     private final Runnable heartbeat=new Runnable(){
-        public void run(){if(playing){log.sample(pos(),false);checkpoint(false);refresh();main.postDelayed(this,5000);}}
+        public void run(){if(playing){if(!switching)handoff.preload();log.sample(pos(),false);checkpoint(false);refresh();main.postDelayed(this,5000);}}
     };
     boolean isPlaying(){return playing||requested;}
     int duration(){
@@ -164,7 +164,7 @@ public final class Playback extends Service {
         lib.resumeMs=pendingSeek;CatalogDb.get(this).save(lib,false);
         if(session.isActive())publish();else refresh();
     }
-    void next(int by){play(lib.adjacent(by));}
+    void next(int by){if(by==1&&handoff.takeOnline())return;play(lib.adjacent(by));}
     void toggle(){if(isPlaying())pause();else resume();}
     private void resume(){
         interrupted=false;
@@ -242,7 +242,7 @@ public final class Playback extends Service {
         MediaPlayer old=player;
         boolean run=isPlaying();
         usb.reset();
-        if(old!=null){if(playing)log.sample(pos(),true);old.setOnCompletionListener(null);old.release();}
+        if(old!=null){if(playing)log.sample(pos(),true);old.setOnCompletionListener(null);handoff.releaseActive(old);}
         player=mp;seekUntil=0;ready=true;playing=false;requested=run;failed=0;
         usb.observe(mp);usingCache=c.index==-100;
         online=c.provider!=0;lib.activeFile=Math.max(0,c.index);
@@ -291,6 +291,7 @@ public final class Playback extends Service {
     }
     private void warmNext(){
         if(dead||!playing||offline()||lib.mode!=0||lib.queue.size()<2)return;
+        if(!switching)handoff.preload();
         Song next=lib.songs.get(lib.adjacent(1));
         if(next==lib.now()||next.demo())return;
         CoverLoader.requestSongCover(next);
@@ -446,7 +447,7 @@ public final class Playback extends Service {
         log.sample(pos(),true);usb.reset();usingCache=false;
         main.removeCallbacks(heartbeat);seekUntil=0;
         ready=false;playing=false;
-        MediaPlayer prior=player;player=null;if(prior!=null)try{prior.release();}catch(Exception ignored){}
+        MediaPlayer prior=player;player=null;if(prior!=null)handoff.releaseActive(prior);
         online=false;rack.detach();
     }
     private void finishPlayback(){
@@ -493,7 +494,7 @@ public final class Playback extends Service {
         dead=true;stopLyric();stopWarm();changed=null;CoverLoader.detach(coverNotify);downloads.close();lyricWork.shutdownNow();maintenance.shutdownNow();
         try{unregisterReceiver(unplug);}catch(IllegalArgumentException ignored){}
         if(hasFocus)manager.abandonAudioFocusRequest(focus);
-        ++playToken;checkpoint(false);handoff.close();main.removeCallbacksAndMessages(null);releasePlayer();session.release();getSystemService(NotificationManager.class).cancel(NOTE);
+        ++playToken;checkpoint(false);handoff.cancel();releasePlayer();handoff.close();main.removeCallbacksAndMessages(null);session.release();getSystemService(NotificationManager.class).cancel(NOTE);
         super.onDestroy();
     }
 }
