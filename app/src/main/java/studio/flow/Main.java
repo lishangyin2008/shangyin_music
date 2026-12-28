@@ -604,8 +604,7 @@ public final class Main extends Activity {
             main.post(()->{
                 preparingMix=false;
                 if(isDestroyed()||isFinishing()||media==null||ui.fusion.revision!=draft.selectionRevision)return;
-                String summary=draft.name+"
-新增 "+draft.added.size()+" · 重复 "+draft.duplicates+
+                String summary=draft.name+"\n新增 "+draft.added.size()+" · 重复 "+draft.duplicates+
                     " · 跳过 "+draft.invalid+" · 会员标记 "+draft.restricted;
                 android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
                     .setTitle(summary).setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,draft.lines){
