@@ -200,6 +200,17 @@ final class FlowView extends View {
     }
 
     private final Runnable ambientTick=this::wakePlayer;
+    private final Spring wideFade=Spring.fromResponse(1,.42f,1f,.003f);
+    private boolean wideActive;
+    private final Runnable hideWide=()->{
+        if(wideActive&&!touchDown){wideFade.setTarget(0);ensureAnimating();}
+    };
+    private void resetWide(){
+        removeCallbacks(hideWide);
+        wideFade.setTarget(1);
+        if(wideActive){postDelayed(hideWide,4000);ensureAnimating();}
+    }
+
     private void wakePlayer(){
         if(!suspended&&ui.player&&activity.media!=null&&activity.media.isPlaying())ensureAnimating();
     };
@@ -213,6 +224,9 @@ final class FlowView extends View {
 
     private boolean stepSprings(float dt){
         boolean active=false;
+        if(ui.sound.reduceMotion)wideFade.snap(wideFade.target);
+        active|=wideFade.step(dt);
+        ui.wideTools=wideFade.value;
         transport.setTarget(activity.media!=null&&activity.media.isPlaying()?1:0);
         knob.setTarget(seeking?1:0);
         if(ui.sound.reduceMotion){
@@ -368,6 +382,8 @@ final class FlowView extends View {
         scale=Math.max(getWidth()/490f,Math.min(density,getWidth()/350f));
         if((getHeight()-head-foot)/scale<600)scale=Math.max(getWidth()/610f,(getHeight()-head-foot)/600);
         if(getWidth()>getHeight())scale=Math.min(density,(getHeight()-head-foot)/410f);
+        boolean wide=getWidth()>getHeight()&&ui.player&&ui.sheet.isEmpty();
+        if(wide!=wideActive){wideActive=wide;resetWide();}
         cv.save();cv.scale(scale,scale);brush.cv=cv;
         Playback media=activity.media;
         ui.playing=media.isPlaying();ui.scrubbing=seeking;
@@ -413,6 +429,7 @@ final class FlowView extends View {
 
     @Override protected void onDetachedFromWindow(){
         removeCallbacks(longPressTask);
+        removeCallbacks(hideWide);wideActive=false;
         tabLift.snap(0);tabSpring.snap(ui.tab);playerSpring.snap(ui.player?1:0);
         if(gesture==SLEEVE_DRAG)ui.collection.releaseSleeve(0,true);
         if(gesture==RACK_DRAG)ui.collection.finishBrowse(0,true);
@@ -442,6 +459,7 @@ final class FlowView extends View {
         float x=event.getX()/scale,y=event.getY()/scale,dx=x-x0,dy=y-y0;
         boolean overlay=!ui.sheet.isEmpty();
 
+        if(wideActive&&event.getActionMasked()!=MotionEvent.ACTION_MOVE)resetWide();
         switch(event.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
                 removeCallbacks(longPressTask);

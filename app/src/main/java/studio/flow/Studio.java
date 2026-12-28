@@ -1038,6 +1038,7 @@ final class Studio {
         g.restore(); upper = 0;
     }
 
+    float wideTools=1f;
     void widePlayer(){WidePlayer.draw(this);}
     final PlayerScene scene=new PlayerScene(this);
     void panel(String name, float open) {

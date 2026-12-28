@@ -222,16 +222,13 @@ final class LyricStage {
         }
         g.restore();
 
-        // 一侧时间胶囊 + 点击跳转（以及底部「回到当前」快捷胶囊）
+        // 保留原触控范围，时间和返回提示仅绘制文字
         if (showGuide && guideMs >= 0) {
             float pw = 68f, ph = 26f, px = x + w - pw, py = guideY - ph / 2f;
-            u.glass(px, py, pw, ph, ph / 2f, Theme.SURFACE_GLASS_TOP, Theme.SURFACE_GLASS_BOT, true);
-            u.icon(Icons.PLAY, px + 13f, guideY, 9f, 0, acc);
             u.right(Library.clock(guideMs), px + pw - 9f, guideY, 11.5f, true, Theme.TEXT_PRIMARY, pw - 22f);
             u.hit(px - 8f, py - 10f, pw + 16f, ph + 20f, "lyric:" + guideMs, "跳到 " + Library.clock(guideMs));
 
             float rw = 90f, rh = 34f, rx = x + w - rw, ry = bottom - rh - 6f;
-            u.glass(rx, ry, rw, rh, rh / 2f, Theme.SURFACE_GLASS_TOP, Theme.SURFACE_GLASS_BOT, true);
             u.center("回到当前", rx + rw / 2f, ry + rh / 2f, 12.5f, true, Theme.TEXT_PRIMARY, rw - 12f);
             u.hit(rx - 6f, ry - 6f, rw + 12f, rh + 12f, "follow", "回到当前");
         }
