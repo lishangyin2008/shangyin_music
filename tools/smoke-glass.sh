@@ -35,14 +35,27 @@ java -Djava.awt.headless=true -cp out/verify CheckGlass out/glass ready
 adb logcat -d -s FlowGlass:I >out/glass/lens.txt
 grep -F "AGSL ready" out/glass/lens.txt
 # Hit the overlapping safe areas for both gesture and button navigation.
-adb shell input swipe 66 809 252 809 650
+# Wait until the app owns the input window as well as having rendered its artwork.
+sleep 4
+adb shell dumpsys window | grep 'mCurrentFocus=' | grep -F "$pkg"
+drag_tab(){
+    adb shell input touchscreen swipe "$1" 825 "$2" 825 1800 &
+    local gesture=$!
+    sleep 1
+    adb exec-out screencap -p >"out/glass/$3.png"
+    wait "$gesture"
+}
+drag_tab 68 252 dragging
 capture library
 adb shell input swipe 90 747 105 322 670
 capture player
 adb shell input swipe 185 225 178 672 530
 capture closed
-adb shell input swipe 252 809 68 809 630
+drag_tab 252 68 returning
 capture returned
 adb logcat -b crash -d >out/glass/crash.txt
 if grep -F "$pkg" out/glass/crash.txt; then exit 1; fi
+# Exercise the same tab with a tap for a reference independent of the drag handler.
+adb shell input tap 252 825
+capture tapped
 java -Djava.awt.headless=true -cp out/verify CheckGlass out/glass

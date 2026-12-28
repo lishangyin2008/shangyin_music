@@ -40,7 +40,9 @@ class CheckGlass {
         double nav=distance(home,library),open=distance(library,frame(args[0],"player"));
         double close=distance(library,frame(args[0],"closed")),back=distance(home,frame(args[0],"returned"));
         System.out.printf("Page differences %.1f %.1f %.1f %.1f%n",nav,open,close,back);
-        if(nav<18||open<18||close>10||back>10)throw new AssertionError("Inspect the swipe sequence");
+        double reference=distance(library,frame(args[0],"tapped"));
+        System.out.printf("Drag vs tap difference %.1f%n",reference);
+        if(nav<18||open<18||close>10||back>10||reference>10)throw new AssertionError("Inspect the swipe sequence");
         System.out.println("PASS API 35 AGSL and four gesture transitions");
     }
 }
