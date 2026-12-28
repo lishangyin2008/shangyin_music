@@ -6,8 +6,8 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=studio.flow.music
 version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
 mkdir -p out/glass
-adb shell wm size 412x892
-adb shell wm density 160
+adb shell wm size 824x1784
+adb shell wm density 320
 adb shell input keyevent 82
 # On cold boot the Google SDK setup task can still hold an ANR dialog above the launcher.
 adb shell am force-stop com.google.android.googlesdksetup
@@ -39,23 +39,30 @@ grep -F "AGSL ready" out/glass/lens.txt
 sleep 4
 adb shell dumpsys window | grep 'mCurrentFocus=' | grep -F "$pkg"
 drag_tab(){
-    adb shell input touchscreen swipe "$1" 825 "$2" 825 1800 &
+    adb shell settings put system pointer_location 1
+    adb shell input touchscreen swipe "$1" 1640 "$2" 1640 1800 &
     local gesture=$!
     sleep 1
     adb exec-out screencap -p >"out/glass/$3.png"
     wait "$gesture"
+    adb shell settings put system pointer_location 0
 }
-drag_tab 68 252 dragging
+drag_tab 184 504 dragging
 capture library
-adb shell input swipe 90 747 105 322 670
+adb shell input swipe 180 1494 210 644 880
 capture player
-adb shell input swipe 185 225 178 672 530
+adb shell input swipe 370 450 356 1344 710
 capture closed
-drag_tab 252 68 returning
+drag_tab 504 184 returning
 capture returned
 adb logcat -b crash -d >out/glass/crash.txt
 if grep -F "$pkg" out/glass/crash.txt; then exit 1; fi
 # Exercise the same tab with a tap for a reference independent of the drag handler.
-adb shell input tap 252 825
+adb shell input tap 504 1640
 capture tapped
+# Cross-check with distinct down, move and up events and hold a frame in the middle.
+adb shell 'input motionevent DOWN 504 1640; input motionevent MOVE 418 1640; input motionevent MOVE 314 1640'
+capture held
+adb shell 'input motionevent MOVE 188 1640; input motionevent UP 142 1640'
+capture released
 java -Djava.awt.headless=true -cp out/verify CheckGlass out/glass
