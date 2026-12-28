@@ -2,6 +2,13 @@
 
 从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，versionCode 16，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8 系列同签名正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
 
+## Windows PC 桌面版交接（0.9.0-pc）
+
+- 位置：`desktop/`（`server.mjs`、`ShangyinMusic.cmd`、`ShangyinMusic.vbs`、`README.md`、`public/{index.html,styles.css,lyrics.js,audio.js,app.js}`），零 npm 依赖，直接复用 `app/src/main/assets/{covers.png,s0.mp3..s3.mp3}` 与 `docs/ui/app-icon.png`。
+- 安全约定：仅监听 `127.0.0.1`；所有非 GET 接口校验随机会话 `X-Shangyin-Token`（通过 `<meta name="shangyin-token">` 注入，配合 `script-src 'self'` CSP）；图片代理白名单限制为网易/QQ CDN；音频直链代理严禁透传账号 Cookie；数据写入独立目录 `%LOCALAPPDATA%\ShangyinMusic\`（原子写入 + `.bak`）。
+- 延续 `0.9.0` 边界：不包含 `Ncm.java`；`listeningSeconds` 初始为空对象，仅统计真实播放时长；`favoriteAlbums` 默认指向 `Shangyin Studio::Shangyin 原声`。
+- 启动与排查：双击 `desktop/ShangyinMusic.vbs` 或在 `desktop/` 下执行 `node server.mjs`。
+
 ## 0.9.0 交接
 
 - 在 AndroidBrush 中按 API 隔离 RenderNode 和 RuntimeShader。绘制一次页面指令，复用在底部 158 dp 区域，镜片路径限制在两条圆角栏内。按宽度复用着色器，失败回退为模糊。弹层复用原磨砂途径，面板文字保持清晰。

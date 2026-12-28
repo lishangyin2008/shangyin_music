@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="shangyin-token" content="__SHANGYIN_TOKEN__">
+  <meta name="color-scheme" content="dark">
+  <title>ShangyinMusic · 商隐音乐</title>
+  <link rel="icon" type="image/png" href="/assets/app-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- 自适应封面氛围光背景 -->
+  <div id="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb ambient-orb-a"></div>
+    <div class="ambient-orb ambient-orb-b"></div>
+    <div class="ambient-grain"></div>
+  </div>
+
+  <!-- 桌面三栏液态玻璃外壳 -->
+  <div class="app-shell" id="app-shell">
+    <!-- 左侧毛玻璃导航栏 -->
+    <aside class="nav-rail" aria-label="主导航">
+      <button class="brand-mark" id="btn-brand-home" type="button" title="返回首页">
+        <img src="/assets/app-icon.png" alt="ShangyinMusic" class="brand-icon">
+        <span class="brand-text">
+          <strong>ShangyinMusic</strong>
+          <small>0.9.0 · Desktop</small>
+        </span>
+      </button>
+
+      <nav class="rail-nav" id="rail-nav">
+        <button class="nav-item is-active" type="button" data-view="home" aria-label="首页">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.6 12 4l8 6.6V19a1.8 1.8 0 0 1-1.8 1.8h-3.6v-5.6h-5.2v5.6H5.8A1.8 1.8 0 0 1 4 19z"/></svg>
+          <span>首页</span>
+        </button>
+        <button class="nav-item" type="button" data-view="search" aria-label="搜索">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4.2 4.2"/></svg>
+          <span>搜索</span>
+        </button>
+        <button class="nav-item" type="button" data-view="library" aria-label="资料库">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5v13M9.5 5.5v13M14 6.5l4.6 12"/></svg>
+          <span>资料库</span>
+        </button>
+        <button class="nav-item" type="button" data-view="records" aria-label="唱片架">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="2.2"/><path d="M8.5 8.5a5 5 0 0 1 5-1.2"/></svg>
+          <span>唱片架</span>
+        </button>
+        <button class="nav-item" type="button" data-view="calendar" aria-label="听歌日历">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/></svg>
+          <span>日历</span>
+        </button>
+        <button class="nav-item" type="button" data-view="device" aria-label="设备传输">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3.5" width="12" height="17" rx="3"/><circle cx="12" cy="13" r="3.4"/><path d="M10.2 7h3.6"/></svg>
+          <span>设备</span>
+        </button>
+      </nav>
+
+      <div class="rail-section-head">
+        <span>歌单快捷</span>
+        <button class="icon-chip" id="btn-rail-new-pl" type="button" title="新建歌单" aria-label="新建歌单">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
+      <div class="rail-playlists" id="rail-playlists"></div>
+
+      <div class="rail-footer">
+        <button class="rail-util-btn" id="btn-rail-plus" type="button" title="快捷添加（导入 / 链接 / 新建）">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          <span>添加</span>
+        </button>
+        <button class="rail-util-btn" id="btn-rail-downloads" type="button" title="下载队列">
+          <svg viewBox="0 0 24 24"><path d="M12 4.5v11m0 0-4.2-4.2m4.2 4.2 4.2-4.2M5 19.5h14"/></svg>
+          <span>下载</span>
+          <em class="mini-badge" id="dl-badge" hidden>0</em>
+        </button>
+        <button class="rail-util-btn" id="btn-rail-settings" type="button" title="设置与账号">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.8v2.1M12 18.1v2.1M4.9 7l1.8 1M17.3 16l1.8 1M3.8 12h2.1M18.1 12h2.1M4.9 17l1.8-1M17.3 8l1.8-1"/></svg>
+          <span>设置</span>
+        </button>
+        <div class="net-status" id="net-status" title="当前音源模式">
+          <i class="dot"></i>
+          <span>在线就绪</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 中间宽屏主内容区 -->
+    <main class="main-stage" id="main-stage">
+      <header class="stage-header">
+        <div class="header-title-group">
+          <h1 id="stage-title">首页</h1>
+          <p id="stage-sub">商隐音乐 · 桌面液态玻璃工作台</p>
+        </div>
+        <div class="header-actions">
+          <button class="search-trigger" id="btn-cmd-search" type="button" title="搜索歌曲或粘贴歌单链接 (Ctrl+K)">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.2"/><path d="m16 16 4 4"/></svg>
+            <span>搜索网易云、QQ 与本地曲库…</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <button class="account-pill" id="btn-account-pill" type="button" title="双平台账号绑定">
+            <i class="dot"></i>
+            <span id="account-pill-text">账号未绑定</span>
+          </button>
+          <button class="plus-pill pressable" id="btn-header-plus" type="button" aria-label="快捷操作面板" title="快捷添加">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="view-container" id="view-root"></div>
+    </main>
+  </div>
+
+  <!-- 悬浮底部播放坞 -->
+  <footer class="player-dock" id="player-dock" aria-label="播放控制栏">
+    <div class="dock-progress" id="dock-progress" role="slider" aria-label="播放进度" tabindex="0">
+      <div class="dock-progress-track">
+        <div class="dock-progress-fill" id="dock-progress-fill"></div>
+        <div class="dock-progress-thumb" id="dock-progress-thumb"></div>
+      </div>
+      <div class="dock-seek-tip" id="dock-seek-tip" hidden>0:00</div>
+    </div>
+
+    <div class="dock-left">
+      <button class="dock-track-btn" id="btn-expand-np" type="button" title="展开正在播放与歌词 (L)">
+        <div class="dock-cover" id="dock-cover"></div>
+        <div class="dock-meta">
+          <strong id="dock-title">海风来信</strong>
+          <span id="dock-artist">Shangyin Studio</span>
+        </div>
+      </button>
+      <button class="icon-btn pressable" id="btn-dock-like" type="button" title="喜欢" aria-label="喜欢">
+        <svg viewBox="0 0 24 24"><path d="M12 20.2s-7.4-4.5-7.4-10.3a4.3 4.3 0 0 1 7.4-3 4.3 4.3 0 0 1 7.4 3c0 5.8-7.4 10.3-7.4 10.3z"/></svg>
+      </button>
+    </div>
+
+    <div class="dock-center">
+      <div class="transport-row">
+        <button class="icon-btn small pressable" id="btn-dock-shuffle" type="button" title="随机播放" aria-label="随机播放">
+          <svg viewBox="0 0 24 24"><path d="M3.5 7h3.2c2.5 0 3.7 1.8 5.2 5s2.7 5 5.2 5h3.4M17.8 14.3 20.5 17l-2.7 2.7M3.5 17h3.2c1.4 0 2.5-.6 3.4-1.6M13.9 8.6c.9-1 2-1.6 3.2-1.6h3.4M17.8 4.3 20.5 7l-2.7 2.7"/></svg>
+        </button>
+        <button class="icon-btn pressable" id="btn-dock-prev" type="button" title="上一首 (Ctrl+←)" aria-label="上一首">
+          <svg viewBox="0 0 24 24"><path d="M6.5 6v12" stroke-width="2.1"/><path d="M17.5 6.8 9.2 12l8.3 5.2z" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button class="play-orb pressable" id="btn-dock-play" type="button" title="播放 / 暂停 (Space)" aria-label="播放">
+          <svg viewBox="0 0 24 24" class="glyph-play"><path d="M8.4 6.2 18.6 12 8.4 17.8z" fill="currentColor" stroke="none"/></svg>
+          <svg viewBox="0 0 24 24" class="glyph-pause"><rect x="7.5" y="6" width="3.2" height="12" rx="1.4" fill="currentColor" stroke="none"/><rect x="13.3" y="6" width="3.2" height="12" rx="1.4" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button class="icon-btn pressable" id="btn-dock-next" type="button" title="下一首 (Ctrl+→)" aria-label="下一首">
+          <svg viewBox="0 0 24 24"><path d="M17.5 6v12" stroke-width="2.1"/><path d="M6.5 6.8 14.8 12l-8.3 5.2z" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button class="icon-btn small pressable" id="btn-dock-mode" type="button" title="循环模式" aria-label="循环模式">
+          <svg viewBox="0 0 24 24"><path d="M4.5 11.2V9.8A3 3 0 0 1 7.5 6.8h11m-2.8-2.6 2.9 2.6-2.9 2.6M19.5 12.8v1.4a3 3 0 0 1-3 3h-11m2.8 2.6-2.9-2.6 2.9-2.6"/></svg>
+          <em class="mode-one" id="mode-one-dot" hidden>1</em>
+        </button>
+      </div>
+      <div class="dock-clock" id="dock-clock">
+        <span id="dock-pos">0:00</span>
+        <span class="sep">/</span>
+        <span id="dock-dur">0:32</span>
+      </div>
+    </div>
+
+    <div class="dock-right">
+      <button class="tier-pill pressable" id="btn-dock-tier" type="button" title="切换音质偏好">HD</button>
+      <button class="icon-btn small pressable" id="btn-dock-lyrics" type="button" title="歌词视图 (L)" aria-label="歌词">
+        <span class="glyph-text">词</span>
+      </button>
+      <button class="icon-btn small pressable" id="btn-dock-eq" type="button" title="音效与均衡器 (E)" aria-label="音效">
+        <svg viewBox="0 0 24 24"><path d="M5 17V9M10 17V5M15 17v-5M20 17V7"/></svg>
+      </button>
+      <button class="icon-btn small pressable" id="btn-dock-queue" type="button" title="播放队列 (Q)" aria-label="播放队列">
+        <svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h10M5 17h7M17 13.5l3 2.2-3 2.2z"/></svg>
+      </button>
+      <div class="volume-wrap">
+        <button class="icon-btn small pressable" id="btn-dock-mute" type="button" title="静音" aria-label="静音">
+          <svg viewBox="0 0 24 24"><path d="M5 9.5h3.5l4.5-3.6v12.2L8.5 14.5H5z"/><path d="M16 9a4.5 4.5 0 0 1 0 6M18.4 6.5a8 8 0 0 1 0 11" class="vol-waves"/></svg>
+        </button>
+        <input class="glass-slider volume-slider" id="volume-slider" type="range" min="0" max="1" step="0.01" value="0.82" aria-label="音量">
+      </div>
+    </div>
+  </footer>
+
+  <!-- 全屏双栏正在播放与歌词视图 -->
+  <section class="now-playing" id="now-playing" aria-hidden="true" role="dialog" aria-label="正在播放">
+    <div class="np-backdrop" id="np-backdrop"></div>
+    <header class="np-topbar">
+      <button class="np-pill-btn pressable" id="btn-np-close" type="button" title="收起播放页 (Esc)">
+        <svg viewBox="0 0 24 24"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg>
+        <span>收起</span>
+      </button>
+      <div class="np-source-chip" id="np-source-chip">本地演示 · 320 kbps</div>
+      <div class="np-top-actions">
+        <button class="np-pill-btn pressable" id="btn-np-zen" type="button" title="沉浸全屏歌词">沉浸</button>
+        <button class="np-icon-circle pressable" id="btn-np-more" type="button" title="歌曲操作" aria-label="更多">
+          <svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="np-grid">
+      <!-- 左栏：封面 / 黑胶 / 进度（含歌词跳转虚线预览）/ 控制 / 音质 -->
+      <div class="np-left">
+        <div class="np-art-stage" id="np-art-stage">
+          <div class="np-art-glow" id="np-art-glow"></div>
+          <div class="np-vinyl-plate" id="np-vinyl-plate" aria-hidden="true"></div>
+          <div class="np-cover-card" id="np-cover-card"></div>
+        </div>
+
+        <div class="np-meta-row">
+          <div class="np-meta-text">
+            <h2 id="np-title">海风来信</h2>
+            <p id="np-artist">Shangyin Studio · Shangyin 原声</p>
+          </div>
+          <button class="np-heart pressable" id="btn-np-like" type="button" aria-label="收藏喜欢">
+            <svg viewBox="0 0 24 24"><path d="M12 20.2s-7.4-4.5-7.4-10.3a4.3 4.3 0 0 1 7.4-3 4.3 4.3 0 0 1 7.4 3c0 5.8-7.4 10.3-7.4 10.3z"/></svg>
+          </button>
+        </div>
+
+        <div class="np-seek-block">
+          <div class="np-seek-bar" id="np-seek-bar" role="slider" aria-label="播放进度条" tabindex="0">
+            <div class="np-seek-track">
+              <div class="np-seek-fill" id="np-seek-fill"></div>
+              <div class="np-seek-ghost" id="np-seek-ghost" hidden></div>
+              <div class="np-seek-marker" id="np-seek-marker" hidden></div>
+              <div class="np-seek-thumb" id="np-seek-thumb"></div>
+            </div>
+          </div>
+          <div class="np-seek-times">
+            <span id="np-pos">0:00</span>
+            <span class="np-ghost-label" id="np-ghost-label" hidden>跳转预览 0:00</span>
+            <span id="np-dur">0:32</span>
+          </div>
+        </div>
+
+        <div class="np-transport">
+          <button class="icon-btn pressable" id="btn-np-shuffle" type="button" title="随机播放" aria-label="随机">
+            <svg viewBox="0 0 24 24"><path d="M3.5 7h3.2c2.5 0 3.7 1.8 5.2 5s2.7 5 5.2 5h3.4M17.8 14.3 20.5 17l-2.7 2.7M3.5 17h3.2c1.4 0 2.5-.6 3.4-1.6M13.9 8.6c.9-1 2-1.6 3.2-1.6h3.4M17.8 4.3 20.5 7l-2.7 2.7"/></svg>
+          </button>
+          <button class="icon-btn lg pressable" id="btn-np-prev" type="button" title="上一首" aria-label="上一首">
+            <svg viewBox="0 0 24 24"><path d="M6.5 6v12" stroke-width="2.1"/><path d="M17.5 6.8 9.2 12l8.3 5.2z" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <button class="play-orb lg pressable" id="btn-np-play" type="button" title="播放/暂停" aria-label="播放">
+            <svg viewBox="0 0 24 24" class="glyph-play"><path d="M8.4 6.2 18.6 12 8.4 17.8z" fill="currentColor" stroke="none"/></svg>
+            <svg viewBox="0 0 24 24" class="glyph-pause"><rect x="7.5" y="6" width="3.2" height="12" rx="1.4" fill="currentColor" stroke="none"/><rect x="13.3" y="6" width="3.2" height="12" rx="1.4" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <button class="icon-btn lg pressable" id="btn-np-next" type="button" title="下一首" aria-label="下一首">
+            <svg viewBox="0 0 24 24"><path d="M17.5 6v12" stroke-width="2.1"/><path d="M6.5 6.8 14.8 12l-8.3 5.2z" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <button class="icon-btn pressable" id="btn-np-mode" type="button" title="循环模式" aria-label="循环模式">
+            <svg viewBox="0 0 24 24"><path d="M4.5 11.2V9.8A3 3 0 0 1 7.5 6.8h11m-2.8-2.6 2.9 2.6-2.9 2.6M19.5 12.8v1.4a3 3 0 0 1-3 3h-11m2.8 2.6-2.9-2.6 2.9-2.6"/></svg>
+            <em class="mode-one" id="np-mode-one-dot" hidden>1</em>
+          </button>
+        </div>
+
+        <div class="np-quality-row" id="np-quality-row">
+          <button class="q-card pressable" type="button" data-tier="1">
+            <strong>320k 高品</strong>
+            <span>极高 · MP3</span>
+            <i class="q-check">✓</i>
+          </button>
+          <button class="q-card pressable" type="button" data-tier="2">
+            <strong>FLAC 无损</strong>
+            <span>CD 级母带</span>
+            <i class="q-check">✓</i>
+          </button>
+          <button class="q-card pressable" type="button" data-tier="3">
+            <strong>Hi-Res</strong>
+            <span>高解析解析</span>
+            <i class="q-check">✓</i>
+          </button>
+        </div>
+
+        <div class="np-quick-actions">
+          <button class="chip-btn pressable" id="btn-np-cache" type="button">下载缓存</button>
+          <button class="chip-btn pressable" id="btn-np-album" type="button">收藏专辑</button>
+          <button class="chip-btn pressable" id="btn-np-add-pl" type="button">加入歌单</button>
+          <button class="chip-btn pressable" id="btn-np-lrc" type="button">导入 LRC</button>
+          <button class="chip-btn pressable" id="btn-np-eq" type="button">音效 EQ</button>
+        </div>
+      </div>
+
+      <!-- 右栏：同步逐字歌词 + 浏览指示虚线 + 跳转胶囊 + 沉浸控制 -->
+      <div class="np-right">
+        <div class="lyric-guide-layer" id="lyric-guide-layer" hidden>
+          <div class="lyric-guide-line"></div>
+          <button class="lyric-jump-pill pressable" id="btn-lyric-jump" type="button">▶ 0:00</button>
+          <button class="lyric-back-pill pressable" id="btn-lyric-back" type="button">回到当前</button>
+        </div>
+        <div class="lyric-viewport" id="lyric-viewport" tabindex="0" aria-label="同步歌词区域">
+          <div class="lyric-track" id="lyric-track"></div>
+        </div>
+        <div class="lyric-toolbar" id="lyric-toolbar">
+          <span class="lyric-tag" id="lyric-tag">引导词 · 非歌词</span>
+          <div class="lyric-controls">
+            <label class="offset-control" title="微调单曲歌词时间偏移">
+              <span>偏移</span>
+              <input id="lyric-offset-slider" class="glass-slider mini" type="range" min="-5" max="5" step="0.2" value="0">
+              <em id="lyric-offset-val">0.0s</em>
+            </label>
+            <button class="chip-btn tiny pressable" id="btn-lyric-trans" type="button">译文</button>
+            <button class="chip-btn tiny pressable" id="btn-lyric-size" type="button">字号</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 毛玻璃抽屉（音效 EQ / 设置 / 队列 / 下载 / 歌单 / 快捷添加） -->
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" hidden>
+    <div class="drawer-head">
+      <div>
+        <h3 id="drawer-title">抽屉</h3>
+        <p id="drawer-sub"></p>
+      </div>
+      <button class="icon-chip pressable" id="btn-drawer-close" type="button" aria-label="关闭面板">
+        <svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <!-- 轻量居中弹窗（新建/重命名/确认/询问音源） -->
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <div class="modal-card" id="modal-card" role="alertdialog" aria-modal="true">
+      <div class="modal-head">
+        <h3 id="modal-title">提示</h3>
+        <button class="icon-chip pressable" id="btn-modal-close" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-foot" id="modal-foot"></div>
+    </div>
+  </div>
+
+  <!-- 拖拽导入提示层 -->
+  <div class="drop-overlay" id="drop-overlay" hidden>
+    <div class="drop-card">
+      <strong>释放即可导入</strong>
+      <span>支持 MP3 / FLAC / M4A / WAV / OGG 音频与 LRC 歌词</span>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <!-- 隐藏文件选择器 -->
+  <input id="file-audio" type="file" accept=".mp3,.flac,.m4a,.wav,.ogg,audio/*" multiple hidden>
+  <input id="file-lrc" type="file" accept=".lrc,.txt" hidden>
+  <input id="file-csv" type="file" accept=".csv,.txt" hidden>
+  <input id="file-backup" type="file" accept=".json,application/json" hidden>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

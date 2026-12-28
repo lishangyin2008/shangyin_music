@@ -1,3 +1,28 @@
+# 0.9.0-pc 桌面版验收记录
+
+2026-12-28 · Windows 10/11 · Node.js v24.18.0（零外部依赖） · Edge `--app`
+
+## 已验证项目
+
+- **静态与语法检查**：`node --check` 校验 `server.mjs`、`public/lyrics.js`、`public/audio.js`、`public/app.js` 全部通过；核对 `app.js` 引用的 95 个 DOM ID 全部存在于 `index.html`；CSS 花括号成对匹配（446 对）。
+- **歌词解析单测**：验证 `[offset:500]`、双时间戳、`tlyric` 偏移继承对齐、`<mm:ss.xx>` 逐字时间解析与 4 套内置 `guide()` 引导词全部通过。
+- **后端集成测试（隔离临时 `SHANGYIN_DATA_DIR`）**：
+  - `/api/health`、`/api/state`、`/api/backup/export`（`schema: 1`）、`/assets/covers.png`、`/assets/app-icon.png` 返回 `200`；`/assets/s0.mp3` `Range` 返回 `206`；首页响应含 `script-src 'self'` CSP 且已完成令牌替换。
+  - 无 `X-Shangyin-Token` 的 `POST /api/state` 返回 `403`；非白名单封面白名单域名请求返回 `403`。
+  - `/api/local/upload` 上传本地 MP3 后 `/local/*` `Range` 返回 `206`；`/api/export/device` 首次复制 `copied=1`，二次执行自动跳过 `skipped=1`。
+  - `/api/backup/import` 兼容合并 Android `schema: 1` 备份（新增条目 1、合并歌单 1）。
+  - 切换 `globalSourceOrder=3`（仅本地离线）后，`/api/search` 返回 `offline: true`，`/api/stream` 返回 `403`。
+- **浏览器初检（重启前 `1360×860`）与修复**：
+  - 首屏加载全部资源 `200`/`206` 无网络报错，三栏布局与底部悬浮坞无横向溢出，焦点卡 `›` 切换可环回。
+  - 根据初检发现并修复三处真实问题：① 焦点卡高度溢出遮挡 `.deck-dots`（改为固定 `deck-stage: 244px` + `deck-card: 234px` 且提升指示点层级）；② 首页单张专辑在双列网格留空（新增 `.is-single` 横向卡片布局）；③ 移除全屏 SVG `feTurbulence` 与 `blur(110px)` 及内层重复 `backdrop-filter`（改为纯径向渐变光晕 + 合理 `22–28px` 毛玻璃，消除软件渲染器卡顿与空截图）。
+
+## 待人工实机复核
+
+- 由于中途服务端重启后内置浏览器工具不再返回截图与 DOM HUD，本次未能完成修复后的截图复验、`正在播放` 展开/歌词浏览虚线/沉浸模式、唱片架抽碟动画、EQ 抽屉、设置与 `+` Bento 抽屉以及 `960×720` 窄屏视觉巡检。请在 Windows 本机双击 [ShangyinMusic.vbs](../desktop/ShangyinMusic.vbs) 实际体验验收。
+- 真实网易云 / QQ 音乐 Cookie 登录、歌单同步、在线无损直链播放、离线缓存下载队列与外接 U 盘 / MP3 随身听目录复制仍需用户本机授权账号与实体设备实测。
+
+---
+
 # 0.9.0 验收记录
 
 2026-12-28 · versionCode 16 · Android 9 起 · 目标 API 35

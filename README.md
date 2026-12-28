@@ -76,6 +76,14 @@ Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件�
 - 设置可导出与合并收藏、歌单 JSON，备份不含音频、私钥或账号令牌。可从设置打开仓库，并检查选定 APK 的包名、签名和版本。
 - 资料库采用 SQLite 增量写入。性能对照仅针对独立方法，见[测试条件和原始中位数](docs/QA.md)。
 
+## Windows PC 桌面版（0.9.0-pc）
+
+仓库 `desktop/` 目录新增零外部依赖的 Windows 桌面版（Node.js v20+ 本地后端 + Microsoft Edge 独立应用窗口），沿用与安卓版一致的烟熏液态玻璃、封面自适应氛围光、同心圆角与柔光阴影设计语言，并针对宽屏重新设计三栏布局、快捷键和 Web Audio 实时 10 段 + 单峰参数 EQ。
+
+- 双击启动：[desktop/ShangyinMusic.vbs](desktop/ShangyinMusic.vbs)（静默拉起服务与无边框桌面窗口）或 [desktop/ShangyinMusic.cmd](desktop/ShangyinMusic.cmd)（保留控制台日志）
+- 详细说明、快捷键与数据目录见 [desktop/README.md](desktop/README.md)
+- 与 Android `schema: 1` JSON 备份完全互通；Cookie 仅存本机 `%LOCALAPPDATA%\ShangyinMusic\auth.json`，严禁发送给音频/图片 CDN；默认仅监听 `127.0.0.1` 并强制校验 `X-Shangyin-Token` 和 CSP。
+
 ## 开发
 
 使用 Android SDK 35、Build Tools 35.0.0、JDK 17 或 21。开发验证可运行 `bash tools/render.sh 2`、`bash tools/build.sh`、`bash tools/check-apk.sh`。仓库发布包只能通过固定证书校验后更新。具体见[发布流程](docs/HANDOFF.md)。
