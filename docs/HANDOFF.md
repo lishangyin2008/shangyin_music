@@ -1,6 +1,13 @@
 # 商隐音乐 Android 开发交接
 
-从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，0.9.6.1 正式版 versionCode 23，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8 系列、0.9.0、0.9.2 与 0.9.6 同签名正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
+从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，0.9.7 正式版 versionCode 24，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8 系列、0.9.0、0.9.2、0.9.6 与 0.9.6.1 同签名正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
+
+## 0.9.7 · 2026-12-29
+
+- 从正式版 0.9.6.1 的 `fde25dd` 开发，沿用顶部导航坐标、包名和证书。原安装包保留在 downloads，API 28 的升级测试加入 0.9.6.1。
+- `Studio.folderBar` 在外部曲目列表和在线搜索结果上方固定显示。目标按歌单 ID 存入 `quickFolder`。首次收藏按需创建「跨平台收藏」，不下载、不写回平台。单曲复用 `Library.addOnline`，批量仍由 `PlaylistMix.Plan` 预览并检查版本后追加。
+- `MotionEditor` 保存三个模块的五项配置，选「均衡」可还原。旧系统保留半透明底，Android 12 起调整 Dock 和弹窗模糊，播放器调整柔光扩散。减少动态效果仍优先。横屏辅助栏在无操作 4 秒后淡出，隐藏的控件不响应点击。
+- 本地 `bash tools/render.sh 1` 通过 955 项断言。双平台使用合成数据检查，仍请在登录设备验证跨平台切换、收藏后重启及合并预览。Windows 端未变更。
 
 ## 0.9.6.1 正式发布记录
 

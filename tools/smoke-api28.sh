@@ -57,6 +57,11 @@ test "$before" = "$(identity)"
 launch
 capture v096
 adb shell am force-stop "$pkg"
+adb install -r downloads/Flow-0.9.6.1.apk
+test "$before" = "$(identity)"
+launch
+capture v0961
+adb shell am force-stop "$pkg"
 adb install -r "downloads/Flow-$version.apk"
 test "$before" = "$(identity)"
 adb shell dumpsys package "$pkg" | grep -F "versionName=$version"
@@ -95,6 +100,11 @@ sleep 3
 adb shell input tap 374 54
 sleep 3
 capture settings
+adb shell input tap 155 402
+sleep 2
+capture motionEditor
+adb shell input keyevent 4
+sleep 1
 adb shell input tap 155 295
 sleep 3
 capture calendar

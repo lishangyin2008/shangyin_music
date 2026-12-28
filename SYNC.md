@@ -1,5 +1,9 @@
 # 商隐音乐同步记录
 
+## 2026-12-29 · 0.9.7 正式签名包
+
+基于 `dev/android-097` 的 `db487da`，由构建任务 `52405699579` 生成未签名包。经本地原证书签名后发布 `downloads/Flow-0.9.7.apk`，包名 `studio.flow.music`，版本码 24，大小 8,738,144 字节。SHA-256 为 `7bc046a0c1d5ec51b82655c373a3c90313f05be6876e3925dcf9acccca8b771a`。具体变更和测试入口见 [Android 交接](docs/HANDOFF.md)。
+
 ## 2026-12-29 · 0.9.6.1 正式签名包
 
 基于 `feat/v097-playlist-merge`（`800b12d`）与 `feat/v0961-assemble`（Run `52335529078`）编译的 `unsigned.apk`（SHA-256 `0dc97f317f529fd68c8add01a0ce9c2997d7562ca4ad1fc70352dae5f0de1bcf`），在本机使用原正式发布证书（SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`，`CN=ShangyinMusic, O=Shangyin Studio`）经官方 `apksigner.jar` 执行 APK Signature Scheme v3 签名发布。
