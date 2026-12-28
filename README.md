@@ -1,30 +1,28 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.9.2.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.9.2.apk)
+## [下载安卓安装包 · Flow-0.9.6.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.9.6.apk)
 
-Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.9.2.apk)
-<!-- SHA-256 39b9fdde0239fa830d7e92840e213797b76607a3406bbc4562971abf4a655806 -->
+Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.9.6.apk)
+<!-- SHA-256 aed1622bd987c35cbdb6473f66cdae2c6a755dc3cf916b93b6241d4e86ce7aff -->
 <!-- flow-apk:end -->
 
-## [下载 Android 0.9.6 集成预览版](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/feat/android-096/downloads/ShangyinMusic-0.9.6-preview.apk)
+**已装 0.8 系列、0.9.0 或 0.9.2 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 22`），完整包含 0.9.3–0.9.6 全部更新。
 
-[预览包文件页](downloads/ShangyinMusic-0.9.6-preview.apk)　·　[8 秒操作演示](docs/ui/ShangyinMusic-0.9.6-Motion.mp4)　·　[构建与模拟器验收](https://github.com/lishangyin2008/shangyin_music/actions/runs/52307570790)　·　[开发交接](docs/HANDOFF.md)
-
-独立包名和临时签名，可与 0.9.2 并存。预览版需要单独登录，数据不会自动同步到正式版。请不要卸载原应用。
+[8 秒操作演示](docs/ui/ShangyinMusic-0.9.6-Motion.mp4)　·　[验收与性能](docs/QA.md)　·　[开发交接](docs/HANDOFF.md)　·　[路线图](docs/PLAN.md)　·　[同步记录](SYNC.md)
 
 - **0.9.3** 在推荐歌单详情点「收藏歌单」，从「资料库 → 歌单 → 本机」重新打开或刷新。每日推荐等动态列表可保存当天的曲目清单。
 - **0.9.4** 在网易云或 QQ 歌单点「多选」，勾选后点「继续选歌」换平台。点「融合预览」选择新建或已有本机歌单，核对重复项和会员标记后确认。不会向两家平台写入。
 - **0.9.6** 在播放菜单收藏专辑，从「我的专辑」左右滑动浏览，点侧面封套或缩略图居中，点正面抽出黑胶。
 - **播放** 同档备用音源延迟并行解析，直连失败后优先尝试分段读取。启用「下一首预载」会在顺序播放快结束时尝试准备下一首，可能产生额外流量。平台仍决定音质和播放权限，弱网首声耗时尚未实测。
 
-**0.9.2 正式版**　已安装同签名 0.8 系列或 0.9.0 正式版的用户可直接覆盖升级，请保留原应用。预览版使用独立包名，预览版的登录、收藏和缓存不会自动迁到正式版。
+**0.9.2 历史正式版**　[Flow-0.9.2.apk](downloads/Flow-0.9.2.apk)（已保留）　·　[歌单界面](docs/ui/playlists-0.9.2.png)
 
 - **播放条开合**　点击展开约 340 毫秒，收起约 300 毫秒。封面沿弧线变形，背景上沿和下沿分时展开。普通封面、黑胶和歌词页都沿用同一套过渡，改善收起时的闪动。
 - **首页卡片**　根据剩余距离和松手速度减速，减少停下前的来回晃动。
 - **歌单**　可直接切换本机、网易云和 QQ 音乐，分别折叠创建与收藏分组。补充 QQ 封面字段识别，缺图时尝试使用曲目封面。
 
-[歌单界面](docs/ui/playlists-0.9.2.png)　·　[后续版本目标](docs/PLAN.md)
+[后续版本目标](docs/PLAN.md)
 
 **Windows PC 开发**　[Gemini 工作分支](https://github.com/lishangyin2008/shangyin_music/tree/pc/gemini)　·　[交接说明与任务清单](https://github.com/lishangyin2008/shangyin_music/blob/pc/gemini/GEMINI.md)
 
@@ -32,7 +30,7 @@ Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件�
 
 <img src="docs/ui/app-icon.png" width="72" align="left" alt="商隐音乐">
 
-**商隐音乐 0.9.2**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
+**商隐音乐 0.9.6**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
 
 [查看 0.9.0 无声动效演示](docs/ui/motion.mp4)　·　[验收与性能](docs/QA.md)　·　[开发交接](docs/HANDOFF.md)　·　[路线图](docs/PLAN.md)　·　[同步记录](SYNC.md)
 

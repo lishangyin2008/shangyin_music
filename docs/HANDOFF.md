@@ -1,6 +1,12 @@
 # 商隐音乐 Android 开发交接
 
-从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，0.9.2 正式版 versionCode 18，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8 系列同签名正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
+从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，0.9.6 正式版 versionCode 22，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8 系列、0.9.0 与 0.9.2 同签名正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
+
+## 0.9.6 正式发布记录
+
+- 基于 `origin/feat/android-096`（`02416f6`）与 CI `feat/v096-assemble`（Run `52313646975`）组装的 `unsigned.apk`，本机使用 `apksigner.jar`（v3 签名）与原正式证书（`21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`）签发 `downloads/Flow-0.9.6.apk`（`8,705,376` B，SHA-256 `aed1622bd987c35cbdb6473f66cdae2c6a755dc3cf916b93b6241d4e86ce7aff`）。
+- 已同步更新 `app/build.gradle`、`app/src/main/AndroidManifest.xml` 为 `versionCode 22` / `versionName 0.9.6`，并按新唱片架布局更新 `tools/smoke-api28.sh`（补充 `0.9.2` 升级链与 `194,270` / `122,647` 点击坐标）。
+- 本机未保存或上传 `.p12` 私钥与恢复口令，所有临时下载的 `JRE 21` 与未签名包产物验证后清理。
 
 ## Android 分批开发 · feat/android-096
 

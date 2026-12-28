@@ -1,5 +1,14 @@
 # 商隐音乐同步记录
 
+## 2026-12-28 · 0.9.6 正式签名包
+
+基于 `origin/feat/android-096`（`02416f6`）与 `feat/v096-assemble`（Run `52313646975`）编译的 `unsigned.apk`（SHA-256 `e5108fcdb134f452e2bbff75f0bdb8ed4408fe94b32ea532add41ea06163e8db`），在本机使用原正式发布证书（SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`，`CN=ShangyinMusic, O=Shangyin Studio`）经官方 `apksigner.jar` 执行 APK Signature Scheme v3 签名发布。
+
+- 版本：`0.9.6`（`versionCode 22`），包名 `studio.flow.music`，最低 Android 9，目标 API 35，保留 `downloads/Flow-0.9.2.apk` 等全部历史正式包。
+- 安装包：`downloads/Flow-0.9.6.apk`，`8,705,376` 字节（`8.3 MiB`），SHA-256 为 `aed1622bd987c35cbdb6473f66cdae2c6a755dc3cf916b93b6241d4e86ce7aff`。
+- 内容：完整合入 0.9.3（推荐歌单收藏与本机快照）、0.9.4（跨平台选歌去重融合至本机歌单）、在线同档延迟并行解析与 64 KiB 分段缓冲、下一首预准备及 0.9.6（3D 透视唱片架、居中吸附、缩略导航与抽碟选曲）。
+- 同步更新 `tools/smoke-api28.sh`，将 `Flow-0.9.2.apk` 纳入升级链并适配 0.9.6 新唱片架点击坐标（`194, 270` / `122, 647`）。
+
 ## 2026-12-28 · Windows PC 桌面版补充官方扫码登录
 
 基于 `c1c9fed` 新增零依赖扫码登录（设置 → 账号卡片，并保留手动 Cookie 粘贴折叠备用）：

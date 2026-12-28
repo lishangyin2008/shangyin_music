@@ -1,3 +1,17 @@
+# 0.9.6 正式版验收记录
+
+2026-12-28 · `versionCode 22` · `studio.flow.music` · Android 9 起 · 目标 API 35
+
+## 签名与包完整性检查
+
+- `unsigned.apk`（来自 GitHub Actions Run `52313646975`）SHA-256 核对一致：`e5108fcdb134f452e2bbff75f0bdb8ed4408fe94b32ea532add41ea06163e8db`。
+- 官方 `apksigner.jar verify --verbose --print-certs` 通过：APK Signature Scheme v3 `true`（与 `Flow-0.9.2.apk` 签名方案一致），`Signer #1 certificate DN: CN=ShangyinMusic, O=Shangyin Studio`，证书 SHA-256 严格等于 `tools/release-cert.sha256`（`21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`）。
+- 产物 `downloads/Flow-0.9.6.apk`：`8,705,376` 字节（`8.3 MiB`），SHA-256 `aed1622bd987c35cbdb6473f66cdae2c6a755dc3cf916b93b6241d4e86ce7aff`。
+- Python 包校验通过：ZIP CRC 完好、包含 `classes.dex`、`s0.mp3`–`s3.mp3` 为 `ZIP_STORED` 且与源码资源字节一致、所有未压缩条目 4 字节对齐、二进制 `AndroidManifest.xml` 确认为 `studio.flow.music` / `0.9.6`（无 `preview` 包名泄漏）。
+- 模拟器升级链与 Android 15 回归由 `feat/v096-release` CI（`Build & Verify Flow`）执行验证；真机 S23 Ultra 120 Hz 帧率、真实双平台弱网首声耗时及 USB DAC 输出仍待实机验收。
+
+---
+
 # 0.9.0-pc 桌面版验收记录
 
 2026-12-28 · Windows 10/11 · Node.js v24.18.0（零外部依赖） · Edge `--app`
