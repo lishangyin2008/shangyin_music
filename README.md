@@ -1,5 +1,6 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
+## [下载安卓 0.9.2 预览版](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/ShangyinMusic-0.9.2-preview.apk) · [文件页](downloads/ShangyinMusic-0.9.2-preview.apk)
 <!-- flow-apk:start -->
 ## [下载安卓安装包 · Flow-0.9.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.9.0.apk)
 
@@ -7,7 +8,21 @@ Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件�
 <!-- SHA-256 37a87189ef391ba695c941360d950769ead658ce149afae742f56967e201d5ec -->
 <!-- flow-apk:end -->
 
-**已装 0.8 系列同签名正式版请直接覆盖安装，不要卸载。** 本版保持原包名和发布证书。若提示签名冲突，请先停下并检查原有安装包。在私有仓库下载需登录有权限的 GitHub 账号。
+**0.9.2 预览版可与正式版同时安装，请保留原应用。** Android 9 及以上，8.3 MiB。使用临时签名和独立包名 `studio.flow.music.preview`，账号、歌单和缓存分开存放。已装 0.8 系列同签名正式版的用户可以用 0.9.0 正式包覆盖升级。
+
+**0.9.2 更新**　首页卡片松手平缓减速，播放条开合更柔和，改善切换时的闪黑。资料库歌单页可直接切换本机、网易云和 QQ 音乐，分别折叠创建与收藏分组。补充 QQ 封面字段识别和曲目图片回退。
+
+[7 秒动效](docs/ui/preview-0.9.2.mp4)　·　[歌单界面](docs/ui/playlists-0.9.2.png)　·　[安卓预览源码](https://github.com/lishangyin2008/shangyin_music/tree/b683a9f8ece2c26a19e1fdc298b6a424523a81ee)　·　[构建记录](https://github.com/lishangyin2008/shangyin_music/actions/runs/52251009033)
+
+<details><summary>0.9.2 预览包 SHA-256</summary>
+
+`b1b770340c32db3d340f0d8e4a00703032409dc56bdf4d3d1721436f03b2c3e4`
+
+</details>
+
+**Windows PC 开发**　[Gemini 工作分支](https://github.com/lishangyin2008/shangyin_music/tree/pc/gemini)　·　[交接说明与任务清单](https://github.com/lishangyin2008/shangyin_music/blob/pc/gemini/GEMINI.md)
+
+## 正式版 0.9.0
 
 <img src="docs/ui/app-icon.png" width="72" align="left" alt="商隐音乐">
 
