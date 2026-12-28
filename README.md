@@ -1,34 +1,29 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
-## [下载安卓 0.9.2 预览版](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/ShangyinMusic-0.9.2-preview.apk) · [文件页](downloads/ShangyinMusic-0.9.2-preview.apk)
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.9.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.9.0.apk)
+## [下载安卓安装包 · Flow-0.9.2.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.9.2.apk)
 
-Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.9.0.apk)
-<!-- SHA-256 37a87189ef391ba695c941360d950769ead658ce149afae742f56967e201d5ec -->
+Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.9.2.apk)
+<!-- SHA-256 39b9fdde0239fa830d7e92840e213797b76607a3406bbc4562971abf4a655806 -->
 <!-- flow-apk:end -->
 
-**0.9.2 预览版可与正式版同时安装，请保留原应用。** Android 9 及以上，8.3 MiB。使用临时签名和独立包名 `studio.flow.music.preview`，账号、歌单和缓存分开存放。已装 0.8 系列同签名正式版的用户可以用 0.9.0 正式包覆盖升级。
+**0.9.2 正式版**　已安装同签名 0.8 系列或 0.9.0 正式版的用户可直接覆盖升级，请保留原应用。预览版使用独立包名，预览版的登录、收藏和缓存不会自动迁到正式版。
 
-**0.9.2 更新**　首页卡片松手平缓减速，播放条开合更柔和，改善切换时的闪黑。资料库歌单页可直接切换本机、网易云和 QQ 音乐，分别折叠创建与收藏分组。补充 QQ 封面字段识别和曲目图片回退。
+- **播放条开合**　点击展开约 340 毫秒，收起约 300 毫秒。封面沿弧线变形，背景上沿和下沿分时展开。普通封面、黑胶和歌词页都沿用同一套过渡，改善收起时的闪动。
+- **首页卡片**　根据剩余距离和松手速度减速，减少停下前的来回晃动。
+- **歌单**　可直接切换本机、网易云和 QQ 音乐，分别折叠创建与收藏分组。补充 QQ 封面字段识别，缺图时尝试使用曲目封面。
 
-[7 秒动效](docs/ui/preview-0.9.2.mp4)　·　[歌单界面](docs/ui/playlists-0.9.2.png)　·　[安卓预览源码](https://github.com/lishangyin2008/shangyin_music/tree/b683a9f8ece2c26a19e1fdc298b6a424523a81ee)　·　[构建记录](https://github.com/lishangyin2008/shangyin_music/actions/runs/52251009033)
-
-<details><summary>0.9.2 预览包 SHA-256</summary>
-
-`b1b770340c32db3d340f0d8e4a00703032409dc56bdf4d3d1721436f03b2c3e4`
-
-</details>
+[歌单界面](docs/ui/playlists-0.9.2.png)　·　[后续版本目标](docs/PLAN.md)
 
 **Windows PC 开发**　[Gemini 工作分支](https://github.com/lishangyin2008/shangyin_music/tree/pc/gemini)　·　[交接说明与任务清单](https://github.com/lishangyin2008/shangyin_music/blob/pc/gemini/GEMINI.md)
 
-## 正式版 0.9.0
+## 商隐音乐
 
 <img src="docs/ui/app-icon.png" width="72" align="left" alt="商隐音乐">
 
-**商隐音乐 0.9.0**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
+**商隐音乐 0.9.2**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
 
-[查看 18 秒无声动效演示](docs/ui/motion.mp4)　·　[验收与性能](docs/QA.md)　·　[开发交接](docs/HANDOFF.md)　·　[路线图](docs/PLAN.md)　·　[同步记录](SYNC.md)
+[查看 0.9.0 无声动效演示](docs/ui/motion.mp4)　·　[验收与性能](docs/QA.md)　·　[开发交接](docs/HANDOFF.md)　·　[路线图](docs/PLAN.md)　·　[同步记录](SYNC.md)
 
 <p>
 <img src="docs/ui/home.png" width="24%" alt="卡片主页">

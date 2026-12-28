@@ -10,7 +10,7 @@ import java.util.HashMap;
 import studio.flow.provider.OnlineTrack;
 import studio.flow.provider.RemotePlaylist;
 
-/** Headless design proof for ShangyinMusic 0.9.0. Uses Studio directly. */
+/** Headless design proof for ShangyinMusic. Uses Studio directly. */
 public final class Preview extends Brush {
     Graphics2D g;
     static BufferedImage covers;
@@ -90,6 +90,18 @@ public final class Preview extends Brush {
     void scale(float sx, float sy, float cx, float cy) { g.translate(cx, cy); g.scale(sx, sy); g.translate(-cx, -cy); }
     void rotate(float d, float x, float y) { g.rotate(Math.toRadians(d), x, y); }
     Shape box(float x, float y, float w, float h, float r) { return new RoundRectangle2D.Float(x, y, w, h, r * 2, r * 2); }
+    private final Path2D.Float panelPath=new Path2D.Float();
+    private final Pen panelPen = new Pen() {
+        public void move(float x,float y){panelPath.moveTo(x,y);}
+        public void line(float x,float y){panelPath.lineTo(x,y);}
+        public void cubic(float a,float b,float c,float d,float e,float f){panelPath.curveTo(a,b,c,d,e,f);}
+        public void close(){panelPath.closePath();}
+    };
+    @Override void clipPlayer(float l,float t,float r,float b,float inset,float crown,float heel){
+        panelPath.reset();
+        playerContour(panelPen,l,t,r,b,inset,crown,heel);
+        g.clip(panelPath);
+    }
     void clip(float x, float y, float w, float h, float r) { g.clip(box(x, y, w, h, r)); }
     void glow(float x, float y, float r, int c) {
         g.setPaint(new RadialGradientPaint(x, y, r, new float[]{0, 1}, new Color[]{new Color(c, true), new Color(c & 0xffffff, true)}));
@@ -180,7 +192,7 @@ public final class Preview extends Brush {
             ui.tab = 0; ui.filter = 0; ui.lyricsOpen = false; ui.lyricMix = -1f; ui.lyricFocus = 0f; ui.index = 0;
             ui.stage.jump();
             ui.neteaseBound = false; ui.qqBound = false; ui.accountActive = false;
-            ui.neteaseCreated.clear(); ui.neteaseSubscribed.clear(); ui.qqPlaylists.clear();
+            ui.neteaseCreated.clear(); ui.neteaseSubscribed.clear(); ui.qqPlaylists.clear(); ui.qqSubscribed.clear(); ui.playlistPlatform=0; ui.foldedPlaylists=0;
             ui.onlineResults.clear(); ui.query = ""; ui.downloadQueue = new DownloadQueue();
             lib.playlists.clear();
 
@@ -230,6 +242,10 @@ public final class Preview extends Brush {
             }
             if (key.equals("playlists")) {
                 ui.tab = 2; ui.filter = 2;
+                ui.qqBound=true;
+                ui.foldedPlaylists=2;
+                ui.qqPlaylists.add(new RemotePlaylist(OnlineTrack.Platform.QQ,4,"我喜欢","我","",91,false));
+                ui.qqSubscribed.add(new RemotePlaylist(OnlineTrack.Platform.QQ,5,"海岸公路","夏日来信","",36,true));
                 lib.createPlaylist("通勤精选");
                 ui.neteaseBound = true; ui.accountActive = true;
                 ui.neteaseCreated.add(new RemotePlaylist(OnlineTrack.Platform.NETEASE, 1L, "我喜欢的音乐", "我", "", 128, false));

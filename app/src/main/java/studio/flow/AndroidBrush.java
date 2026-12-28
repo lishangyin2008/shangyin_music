@@ -158,6 +158,17 @@ final class AndroidBrush extends Brush {
     void translate(float dx,float dy){cv.translate(dx,dy);}
     void scale(float sx,float sy,float cx,float cy){cv.scale(sx,sy,cx,cy);}
     void rotate(float d,float x,float y){cv.rotate(d,x,y);}
+    private final Pen panelPen = new Pen() {
+        public void move(float x,float y){clipper.moveTo(x,y);}
+        public void line(float x,float y){clipper.lineTo(x,y);}
+        public void cubic(float a,float b,float c,float d,float e,float f){clipper.cubicTo(a,b,c,d,e,f);}
+        public void close(){clipper.close();}
+    };
+    @Override void clipPlayer(float l,float t,float r,float b,float inset,float crown,float heel){
+        clipper.rewind();
+        playerContour(panelPen,l,t,r,b,inset,crown,heel);
+        cv.clipPath(clipper);
+    }
     void clip(float x,float y,float w,float h,float r){
         if(r<=0){cv.clipRect(x,y,x+w,y+h);return;}
         clipper.rewind();clipper.addRoundRect(x,y,x+w,y+h,r,r,Path.Direction.CW);cv.clipPath(clipper);

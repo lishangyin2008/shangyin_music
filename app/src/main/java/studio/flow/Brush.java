@@ -29,6 +29,23 @@ abstract class Brush {
     abstract void scale(float sx,float sy,float cx,float cy);
     abstract void rotate(float degree,float x,float y);
     abstract void clip(float x,float y,float w,float h,float r);
+    // Shared cubic contour. The leading edge expands first, the heel follows.
+    void clipPlayer(float l,float t,float r,float b,float inset,float crown,float heel) {
+        clip(l,t,r-l,b-t,crown);
+    }
+    static void playerContour(Pen path,float l,float t,float r,float b,float inset,float crown,float heel) {
+        float mid=(b+t)*.5f, k=.552285f;
+        path.move(l+crown,t);
+        path.line(r-crown,t);
+        path.cubic(r-crown+k*crown,t,r,t+crown-k*crown,r,t+crown);
+        path.cubic(r,mid,r-inset,mid,r-inset,b-heel);
+        path.cubic(r-inset,b-heel+k*heel,r-inset-heel+k*heel,b,r-inset-heel,b);
+        path.line(l+inset+heel,b);
+        path.cubic(l+inset+heel-k*heel,b,l+inset,b-heel+k*heel,l+inset,b-heel);
+        path.cubic(l+inset,mid,l,mid,l,t+crown);
+        path.cubic(l,t+crown-k*crown,l+crown-k*crown,t,l+crown,t);
+        path.close();
+    }
     interface Pen {
         void move(float x,float y); void line(float x,float y);
         void cubic(float a,float b,float c,float d,float e,float f); void close();

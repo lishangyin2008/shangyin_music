@@ -236,7 +236,7 @@ final class CoverLoader {
                 conn.setInstanceFollowRedirects(false);
                 conn.setUseCaches(false);
                 conn.setRequestProperty("User-Agent", UA);
-                if (current.contains("qq.com") || current.contains("gtimg.cn")) {
+                if (current.contains("qq.com") || current.contains("gtimg.cn") || current.contains("qpic.cn") || current.contains("gtimg.com")) {
                     conn.setRequestProperty("Referer", "https://y.qq.com/");
                 } else {
                     conn.setRequestProperty("Referer", "https://music.163.com/");

@@ -36,8 +36,7 @@ public final class Walkthrough {
             cardScale.setTarget(t>.34f&&t<.52f?.955f:1);
             if(i==36||i==87){deckPos.setTarget(i==36?1:0);deckPos.velocity=i==36?4.2f:-4.2f;}
             u.player=t>=2.15f&&t<9.65f;
-            playerOpen.setResponse(u.player?0.40f:0.38f,u.player?0.74f:0.62f);
-            playerOpen.setTarget(u.player?1:0);
+            playerOpen.settlePlayer(u.player);
             if(t>1.80f&&t<2.15f)playerOpen.snap((t-1.80f)*1.35f);
             if(t>9.36f&&t<9.65f)playerOpen.snap(1-(t-9.36f)*1.12f);
             u.playing=t>2.8f;

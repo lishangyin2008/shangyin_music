@@ -13,7 +13,14 @@ echo "$meta"
 code=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p' app/build.gradle)
 version=$(sed -nE "s/^[[:space:]]*versionName[[:space:]]+'([^']+)'.*/\1/p" app/build.gradle)
 test -n "$code" && test -n "$version" || { echo "Missing app version" >&2; exit 1; }
-for mark in "name='studio.flow.music'" "versionCode='$code'" "versionName='$version'" "targetSdkVersion:'35'" "launchable-activity: name='studio.flow.Main'"; do
+package=studio.flow.music
+if [[ "$APK" == out/android/Flow.apk && "${FLOW_KEY_ALIAS:-androiddebugkey}" == androiddebugkey ]]; then
+    source tools/preview-version.sh
+    package=$preview_package
+    version=$preview_name
+    code=$preview_code
+fi
+for mark in "name='$package'" "versionCode='$code'" "versionName='$version'" "targetSdkVersion:'35'" "launchable-activity: name='studio.flow.Main'"; do
     grep -Fq "$mark" <<<"$meta" || { echo "Missing $mark" >&2; exit 1; }
 done
 if grep "uses-permission" <<<"$meta" | grep -Ev "name='android.permission.(FOREGROUND_SERVICE|FOREGROUND_SERVICE_MEDIA_PLAYBACK|FOREGROUND_SERVICE_DATA_SYNC|MODIFY_AUDIO_SETTINGS|INTERNET|POST_NOTIFICATIONS)'"; then

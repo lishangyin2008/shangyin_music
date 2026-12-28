@@ -43,6 +43,10 @@ class CheckGlass {
         double reference=distance(library,frame(args[0],"tapped"));
         System.out.printf("Drag vs tap difference %.1f%n",reference);
         if(nav<18||open<18||close>10||back>10||reference>10)throw new AssertionError("Inspect the swipe sequence");
+        double tappedOpen=distance(home,frame(args[0],"tappedPlayer"));
+        double tappedClose=distance(home,frame(args[0],"tappedHome"));
+        System.out.printf("Mini-player tap and return %.1f %.1f%n",tappedOpen,tappedClose);
+        if(tappedOpen<18||tappedClose>10)throw new AssertionError("Mini-player tap or return failed");
         System.out.println("PASS API 35 AGSL and four gesture transitions");
     }
 }
