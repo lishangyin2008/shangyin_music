@@ -1,4 +1,9 @@
-# ShangyinMusic Desktop（Windows PC 版）
+# ShangyinMusic Desktop 0.9.2 预览版
+
+解压整个文件夹，安装 Node.js 20 或更新版本后双击 `desktop/ShangyinMusic.cmd`。预览版使用独立的本机数据目录和端口 45722。已有 PC 正式版的账号与歌单不会自动带入。
+
+在「资料库 → 歌单」选择全部、本机、网易云或 QQ 音乐，点分组标题展开或折叠。平台与分组状态保留在当前浏览器中。QQ 歌单有封面时优先使用平台图片，详情页可用第一张曲目封面补缺。账号权限和平台返回会影响可见歌单。
+
 
 与 Android `ShangyinMusic 0.9.0` 共享同一套**烟熏液态玻璃 + 封面自适应氛围光 + 同心圆角 + 柔光环境阴影**设计语言与功能模型，并针对 Windows 宽屏显示器重新设计三栏布局、桌面动效、快捷键和 Web Audio 专业级音效链。
 
@@ -17,7 +22,7 @@
   cd desktop
   node server.mjs
   ```
-  浏览器打开 `http://127.0.0.1:45721/`（默认监听仅 `127.0.0.1`，端口占用时自动回退随机空闲端口）。
+  浏览器打开 `http://127.0.0.1:45722/`（默认监听仅 `127.0.0.1`，端口占用时自动回退随机空闲端口）。
 
 ## 与 Android 0.9.0 功能对齐
 
@@ -29,7 +34,7 @@
 - **设备传输**：勾选本地 MP3 批量复制到 Windows / U 盘目录（已存在自动跳过，保持不含 `Ncm.java` 的策略）
 - **播放与歌词**：悬浮底栏 + 全屏双栏播放页（温和回弹收起动画）、4 层封面色环境阴影、黑胶模式、320k/FLAC/Hi-Res 偏好、逐字/双语同步歌词、浏览虚线指示与右侧 `▶ mm:ss` 胶囊、底部虚线预览进度条、自动沉浸全屏歌词、单曲时间偏移
 - **音效 DSP**：Web Audio API 实时 10 段均衡器（`31–16k Hz`）、单峰参数 EQ（频点 / 增益 / Q）、4 组预设（原声/律动/人声/暖夜）、实时 SVG 频响曲线、黑胶暖声、自动响度均衡、左右声道平衡、淡入淡出
-- **备份与安全**：`schema: 1` JSON 备份与 Android 完全互通；支持**网易云扫码 / QQ 扫码 / 微信扫码（QQ 音乐）**直连官方登录服务并保留手动 Cookie 粘贴备用（网易云二维码由本机零依赖 `qr.js` 本地生成 SVG，绝不外泄链接）；Cookie 仅保存在本机 `%LOCALAPPDATA%\ShangyinMusic\auth.json`，严禁发送给音频/图片 CDN；所有非 GET 接口强制校验随机会话 `X-Shangyin-Token`；默认开启严格 CSP
+- **备份与安全**：`schema: 1` JSON 备份与 Android 完全互通；支持**网易云扫码 / QQ 扫码 / 微信扫码（QQ 音乐）**直连官方登录服务并保留手动 Cookie 粘贴备用（网易云二维码由本机零依赖 `qr.js` 本地生成 SVG，绝不外泄链接）；Cookie 仅保存在本机 `%LOCALAPPDATA%\ShangyinMusic-Preview\auth.json`，严禁发送给音频/图片 CDN；所有非 GET 接口强制校验随机会话 `X-Shangyin-Token`；默认开启严格 CSP
 
 ## 快捷键
 
@@ -47,7 +52,7 @@
 
 ## 数据目录
 
-所有用户配置、歌单、缓存音频与封面均独立存放在 `%LOCALAPPDATA%\ShangyinMusic\` 下，不会污染 Git 仓库：
+所有用户配置、歌单、缓存音频与封面均独立存放在 `%LOCALAPPDATA%\ShangyinMusic-Preview\` 下，不会污染 Git 仓库：
 - `collection.json` / `collection.bak.json`（原子写入 + 备份）
 - `auth.json`（本机双平台 Cookie，切勿上传）
 - `covers/`（临时封面磁盘缓存，可在设置中一键清理）

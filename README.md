@@ -7,6 +7,10 @@ Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件�
 <!-- SHA-256 37a87189ef391ba695c941360d950769ead658ce149afae742f56967e201d5ec -->
 <!-- flow-apk:end -->
 
+**0.9.2 预览分支**　[安卓预览构建与模拟器记录](https://github.com/lishangyin2008/shangyin_music/actions/runs/52251009033) · [Windows 预览版使用说明](desktop/README.md)
+
+安卓预览包的应用名带「预览」，使用独立包名和临时签名，无法覆盖正式版。上方链接继续指向已验证的正式版。预览版调整首页卡片和播放器开合动效。进入「资料库 → 歌单」，可直接切到 QQ 音乐，分别折叠创建和收藏分组。
+
 **已装 0.8 系列同签名正式版请直接覆盖安装，不要卸载。** 本版保持原包名和发布证书。若提示签名冲突，请先停下并检查原有安装包。在私有仓库下载需登录有权限的 GitHub 账号。
 
 <img src="docs/ui/app-icon.png" width="72" align="left" alt="商隐音乐">
@@ -76,13 +80,13 @@ Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件�
 - 设置可导出与合并收藏、歌单 JSON，备份不含音频、私钥或账号令牌。可从设置打开仓库，并检查选定 APK 的包名、签名和版本。
 - 资料库采用 SQLite 增量写入。性能对照仅针对独立方法，见[测试条件和原始中位数](docs/QA.md)。
 
-## Windows PC 桌面版（0.9.0-pc）
+## Windows PC 桌面版（0.9.2 预览版）
 
 仓库 `desktop/` 目录新增零外部依赖的 Windows 桌面版（Node.js v20+ 本地后端 + Microsoft Edge 独立应用窗口），沿用与安卓版一致的烟熏液态玻璃、封面自适应氛围光、同心圆角与柔光阴影设计语言，并针对宽屏重新设计三栏布局、快捷键和 Web Audio 实时 10 段 + 单峰参数 EQ。
 
 - 双击启动：[desktop/ShangyinMusic.vbs](desktop/ShangyinMusic.vbs)（静默拉起服务与无边框桌面窗口）或 [desktop/ShangyinMusic.cmd](desktop/ShangyinMusic.cmd)（保留控制台日志）
 - 详细说明、快捷键与数据目录见 [desktop/README.md](desktop/README.md)
-- 与 Android `schema: 1` JSON 备份完全互通；Cookie 仅存本机 `%LOCALAPPDATA%\ShangyinMusic\auth.json`，严禁发送给音频/图片 CDN；默认仅监听 `127.0.0.1` 并强制校验 `X-Shangyin-Token` 和 CSP。
+- 与 Android `schema: 1` JSON 备份完全互通；Cookie 仅存本机 `%LOCALAPPDATA%\ShangyinMusic-Preview\auth.json`，严禁发送给音频/图片 CDN；默认仅监听 `127.0.0.1` 并强制校验 `X-Shangyin-Token` 和 CSP。
 
 ## 开发
 

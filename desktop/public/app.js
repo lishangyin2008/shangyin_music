@@ -32,6 +32,10 @@ let remotePlaylists = { neteaseCreated: [], neteaseSubscribed: [], qqPlaylists: 
 
 let currentView = 'home';
 let libTab = 'all';
+const playlistPlatforms = { all: '全部', local: '本机', ne: '网易云', qq: 'QQ 音乐' };
+const remembered = localStorage.getItem('pl-platform');
+let plPlatform = Object.hasOwn(playlistPlatforms, remembered) ? remembered : 'all';
+const folded = new Set((localStorage.getItem('pl-folded') || '').split(',').filter(Boolean));
 let activePlaylist = null; // { kind: 'local'|'remote', data, tracks }
 let searchState = { q: '', filter: 'all', results: [], mergedCount: 0, neCount: 0, qqCount: 0, loading: false, error: '' };
 let openAlbumKey = null;
@@ -702,7 +706,6 @@ function resetZenTimer() {
 function openNowPlaying() {
   npOpen = true;
   const np = $('now-playing');
-  np.classList.remove('is-closing');
   np.classList.add('is-open');
   np.setAttribute('aria-hidden', 'false');
   syncLyricHighlight(lastPositionMs, true);
@@ -716,9 +719,7 @@ function closeNowPlaying() {
   exitLyricBrowse();
   const np = $('now-playing');
   np.classList.remove('is-zen', 'is-open');
-  np.classList.add('is-closing');
   np.setAttribute('aria-hidden', 'true');
-  setTimeout(() => np.classList.remove('is-closing'), 380);
 }
 
 // ═══════════ 视图切换与渲染 ═══════════
@@ -946,8 +947,10 @@ function renderHome(root) {
 
   const stage = root.querySelector('#deck-stage');
   let dragStartX = null;
+  let wasDrag = false;
   let wheelLock = false;
   stage?.addEventListener('pointerdown', (e) => {
+    wasDrag = false;
     if (e.target.closest('button')) return;
     dragStartX = e.clientX;
   });
@@ -955,8 +958,13 @@ function renderHome(root) {
     if (dragStartX === null) return;
     const dx = e.clientX - dragStartX;
     dragStartX = null;
+    wasDrag = Math.abs(dx) > 8;
     if (Math.abs(dx) > 40) stepDeck(dx < 0 ? 1 : -1);
   });
+  stage?.addEventListener('pointercancel', () => { dragStartX = null; });
+  stage?.addEventListener('click', (e) => {
+    if (wasDrag && e.detail) { e.stopPropagation(); wasDrag = false; }
+  }, true);
   stage?.addEventListener('wheel', (e) => {
     if (Math.abs(e.deltaX) + Math.abs(e.deltaY) < 12 || wheelLock) return;
     e.preventDefault();
@@ -1128,62 +1136,44 @@ function renderLibrary(root) {
     const neCreated = remotePlaylists.neteaseCreated || [];
     const neSub = remotePlaylists.neteaseSubscribed || [];
     const qqPls = remotePlaylists.qqPlaylists || [];
-    bodyHtml = `
-      <div class="pl-group">
-        <div class="section-head"><h2>自建歌单 (${locals.length})</h2></div>
-        <div class="pl-grid">
-          <button class="pl-card is-new pressable" id="btn-new-pl-card" type="button">
-            <svg viewBox="0 0 24 24" style="width:28px;height:28px;color:var(--accent)"><path d="M12 5v14M5 12h14"/></svg>
-            <strong>新建自建歌单</strong>
-          </button>
-          ${locals.map((p) => {
-            const first = state.songs[p.songIds?.[0]];
-            return `
-              <button class="pl-card pressable" type="button" data-open-local-pl="${esc(p.id)}">
-                ${coverHtml(first, true)}
-                <strong>${esc(p.name)}</strong>
-                <span>${(p.songIds || []).length} 首 · 自建</span>
-              </button>
-            `;
-          }).join('')}
-        </div>
-      </div>
-
-      <div class="pl-group">
-        <div class="section-head">
-          <h2>网易云歌单 · 我创建 / 我收藏 (${neCreated.length + neSub.length})</h2>
-          <button class="sub-link pressable" id="btn-sync-remote" type="button">${remotePlaylists.loading ? '同步中…' : '刷新同步'}</button>
-        </div>
-        ${(neCreated.length || neSub.length)
-          ? `<div class="pl-grid">
-              ${[...neCreated, ...neSub].map((p) => `
-                <button class="pl-card pressable" type="button" data-open-rem-pl="NETEASE:${p.id}">
-                  ${coverHtml({ name: p.name, coverUrl: p.coverUrl, art: -1 }, true)}
-                  <strong>${esc(p.name)}</strong>
-                  <span>${p.subscribed ? '收藏 · ' : '创建 · '}${p.trackCount} 首</span>
-                </button>
-              `).join('')}
-            </div>`
-          : `<div class="empty-state"><strong>${auth.netease?.bound ? (remotePlaylists.error || '暂无歌单，点击右上角刷新同步') : '尚未绑定网易云账号'}</strong>在右上角「绑定账号」粘贴 Cookie 后即可自动同步我创建与我收藏的歌单。</div>`
-        }
-      </div>
-
-      <div class="pl-group">
-        <div class="section-head"><h2>QQ 音乐歌单 (${qqPls.length})</h2></div>
-        ${qqPls.length
-          ? `<div class="pl-grid">
-              ${qqPls.map((p) => `
-                <button class="pl-card pressable" type="button" data-open-rem-pl="QQ:${p.id}">
-                  ${coverHtml({ name: p.name, coverUrl: p.coverUrl, art: -1 }, true)}
-                  <strong>${esc(p.name)}</strong>
-                  <span>QQ · ${p.trackCount} 首</span>
-                </button>
-              `).join('')}
-            </div>`
-          : `<div class="empty-state"><strong>${auth.qq?.bound ? '暂未读取到 QQ 音乐公开歌单' : '尚未绑定 QQ 音乐账号'}</strong>绑定含 uin 的 QQ 音乐 Cookie 后即可同步，也可在搜索页直接粘贴歌单链接导入。</div>`
-        }
-      </div>
-    `;
+    function section(key, title, items, render, empty, extra = '') {
+      const closed = folded.has(key);
+      return `<section class="pl-group">
+        <button class="pl-toggle" data-pl-fold="${key}" aria-expanded="${!closed}" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M8 5l7 7-7 7"/></svg>
+          ${title} <span>${items.length}</span>
+        </button>
+        ${closed ? '' : items.length || extra
+          ? `<div class="pl-grid">${extra}${items.map(render).join('')}</div>`
+          : `<p class="pl-empty">${esc(empty)}</p>`}
+      </section>`;
+    }
+    const remote = (p) => `<button class="pl-card pressable" type="button" data-open-rem-pl="${esc(p.platform)}:${esc(p.id)}">
+      ${coverHtml({ name: p.name, coverUrl: p.coverUrl, art: -1 }, false)}
+      <strong>${esc(p.name)}</strong>
+      <span>${p.trackCount > 0 ? esc(p.trackCount) + ' 首' : '曲数未知'}${p.subscribed && p.creator ? ' · ' + esc(p.creator) : ''}</span>
+    </button>`;
+    const local = (p) => `<button class="pl-card pressable" type="button" data-open-local-pl="${esc(p.id)}">
+      ${coverHtml(state.songs[p.songIds?.[0]], false)}
+      <strong>${esc(p.name)}</strong><span>${(p.songIds || []).length} 首 · 自建</span>
+    </button>`;
+    bodyHtml = `<div class="pl-platforms">
+      ${Object.entries(playlistPlatforms).map(([key, label]) => `<button type="button" class="chip-btn${plPlatform === key ? ' is-active' : ''}" aria-pressed="${plPlatform === key}" data-pl-platform="${key}">${label}</button>`).join('')}
+      <button class="ghost-btn small pressable" id="btn-sync-remote" type="button" ${remotePlaylists.loading ? 'disabled' : ''}>${remotePlaylists.loading ? '同步中…' : '刷新同步'}</button>
+    </div>`;
+    if (plPlatform === 'all' || plPlatform === 'local') {
+      bodyHtml += section('local', '本机 · 自建', locals, local, '',
+        '<button class="pl-card is-new pressable" id="btn-new-pl-card" type="button"><strong>＋ 新建歌单</strong></button>');
+    }
+    for (const [key, label, created, saved, bound] of [
+      ['ne', '网易云', neCreated, neSub, auth.netease?.bound],
+      ['qq', 'QQ 音乐', qqPls.filter((p) => !p.subscribed), qqPls.filter((p) => p.subscribed), auth.qq?.bound],
+    ]) {
+      if (plPlatform !== 'all' && plPlatform !== key) continue;
+      const empty = !bound ? '在右上角绑定账号后同步歌单' : remotePlaylists.loading ? '正在同步…' : remotePlaylists.error || '平台暂未返回歌单';
+      bodyHtml += section(key + '-own', label + ' · 我创建', created, remote, empty);
+      if (bound || saved.length) bodyHtml += section(key + '-saved', label + ' · 我收藏', saved, remote, empty);
+    }
   } else if (libTab === 'cached') {
     const items = offlineCache.items || [];
     bodyHtml = `
@@ -1247,6 +1237,20 @@ function renderLibrary(root) {
     ${bodyHtml}
   `;
 
+  root.querySelectorAll('[data-pl-platform]').forEach((b) => b.addEventListener('click', () => {
+    plPlatform = b.dataset.plPlatform;
+    localStorage.setItem('pl-platform', plPlatform);
+    renderLibrary(root);
+    $('main-stage').scrollTo({ top: 0, behavior: 'instant' });
+    root.querySelector(`[data-pl-platform="${plPlatform}"]`)?.focus({ preventScroll: true });
+  }));
+  root.querySelectorAll('[data-pl-fold]').forEach((b) => b.addEventListener('click', () => {
+    const key = b.dataset.plFold;
+    if (folded.has(key)) folded.delete(key); else folded.add(key);
+    localStorage.setItem('pl-folded', Array.from(folded).join(','));
+    renderLibrary(root);
+    root.querySelector(`[data-pl-fold="${key}"]`)?.focus({ preventScroll: true });
+  }));
   root.querySelectorAll('[data-lt]').forEach((b) => b.addEventListener('click', () => {
     libTab = b.dataset.lt;
     if (libTab === 'playlists' && !remotePlaylists.loaded && (auth.netease?.bound || auth.qq?.bound)) syncRemotePlaylists();
@@ -1287,7 +1291,8 @@ async function openRemotePlaylist(pl) {
   toast(`正在加载「${pl.name}」曲目…`);
   try {
     const data = await api(`/api/playlists/remote/tracks?platform=${encodeURIComponent(pl.platform)}&id=${pl.id}`);
-    activePlaylist = { kind: 'remote', data: { ...pl, coverUrl: data.coverUrl || pl.coverUrl, name: data.name || pl.name }, tracks: data.tracks || [] };
+    pl.coverUrl ||= data.coverUrl || data.tracks?.find((t) => t.coverUrl)?.coverUrl || '';
+    activePlaylist = { kind: 'remote', data: { ...pl, coverUrl: pl.coverUrl, name: data.name || pl.name }, tracks: data.tracks || [] };
     currentView = 'library';
     libTab = 'playlists';
     switchView('library');

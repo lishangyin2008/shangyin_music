@@ -1,3 +1,4 @@
+import { qqCover, qqLists } from './qq-playlists.mjs';
 import http from 'node:http';
 import https from 'node:https';
 import fs from 'node:fs';
@@ -14,7 +15,7 @@ const APP_ICON = path.join(REPO_ROOT, 'docs', 'ui', 'app-icon.png');
 
 const DATA_ROOT = process.env.SHANGYIN_DATA_DIR
   ? path.resolve(process.env.SHANGYIN_DATA_DIR)
-  : path.join(process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || REPO_ROOT, '.shangyin_music'), 'ShangyinMusic');
+  : path.join(process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || REPO_ROOT, '.shangyin_music'), 'ShangyinMusic-Preview');
 const COVERS_DIR = path.join(DATA_ROOT, 'covers');
 const CACHE_AUDIO_DIR = path.join(DATA_ROOT, 'cached_audio');
 const LOCAL_AUDIO_DIR = path.join(DATA_ROOT, 'local_audio');
@@ -28,12 +29,14 @@ for (const d of [DATA_ROOT, COVERS_DIR, CACHE_AUDIO_DIR, LOCAL_AUDIO_DIR]) {
 
 const SESSION_TOKEN = crypto.randomBytes(24).toString('hex');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-const DEFAULT_PORT = Number(process.env.PORT || 45721);
+const DEFAULT_PORT = Number(process.env.PORT || 45722);
 
 const ALLOWED_IMAGE_HOSTS = [
   'music.126.net',
   'y.gtimg.cn',
   'qpic.cn',
+  'imgcache.qq.com',
+  'y.gtimg.com',
   'p1.music.126.net',
   'p2.music.126.net',
   'p3.music.126.net',
@@ -700,28 +703,34 @@ async function qqUserPlaylists() {
   const cookie = authState.qq?.cookie || '';
   const uin = extractQqUin(cookie);
   if (!cookie || uin === '0') return [];
-  try {
-    const url = `https://c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg?cid=205360838&ct=20&userid=${encodeURIComponent(uin)}&reqfrom=1&reqtype=0&format=json`;
-    const res = await httpsFetch(url, { cookie, cookieScope: 'qq', headers: { Referer: 'https://y.qq.com/', Origin: 'https://y.qq.com' } });
-    if (res.status !== 200) return [];
-    const root = JSON.parse(res.buffer.toString('utf8'));
-    const list = root?.data?.mydiss?.list || [];
-    return list.filter((o) => Number(o?.dissid) > 0).map((o) => {
-      let pic = String(o.picurl || '');
-      if (pic.startsWith('http://')) pic = `https://${pic.slice(7)}`;
-      return {
-        platform: 'QQ',
-        id: Number(o.dissid),
-        name: String(o.title || 'QQ 歌单'),
-        creator: `QQ ${uin}`,
-        coverUrl: pic,
-        trackCount: Math.max(0, Number(o.subtitle_num || 0)),
-        subscribed: false,
-      };
-    });
-  } catch {
-    return [];
+  const headers = { Referer: 'https://y.qq.com/', Origin: 'https://y.qq.com' };
+  const opts = { cookie, cookieScope: 'qq', headers };
+  const url = `https://c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg?cid=205360838&ct=20&userid=${encodeURIComponent(uin)}&reqfrom=1&reqtype=0&format=json`;
+  const profile = httpsFetch(url, opts)
+    .then((res) => JSON.parse(res.buffer.toString('utf8'))?.data).catch(() => null);
+  const pages = [];
+  const seen = new Set();
+  for (let offset = 0; offset < 2000 && !isOffline() && authState.qq?.cookie === cookie; offset += 100) {
+    try {
+      const body = JSON.stringify({
+        comm: { uin, format: 'json', ct: 24, cv: 0 },
+        req: { module: 'music.musicasset.PlaylistBaseRead', method: 'GetPlaylistByUin', param: { uin, offset, size: 100, order: 1 } },
+      });
+      const res = await httpsFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
+        ...opts, method: 'POST', body, headers: { ...headers, 'Content-Type': 'application/json;charset=UTF-8' },
+      });
+      const data = JSON.parse(res.buffer.toString('utf8'))?.req?.data;
+      if (!data) break;
+      pages.push(data);
+      const rows = data.v_playlist || data.list;
+      if (!Array.isArray(rows) || rows.length < 100) break;
+      const before = seen.size;
+      rows.forEach((row) => seen.add(row?.tid || row?.dissid || row?.diss_id));
+      if (seen.size === before) break;
+    } catch { break; }
   }
+  const lists = qqLists(await profile, pages);
+  return !isOffline() && authState.qq?.cookie === cookie ? lists : [];
 }
 
 async function qqPlaylistTracks(id) {
@@ -732,9 +741,8 @@ async function qqPlaylistTracks(id) {
   const root = JSON.parse(res.buffer.toString('utf8'));
   const cd = root?.cdlist?.[0];
   if (!cd) throw new Error('QQ 歌单不存在或受隐私限制');
-  let cover = String(cd.logo || '');
-  if (cover.startsWith('http://')) cover = `https://${cover.slice(7)}`;
   const tracks = parseQqSongs(cd.songlist || []);
+  const cover = qqCover(cd) || tracks.find((t) => t.coverUrl)?.coverUrl || '';
   return { name: String(cd.dissname || 'QQ 歌单'), coverUrl: cover, declaredTotal: tracks.length, tracks };
 }
 
@@ -914,7 +922,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/health') {
-      sendJson(res, 200, { ok: true, app: 'ShangyinMusic', version: '0.9.0-pc', offline: isOffline() });
+      sendJson(res, 200, { ok: true, app: 'ShangyinMusic', version: '0.9.2-pc-preview', offline: isOffline() });
       return;
     }
 
@@ -1242,7 +1250,7 @@ const server = http.createServer(async (req, res) => {
       const imgRes = await httpsFetch(norm, {
         maxBytes: 4 * 1024 * 1024,
         accept: 'image/*,*/*;q=0.8',
-        headers: { Referer: norm.includes('qq.com') || norm.includes('gtimg.cn') ? 'https://y.qq.com/' : 'https://music.163.com/' },
+        headers: { Referer: !parsed.hostname.endsWith('music.126.net') ? 'https://y.qq.com/' : 'https://music.163.com/' },
       });
       if (imgRes.status !== 200 || imgRes.buffer.length < 64) { res.writeHead(404); res.end(); return; }
       try { fs.writeFileSync(cached, imgRes.buffer); } catch {}
