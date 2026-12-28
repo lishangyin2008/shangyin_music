@@ -2,6 +2,7 @@ package studio.flow;
 
 /** Both renderers use the same logical dp coordinates and the same hit regions. */
 abstract class Brush {
+    float dockBlur=1,panelBlur=1;
     boolean beginDock(float w,float h,float mini){return false;}
     void endDock(){}
     boolean beginBackdrop(float w,float h){return false;}

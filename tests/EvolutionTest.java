@@ -40,6 +40,22 @@ final class EvolutionTest {
         p=m.snapshot(u.lib,list,"");p.prepare();p.apply(u.lib,m);
         check(list.songIds.size()==3&&n.tracks.size()==1,"append in order without changing source");
         check(!m.add(new OnlineTrack()),"ignore missing IDs");
+        MotionStyle fx=new MotionStyle(),loaded=new MotionStyle();
+        for(int i=0;i<4;i++){
+            fx.preset(i);loaded.decode(fx.encode());
+            check(loaded.selected()==i,"motion preset persists");
+            Spring open=Spring.fromResponse(0,.3f,.7f,.001f);
+            open.settlePlayer(true);
+            float previous=0;
+            for(int frame=0;frame<90;frame++){
+                open.step(1f/60,fx);
+                if(open.value<previous||open.value>1)throw new AssertionError("player overshot");
+                previous=open.value;
+            }
+            check(open.settled()&&open.value==1,"player settles");
+        }
+        loaded.decode("invalid");check(loaded.selected()==0,"invalid motion settings reset");
+        loaded.decode("101,-1,90,0,100");check(loaded.speed()<=1.36f&&loaded.blur()==0&&loaded.values[1]==0,"bounded tuning");
         Studio quick=new Studio(new Library());
         quick.sheet="extPlaylist";quick.activeExtPlaylist=n;
         Preview.screen(quick,350,660,1);

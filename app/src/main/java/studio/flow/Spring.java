@@ -94,7 +94,9 @@ final class Spring {
     }
 
     /** 推进弹簧 dt 秒；返回 true 表示仍在运动。 */
-    boolean step(float dt) {
+    boolean step(float dt) { return step(dt,null); }
+    boolean step(float dt,MotionStyle style) {
+        if(style!=null)dt*=style.speed();
         if (dt <= 0f) return !settled();
         float remaining = Math.min(dt, 0.04f);
         if (travel > 0) {
@@ -102,15 +104,20 @@ final class Spring {
             if (elapsed >= travel - .000001f) { snap(target); return false; }
             float t = elapsed / travel, inv = 1 - t;
             float q = t*t*(3 - 2*t) + initialSlope*t*inv*inv;
+            // Shape the ease without overshooting or changing endpoint velocities.
+            float bend=style==null?0:(1-style.damping())*3;
+            float slope=1+2*bend*q*(1-q)*(1-2*q);
+            q+=bend*q*q*(1-q)*(1-q);
             value = lerp(origin, target, q);
-            velocity = (target - origin) * inv * (6*t + initialSlope*(1 - 3*t)) / travel;
+            velocity = slope * (target - origin) * inv * (6*t + initialSlope*(1 - 3*t)) / travel;
             return true;
         }
+        float dragCoefficient=style==null?damping:damping*style.damping();
         final float maxStep = 1f / 360f;
         while (remaining > 0f) {
             float h = Math.min(remaining, maxStep);
             float force = -stiffness * (value - target);
-            float drag = -damping * velocity;
+            float drag = -dragCoefficient * velocity;
             velocity += (force + drag) * h;
             value += velocity * h;
             remaining -= h;

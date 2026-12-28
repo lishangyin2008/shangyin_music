@@ -10,8 +10,8 @@ final class AndroidBrush extends Brush {
     Canvas cv;
     private Dock31 dock;
     @Override boolean beginDock(float w,float h,float mini){
-        if(android.os.Build.VERSION.SDK_INT<31||!cv.isHardwareAccelerated()||mini<12)return false;
-        if(dock==null)dock=new Dock31();
+        if(dockBlur<=0||android.os.Build.VERSION.SDK_INT<31||!cv.isHardwareAccelerated()||mini<12)return false;
+        if(dock==null||dock.amount!=dockBlur)dock=new Dock31(dockBlur);
         cv=dock.begin(cv,w,h,mini);
         return true;
     }
@@ -21,6 +21,8 @@ final class AndroidBrush extends Brush {
 
     // Replay one vector display list. Only the band behind the two controls needs an effect layer.
     private static final class Dock31 {
+        final float amount;
+        Dock31(float amount){this.amount=amount;}
         private final RenderNode scene=new RenderNode("Page"),band=new RenderNode("Dock");
         private final Path mask=new Path();
         private Canvas parent;
@@ -35,7 +37,7 @@ final class AndroidBrush extends Brush {
                 mask.addRoundRect(14,12,w-14,72,26,26,Path.Direction.CW);
                 mask.addRoundRect(14,83,w-14,145,31,31,Path.Direction.CW);
                 band.setPosition(0,0,cols,158);
-                RenderEffect blur=RenderEffect.createBlurEffect(5,5,Shader.TileMode.CLAMP);
+                RenderEffect blur=RenderEffect.createBlurEffect(5*amount,5*amount,Shader.TileMode.CLAMP);
                 RenderEffect effect=blur;
                 if(android.os.Build.VERSION.SDK_INT>=33){
                     try { effect=Lens33.create(w,blur); }
@@ -82,8 +84,8 @@ final class AndroidBrush extends Brush {
     }
     private Frost frost;
     @Override boolean beginBackdrop(float w,float h){
-        if(android.os.Build.VERSION.SDK_INT<31||!cv.isHardwareAccelerated())return false;
-        if(frost==null)frost=new Frost();
+        if(panelBlur<=0||android.os.Build.VERSION.SDK_INT<31||!cv.isHardwareAccelerated())return false;
+        if(frost==null||frost.amount!=panelBlur)frost=new Frost(panelBlur);
         cv=frost.begin(cv,w,h);
         return true;
     }
@@ -92,7 +94,8 @@ final class AndroidBrush extends Brush {
     private static final class Frost {
         private final RenderNode node=new RenderNode("Shangyin backdrop");
         private Canvas parent;
-        Frost(){node.setRenderEffect(RenderEffect.createBlurEffect(14,14,Shader.TileMode.CLAMP));}
+        final float amount;
+        Frost(float amount){this.amount=amount;node.setRenderEffect(RenderEffect.createBlurEffect(14*amount,14*amount,Shader.TileMode.CLAMP));}
         Canvas begin(Canvas canvas,float w,float h){
             parent=canvas;node.setPosition(0,0,(int)Math.ceil(w),(int)Math.ceil(h));
             return node.beginRecording();

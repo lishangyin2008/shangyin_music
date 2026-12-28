@@ -13,6 +13,13 @@ import studio.flow.provider.RemotePlaylist;
  */
 final class Studio {
     final Library lib;
+    final MotionStyle homeFx=new MotionStyle(),playerFx=new MotionStyle(),sheetFx=new MotionStyle();
+    final MotionStyle[] motionStyles={homeFx,playerFx,sheetFx};
+    private MotionStyle surface=homeFx;
+    String motionLabel(){
+        String name=homeFx.name();
+        return name.equals(playerFx.name())&&name.equals(sheetFx.name())?name:"分模块";
+    }
     static final int WHITE = Theme.TEXT_PRIMARY, SECOND = Theme.TEXT_SECONDARY,
         BLUE = 0xffe4e9f2, ROSE = Theme.DANGER, GREEN = Theme.SUCCESS;
     static final String BRAND = "ShangyinMusic";
@@ -186,7 +193,9 @@ final class Studio {
             g.fill(x + 2f, y + 6f, a - 4f, b + 1f, Math.min(r, shR), 0x1e070910);
             g.fill(x + 6f, y + 11f, a - 12f, b, Math.min(r, shR), 0x14070910);
         }
-        g.gradient(x, y, a, b, r, light, dark);
+        // Preserve contrast on devices without hardware backdrop blur.
+        if(b>130&&!frosted&&surface==sheetFx&&surface.values[2]>50)g.gradient(x,y,a,b,r,light,dark);
+        else g.gradient(x,y,a,b,r,surface.glass(light),surface.glass(dark));
         if (elevated && b < 130) {
             // 顶部极淡液态反光膜（@野升设计 玻璃 UI 质感，不过曝、不发白）
             g.gradientDiag(x + 0.8f, y + 0.8f, a - 1.6f, b - 1.6f, Math.max(0f, r - 0.8f), 0x19ffffff, 0x03bfe2ff);
@@ -246,6 +255,8 @@ final class Studio {
         int bgTop = tab == 0 ? blendedSky(tone) : Theme.BG_VOID;
         int bgGlow = blendedGlow(tone);
 
+        surface=homeFx;
+        g.dockBlur=homeFx.blur();g.panelBlur=sheetFx.blur();
         float sOpen=resolvedSheet();
         String sName=activeSheet();
         frosted=sOpen>.03f&&!sName.isEmpty()&&g.beginBackdrop(w,h);
@@ -282,8 +293,10 @@ final class Studio {
             dock(foot, 1 - ramp(0,.22f,pOpen), closeRecoil);
             if(pOpen>0)g.fill(0,0,w,h,0,Spring.withAlpha(Theme.BG_VOID,.36f*pOpen));
         }
+        surface=playerFx;
         if(w>h){hits.clear();widePlayer();}
         else if (pOpen > 0) drawMorphPlayer(pOpen);
+        surface=sheetFx;
         if(frosted)g.endBackdrop();
         if (sOpen > 0.005f && !sName.isEmpty()) panel(sName, sOpen);
 
@@ -316,7 +329,7 @@ final class Studio {
         Song s=lib.now();
         int tone=artIndex(s);
         // The top rolls out first. The foot stays anchored a little longer.
-        float rest=1-p, swell=sound.reduceMotion?0:4*p*rest;
+        float rest=1-p, swell=sound.reduceMotion?0:4*p*rest*Math.min(1.48f,playerFx.shape());
         float x=14*rest*rest, y=mini*(rest-.105f*swell);
         float bottom=h-(h-mini-60)*(rest+.16f*swell);
         float width=w-2*x, height=bottom-y;
@@ -332,8 +345,9 @@ final class Studio {
             Spring.withAlpha(Spring.lerpColor(0xff181a22,Theme.BG_VOID,p),opacity));
         float dx=(float)Math.sin(ambientPhase)*w*.125f;
         float dy=(float)Math.cos(ambientPhase*.7f)*h*.06f;
-        g.glow(x+width*.22f+dx,y+height*.28f+dy,width*.90f,Spring.withAlpha(glow,.39f*p));
-        g.glow(x+width*.88f-dx,y+height*.57f-dy,width*.74f,Spring.withAlpha(glow,.34f*p));
+        float spread=.65f+.35f*playerFx.blur();
+        g.glow(x+width*.22f+dx,y+height*.28f+dy,width*.90f*spread,Spring.withAlpha(glow,.39f*p));
+        g.glow(x+width*.88f-dx,y+height*.57f-dy,width*.74f*spread,Spring.withAlpha(glow,.34f*p));
         g.glow(x+width*.34f-dx,y+height*.87f,width*.61f,Spring.withAlpha(Theme.COVER_ACCENT[(tone+3)%4],.075f*p));
         float controls=ramp(.43f,.96f,p);
         if(controls>0){
@@ -1129,10 +1143,12 @@ final class Studio {
         float targetY = Math.max(top + 34, h - foot - wanted);
         sheetY = targetY;
         float slideOffset = (1f - open) * (h - targetY + 36f);
+        float warp=sound.reduceMotion?0:4*open*Math.max(0,1-open)*sheetFx.shape();
         hit(0, 0, w, targetY, "dismiss", "关闭");
 
         g.save();
         g.translate(0, slideOffset);
+        if(warp>0)g.scale(1-.016f*warp,1+.012f*warp,w/2,h);
         float y = targetY;
         glass(0, y, w, h - y + 40, 28,frosted?0x66182132:0xde141721,frosted?0x9e0a0f1b:0xee0e1019,true);
         g.edgeDiag(.6f,y+.6f,w-1.2f,h-y+36,28,1.1f,0x68ffffff,0x0cffffff);
@@ -1359,7 +1375,7 @@ final class Studio {
 
     private void drawSettingsBody(float y, float foot) {
         upper = y; lower = h - foot - 10;
-        float contentH = 1140f;
+        float contentH = 1190f;
         sheetMax = Math.max(0, y + contentH - lower);
         g.save(); g.clip(0, y, w, Math.max(1, lower - y), 0);
         float cy = y - Math.min(sheetMax, sheetScroll);
@@ -1379,11 +1395,12 @@ final class Studio {
         }
         cy += 58;
 
-        glass(20,cy,w-40,150,18,Theme.SURFACE_CARD,0x0c141418,false);
+        glass(20,cy,w-40,200,18,Theme.SURFACE_CARD,0x0c141418,false);
         settingsRow(20,cy,w-40,"播放与歌词",directPlay?"点歌即播":"点歌时询问","playOptions",true,true);
         settingsRow(20,cy+50,w-40,"听歌日历",collection.today(this),"calendar",true,true);
-        settingsRow(20,cy+100,w-40,"我的专辑",albums.size()+" 张","records",false,true);
-        cy+=168;
+        settingsRow(20,cy+100,w-40,"我的专辑",albums.size()+" 张","records",true,true);
+        settingsRow(20,cy+150,w-40,"动效与玻璃",motionLabel(),"motion",false,true);
+        cy+=218;
 
         // 账号与同步
         left("账号与同步", 26, cy + 8, 12, true, Theme.TEXT_TERTIARY, w - 52);
@@ -1426,10 +1443,10 @@ final class Studio {
         cy += 168;
 
         glass(20,cy,w-40,100,18,Theme.SURFACE_CARD,0x0c141418,false);
-        settingsRow(20,cy,w-40,"在 GitHub 查看更新","0.8.3","updates",true,true);
+        settingsRow(20,cy,w-40,"在 GitHub 查看更新","0.9.7","updates",true,true);
         settingsRow(20,cy+50,w-40,"检查本地安装包","签名与版本","verifyApp",false,true);
         cy+=118;
-        center("ShangyinMusic  0.8.3  ·  离线曲目 " + offlineCacheText + "  ·  " + backupStatusText, w / 2, cy + 10, 11.2f, false, Theme.TEXT_TERTIARY, w - 40);
+        center("ShangyinMusic  0.9.7  ·  离线曲目 " + offlineCacheText + "  ·  " + backupStatusText, w / 2, cy + 10, 11.2f, false, Theme.TEXT_TERTIARY, w - 40);
         g.restore(); upper = 0; lower = h;
     }
 

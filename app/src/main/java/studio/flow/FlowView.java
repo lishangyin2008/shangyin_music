@@ -226,9 +226,9 @@ final class FlowView extends View {
     private boolean stepSprings(float dt){
         boolean active=false;
         if(ui.sound.reduceMotion)folderSlide.snap(0);
-        active|=folderSlide.step(dt);ui.folderShift=folderSlide.value;
+        active|=folderSlide.step(dt,ui.sheetFx);ui.folderShift=folderSlide.value;
         if(ui.sound.reduceMotion)wideFade.snap(wideFade.target);
-        active|=wideFade.step(dt);
+        active|=wideFade.step(dt,ui.playerFx);
         ui.wideTools=wideFade.value;
         transport.setTarget(activity.media!=null&&activity.media.isPlaying()?1:0);
         knob.setTarget(seeking?1:0);
@@ -239,7 +239,7 @@ final class FlowView extends View {
             }
         }
         if("records".equals(ui.sheet))active|=ui.collection.stepDrawer(dt,ui.sound.reduceMotion);
-        active|=lyrics.step(dt)|knob.step(dt);
+        active|=lyrics.step(dt,ui.playerFx)|knob.step(dt,ui.playerFx);
         boolean canZen=!ui.sound.reduceMotion&&ui.player&&ui.lyricsOpen&&ui.sheet.isEmpty()
             &&!touchDown&&!seeking&&!ui.stage.browsing()&&ui.w<=ui.h&&activity.media!=null&&activity.media.playing&&ui.lyricDelay>0&&!ui.lyricsSheet.isEmpty();
         if(canZen){
@@ -251,7 +251,7 @@ final class FlowView extends View {
             lyricIdle=0;
             lyricFocus.setTarget(0f);
         }
-        active|=lyricFocus.step(dt);
+        active|=lyricFocus.step(dt,ui.playerFx);
         ui.lyricMix=lyrics.value;ui.lyricFocus=lyricFocus.value;ui.seekMix=knob.value;
         if((ui.lyricsOpen||ui.w>ui.h)&&ui.player)active|=ui.stage.step(dt,ui.sound.reduceMotion);
         boolean holdDeck=touchDown&&gesture==1;
@@ -259,31 +259,31 @@ final class FlowView extends View {
         boolean holdTrack=touchDown&&gesture==4;
         boolean holdDismiss=touchDown&&gesture==5;
         if(!holdDeck){
-            active|=deckPosSpring.step(dt);
+            active|=deckPosSpring.step(dt,ui.homeFx);
             syncDeckIndexFromPos();
         }
-        active|=cardScaleSpring.step(dt);
-        active|=cardTiltSpring.step(dt);
+        active|=cardScaleSpring.step(dt,ui.homeFx);
+        active|=cardTiltSpring.step(dt,ui.homeFx);
         if(!holdDismiss){
             boolean moving=!playerSpring.settled();
-            active|=playerSpring.step(dt);
+            active|=playerSpring.step(dt,ui.playerFx);
             if(moving&&playerSpring.settled())
                 setOrientation(ui.player?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-            active|=sheetSpring.step(dt);
+            active|=sheetSpring.step(dt,ui.sheetFx);
         }
         if(!holdTrack){
-            active|=trackSlideSpring.step(dt);
+            active|=trackSlideSpring.step(dt,ui.playerFx);
         }
         if(ui.sheet.isEmpty()&&sheetSpring.settled()&&sheetSpring.value<0.01f){
             ui.renderSheet="";
         }
-        active|=transport.step(dt);
-        active|=tabLift.step(dt);
-        if(gesture!=TAB_DRAG)active|=tabSpring.step(dt);
-        active|=filterSpring.step(dt);
-        active|=coverSpring.step(dt);
-        active|=bgSpring.step(dt);
-        active|=toastSpring.step(dt);
+        active|=transport.step(dt,ui.playerFx);
+        active|=tabLift.step(dt,ui.homeFx);
+        if(gesture!=TAB_DRAG)active|=tabSpring.step(dt,ui.homeFx);
+        active|=filterSpring.step(dt,ui.homeFx);
+        active|=coverSpring.step(dt,ui.playerFx);
+        active|=bgSpring.step(dt,ui.homeFx);
+        active|=toastSpring.step(dt,ui.sheetFx);
         active|=pressSpring.step(dt);
         if(!touchDown&&pressSpring.settled()&&!ui.pressedKey.isEmpty()){
             ui.pressedKey="";
@@ -304,14 +304,14 @@ final class FlowView extends View {
         int n=ui.lib.deck.size();
         ui.deckPos=n>0?deckPosSpring.value:0f;
         ui.drag=0f;
-        ui.cardScale=cardScaleSpring.value;
-        ui.cardTilt=cardTiltSpring.value;
+        ui.cardScale=1+(cardScaleSpring.value-1)*ui.homeFx.shape();
+        ui.cardTilt=cardTiltSpring.value*ui.homeFx.shape();
         ui.playerOpen=playerSpring.value;
         ui.sheetOpen=sheetSpring.value;
         ui.tabPill=tabSpring.value;
         ui.playAmount=transport.value;
         ui.tabLift=tabLift.value;
-        ui.tabStretch=gesture==TAB_DRAG?dragSpeed:tabSpring.velocity*.85f;
+        ui.tabStretch=(gesture==TAB_DRAG?dragSpeed:tabSpring.velocity*.85f)*ui.homeFx.shape();
         ui.filterPill=filterSpring.value;
         ui.coverBreath=coverSpring.value;
         ui.trackSlide=trackSlideSpring.value;

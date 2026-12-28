@@ -63,6 +63,7 @@ public final class Main extends Activity {
             ui=new Studio(lib);ui.sound=media.rack.profile;
             ui.playlistPlatform=Math.max(0,Math.min(3,media.rack.sp.getInt("playlistPlatform",0)));
             ui.foldedPlaylists=media.rack.sp.getInt("foldedPlaylists",0)&63;
+            MotionEditor.load(ui,media.rack.sp);
             ui.folderId=media.rack.sp.getString("quickFolder","");
             BookmarkStore.load(media.rack.sp,ui.bookmarks);
             canvas=new FlowView(Main.this,ui);
@@ -960,6 +961,7 @@ public final class Main extends Activity {
                     }
                 }
                 break;
+            case "motion":new MotionEditor(this).show();break;
             case "folder":folderPicker();break;
             case "cycleFolder":{
                 if(lib.playlists.isEmpty())folderPicker();
