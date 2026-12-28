@@ -16,6 +16,11 @@
   - 首屏加载全部资源 `200`/`206` 无网络报错，三栏布局与底部悬浮坞无横向溢出，焦点卡 `›` 切换可环回。
   - 根据初检发现并修复三处真实问题：① 焦点卡高度溢出遮挡 `.deck-dots`（改为固定 `deck-stage: 244px` + `deck-card: 234px` 且提升指示点层级）；② 首页单张专辑在双列网格留空（新增 `.is-single` 横向卡片布局）；③ 移除全屏 SVG `feTurbulence` 与 `blur(110px)` 及内层重复 `backdrop-filter`（改为纯径向渐变光晕 + 合理 `22–28px` 毛玻璃，消除软件渲染器卡顿与空截图）。
 
+- **扫码登录验证（2026-12-28 补充）**：
+  - `desktop/public/qr.js` 通过 ISO/IEC 18004 Reed-Solomon 校验向量（10 字节纠错码完全匹配）及 Version 4（33×33）定位角/时序线/暗点/SVG 输出校验。
+  - 隔离目录启动后端实测 `/api/auth/qr/start` 与 `/api/auth/qr/poll`：网易云（`waiting`）、QQ 扫码（PNG data URI，`waiting`）、微信扫码（JPEG data URI，62339 B）、无 CSRF 令牌 `403` 及离线模式 `403` 全部通过。
+  - 待用户本机实测：手机端扫码确认 → Cookie 落盘 → 昵称校验与自动同步外部歌单（尤其需实测 QQ 扫码 `check_sig` / OAuth 换取 `qqmusic_key` 与微信扫码 `wx_code` 换取 `musickey`）。
+
 ## 待人工实机复核
 
 - 由于中途服务端重启后内置浏览器工具不再返回截图与 DOM HUD，本次未能完成修复后的截图复验、`正在播放` 展开/歌词浏览虚线/沉浸模式、唱片架抽碟动画、EQ 抽屉、设置与 `+` Bento 抽屉以及 `960×720` 窄屏视觉巡检。请在 Windows 本机双击 [ShangyinMusic.vbs](../desktop/ShangyinMusic.vbs) 实际体验验收。

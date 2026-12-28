@@ -1,5 +1,6 @@
 import { parseLyrics, guideLyrics, indexAt, formatTime } from './lyrics.js';
 import { AudioEngine, EQ_HZ, EQ_LABELS, EQ_NAMES, EQ_CURVES, sampleResponseDb } from './audio.js';
+import { qrSvgData } from './qr.js';
 
 // 读取服务端注入的随机会话 CSRF 令牌（严禁内联脚本，配合严格 CSP）
 const TOKEN = document.querySelector('meta[name="shangyin-token"]')?.content || '';
@@ -1830,21 +1831,34 @@ function renderSettingsDrawer(body) {
     <div class="sheet-group">
       <h4>网易云音乐账号（仅存本机）</h4>
       <div style="font-size:12px;color:var(--text-2);">${esc(auth.netease?.badge || '未绑定')}</div>
-      <textarea class="glass-input" id="ne-cookie" rows="2" style="padding:10px 12px;height:auto;resize:vertical;" placeholder="粘贴完整 Cookie 或 MUSIC_U 值…"></textarea>
-      <div style="display:flex;gap:8px;">
-        <button class="primary-btn small pressable" id="btn-save-ne" type="button">保存并校验</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="primary-btn small pressable" id="btn-qr-ne" type="button">扫码登录</button>
         ${auth.netease?.bound ? `<button class="ghost-btn small danger-btn pressable" id="btn-clear-ne" type="button">解绑</button>` : ''}
       </div>
+      <details class="cookie-fold">
+        <summary>手动粘贴 Cookie（备用）</summary>
+        <textarea class="glass-input" id="ne-cookie" rows="2" style="padding:10px 12px;height:auto;resize:vertical;width:100%;" placeholder="粘贴完整 Cookie 或 MUSIC_U 值…"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="ghost-btn small pressable" id="btn-save-ne" type="button">保存并校验</button>
+        </div>
+      </details>
     </div>
 
     <div class="sheet-group">
       <h4>QQ 音乐账号（仅存本机）</h4>
       <div style="font-size:12px;color:var(--text-2);">${esc(auth.qq?.badge || '未绑定')}</div>
-      <textarea class="glass-input" id="qq-cookie" rows="2" style="padding:10px 12px;height:auto;resize:vertical;" placeholder="粘贴含 uin / p_uin 的 QQ 音乐 Cookie…"></textarea>
-      <div style="display:flex;gap:8px;">
-        <button class="primary-btn small pressable" id="btn-save-qq" type="button">保存</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="primary-btn small pressable" id="btn-qr-qq" type="button">QQ 扫码登录</button>
+        <button class="ghost-btn small pressable" id="btn-qr-wx" type="button">微信扫码登录</button>
         ${auth.qq?.bound ? `<button class="ghost-btn small danger-btn pressable" id="btn-clear-qq" type="button">解绑</button>` : ''}
       </div>
+      <details class="cookie-fold">
+        <summary>手动粘贴 Cookie（备用）</summary>
+        <textarea class="glass-input" id="qq-cookie" rows="2" style="padding:10px 12px;height:auto;resize:vertical;width:100%;" placeholder="粘贴含 uin / p_uin 的 QQ 音乐 Cookie…"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="ghost-btn small pressable" id="btn-save-qq" type="button">保存</button>
+        </div>
+      </details>
     </div>
 
     <div class="sheet-group">
@@ -1904,6 +1918,10 @@ function renderSettingsDrawer(body) {
   body.querySelector('#sw-autosync').addEventListener('click', (e) => { p.autoSyncPlaylists = !p.autoSyncPlaylists; e.currentTarget.classList.toggle('is-on', p.autoSyncPlaylists); scheduleSave(); });
   body.querySelector('#sw-asksrc').addEventListener('click', (e) => { p.askSourceOnClick = !p.askSourceOnClick; e.currentTarget.classList.toggle('is-on', p.askSourceOnClick); scheduleSave(); });
   body.querySelector('#sw-trans').addEventListener('click', (e) => { p.showTranslation = !p.showTranslation; e.currentTarget.classList.toggle('is-on', p.showTranslation); renderLyrics(); updatePlayerChrome(); scheduleSave(); });
+
+  body.querySelector('#btn-qr-ne').addEventListener('click', () => startQrLogin('netease'));
+  body.querySelector('#btn-qr-qq').addEventListener('click', () => startQrLogin('qq'));
+  body.querySelector('#btn-qr-wx').addEventListener('click', () => startQrLogin('wx'));
 
   body.querySelector('#btn-save-ne').addEventListener('click', async () => {
     const cookie = body.querySelector('#ne-cookie').value.trim();
@@ -2191,7 +2209,85 @@ function openDeckManager() {
   }));
 }
 
-// ═══════════ 弹窗工具 ═══════════
+// ═══════════ 弹窗与扫码登录工具 ═══════════
+let qrPollAbort = 0;
+
+async function startQrLogin(provider) {
+  if (Number(state?.prefs?.globalSourceOrder) === 3) {
+    toast('当前为仅本地离线模式，请先切换音源策略', true);
+    return;
+  }
+  const titles = { netease: '网易云音乐扫码登录', qq: 'QQ 音乐 · QQ 扫码', wx: 'QQ 音乐 · 微信扫码' };
+  const runId = ++qrPollAbort;
+
+  const renderLoading = (msg = '正在向官方登录服务获取二维码…') => {
+    openModal(titles[provider] || '扫码登录', `
+      <div class="qr-stage">
+        <div class="qr-frame" id="qr-frame"><span style="color:#666;font-size:12px;">加载中…</span></div>
+        <div class="qr-status" id="qr-status">${esc(msg)}</div>
+      </div>
+    `, [
+      { label: '刷新二维码', onClick: () => startQrLogin(provider) },
+      { label: '取消' },
+    ]);
+  };
+  renderLoading();
+
+  let start;
+  try {
+    start = await api('/api/auth/qr/start', { method: 'POST', json: { provider } });
+  } catch (err) {
+    if (runId !== qrPollAbort) return;
+    const st = document.querySelector('#qr-status');
+    if (st) { st.textContent = err.message; st.classList.add('is-err'); }
+    return;
+  }
+  if (runId !== qrPollAbort) return;
+
+  const frame = document.querySelector('#qr-frame');
+  const statusEl = document.querySelector('#qr-status');
+  if (!frame || !statusEl) return;
+  try {
+    if (start.qrUrl) frame.innerHTML = qrSvgData(start.qrUrl, 3);
+    else if (start.qrDataUrl) frame.innerHTML = `<img src="${esc(start.qrDataUrl)}" alt="登录二维码">`;
+  } catch (err) {
+    statusEl.textContent = `二维码渲染失败：${err.message}`;
+    statusEl.classList.add('is-err');
+    return;
+  }
+  statusEl.textContent = start.hint || '请使用手机扫一扫确认登录';
+
+  const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+  while (runId === qrPollAbort && !$('modal-backdrop').hidden) {
+    await delay(provider === 'wx' ? 400 : 1800);
+    if (runId !== qrPollAbort || $('modal-backdrop').hidden) break;
+    try {
+      const res = await api(`/api/auth/qr/poll?sessionId=${encodeURIComponent(start.sessionId)}`);
+      if (runId !== qrPollAbort || $('modal-backdrop').hidden) break;
+      const st = document.querySelector('#qr-status');
+      if (st) {
+        st.textContent = res.message || '';
+        st.classList.toggle('is-scanned', res.status === 'scanned' || res.status === 'ok');
+        st.classList.toggle('is-err', res.status === 'expired' || res.status === 'error');
+      }
+      if (res.status === 'ok') {
+        auth = res.auth || auth;
+        updateNetworkStatus();
+        toast(res.message || '登录成功');
+        if (state.prefs?.autoSyncPlaylists) syncRemotePlaylists(true);
+        setTimeout(() => {
+          if (runId === qrPollAbort) closeModal();
+          if (currentDrawer === 'settings') renderSettingsDrawer($('drawer-body'));
+        }, 550);
+        break;
+      }
+      if (res.status === 'expired' || res.status === 'error') break;
+    } catch {
+      // 网络短暂抖动时继续重试一次
+    }
+  }
+}
+
 function openModal(title, html, actions = []) {
   $('modal-title').textContent = title;
   $('modal-body').innerHTML = html;
@@ -2210,6 +2306,7 @@ function openModal(title, html, actions = []) {
   $('modal-backdrop').hidden = false;
 }
 function closeModal() {
+  qrPollAbort++;
   $('modal-backdrop').hidden = true;
 }
 function openInputModal(title, initial, onConfirm) {

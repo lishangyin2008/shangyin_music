@@ -1,5 +1,12 @@
 # 商隐音乐同步记录
 
+## 2026-12-28 · Windows PC 桌面版补充官方扫码登录
+
+基于 `c1c9fed` 新增零依赖扫码登录（设置 → 账号卡片，并保留手动 Cookie 粘贴折叠备用）：
+- **网易云音乐扫码**：直连 `music.163.com/api/login/qrcode/*`，由本机纯 JS `desktop/public/qr.js` 生成矢量 SVG 二维码（不经任何第三方二维码服务）。
+- **QQ 音乐扫码**：同时支持 **QQ 扫码**（`ptqrshow` / `ptqrlogin` + `check_sig` → OAuth `authorize` → `music.login.LoginServer.Login`）与 **微信扫码**（`open.weixin.qq.com` → `wx_code` → `LoginServer.Login`），官方二维码图片以 `data:` URI 内联返回。
+- **验证**：`qr.js` 通过 ISO/IEC 18004 Reed-Solomon 标准向量与矩阵结构校验；隔离后端实测三路二维码生成、状态轮询（`waiting`）、CSRF `403` 与离线模式 `403` 全部通过。真实手机扫码确认与凭据换取待用户本机实测。
+
 ## 2026-12-28 · Windows PC 桌面版（0.9.0-pc）
 
 基于已正式签名的 `main` 基线 `5b2b958`（未改动 `downloads/Flow-0.9.0.apk` 与 `README.md` 顶部安装块），新增 `desktop/` 零依赖 Windows 桌面客户端（Node.js 本地服务 + Edge `--app` 宽屏窗口）。
