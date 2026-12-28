@@ -6,6 +6,12 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=studio.flow.music
 version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
 apk="downloads/Flow-$version.apk"
+if [[ "${GITHUB_REF_NAME:-}" == "feat/android-096" ]]; then
+    source tools/preview-version.sh
+    pkg=$preview_package
+    bash tools/build.sh
+    apk=out/android/Flow.apk
+fi
 bash tools/check-apk.sh "$apk"
 mkdir -p out/glass
 adb shell wm size 824x1784

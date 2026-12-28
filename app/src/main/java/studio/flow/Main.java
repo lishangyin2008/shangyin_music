@@ -62,7 +62,8 @@ public final class Main extends Activity {
             media=((Playback.Local)binder).host();lib=media.lib;
             ui=new Studio(lib);ui.sound=media.rack.profile;
             ui.playlistPlatform=Math.max(0,Math.min(3,media.rack.sp.getInt("playlistPlatform",0)));
-            ui.foldedPlaylists=media.rack.sp.getInt("foldedPlaylists",0)&31;
+            ui.foldedPlaylists=media.rack.sp.getInt("foldedPlaylists",0)&63;
+            BookmarkStore.load(media.rack.sp,ui.bookmarks);
             canvas=new FlowView(Main.this,ui);
             syncAccountFlag();
             root.removeAllViews();root.addView(canvas);
@@ -144,7 +145,7 @@ public final class Main extends Activity {
         stopPages();recentTracks=new Netease.Recent();finished.clear();
         inFlight=null;queueOrigin=null;pendingOrigin=null;
         ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();ui.qqPlaylists.clear();ui.qqSubscribed.clear();
-        ui.feed.clear();ui.extLoading=false;ui.extTracksLoading=false;ui.activeExtPlaylist=null;
+        ui.bookmarks.clearDetails();ui.feed.clear();ui.extLoading=false;ui.extTracksLoading=false;ui.activeExtPlaylist=null;
         ui.onlineResults.clear();ui.pendingOnlineTrack=null;
         if("extPlaylist".equals(ui.sheet)||"onlineAction".equals(ui.sheet))showSheet("");
     }
@@ -195,17 +196,17 @@ public final class Main extends Activity {
         int sep=spec.indexOf(':');if(sep<0)return;
         String group=spec.substring(0,sep);int idx;
         try{idx=Integer.parseInt(spec.substring(sep+1));}catch(NumberFormatException ignored){return;}
-        List<RemotePlaylist> src="nc".equals(group)?ui.neteaseCreated:"ns".equals(group)?ui.neteaseSubscribed:"feed".equals(group)?ui.feed:"qs".equals(group)?ui.qqSubscribed:ui.qqPlaylists;
+        List<RemotePlaylist> src="saved".equals(group)?ui.bookmarks.items:"nc".equals(group)?ui.neteaseCreated:"ns".equals(group)?ui.neteaseSubscribed:"feed".equals(group)?ui.feed:"qs".equals(group)?ui.qqSubscribed:ui.qqPlaylists;
         if(idx<0||idx>=src.size())return;
         RemotePlaylist rp=src.get(idx);ui.activeExtPlaylist=rp;
         ui.extTracksLoading=inFlight==rp;showSheet("extPlaylist");
         ui.extRetry=false;
-        if(inFlight==rp||finished.contains(rp)||("feed".equals(group)&&rp.id==0))return;
+        if(inFlight==rp||(finished.contains(rp)&&!"saved".equals(group))||("feed".equals(group)&&rp.id==0))return;
         loadTracks(rp);
     }
     private void loadTracks(RemotePlaylist rp){
         if(media==null||media.offline()||rp==null||rp==inFlight)return;
-        ui.extRetry=false;
+        ui.extRetry=false;finished.remove(rp);
         stopPages();
         final NetworkGate.Scope requests=pageRequests=new NetworkGate.Scope();
         final Netease.Recent recent=recentTracks;
@@ -223,7 +224,10 @@ public final class Main extends Activity {
                         if(start==0){rp.tracks.clear();if(queueOrigin==rp)queued=0;}
                         rp.tracks.addAll(batch);rp.trackCount=total;
                         rp.useTrackCover(batch);
-                        if(complete)finished.add(rp);
+                        if(complete){
+                            finished.add(rp);rp.syncedAt=System.currentTimeMillis();
+                            if(ui.bookmarks.update(rp))BookmarkStore.save(media.rack.sp,ui.bookmarks);
+                        }
                         if(queueOrigin==rp)extendQueue(rp);
                         canvas.invalidate();
                     });
@@ -757,6 +761,21 @@ public final class Main extends Activity {
                     }
                 }
                 break;
+            case "bookmark":{
+                RemotePlaylist rp=ui.activeExtPlaylist;
+                if(rp==null||rp.id<=0)break;
+                boolean saved=ui.bookmarks.toggle(rp);
+                BookmarkStore.save(sp,ui.bookmarks);
+                if(saved){
+                    ui.foldedPlaylists&=~32;
+                    sp.edit().putInt("foldedPlaylists",ui.foldedPlaylists).apply();
+                }
+                notice(saved?"已收藏到资料库 · 歌单 · 本机":"已移除本机收藏");
+                break;
+            }
+            case "refreshTracks":
+                if(ui.activeExtPlaylist!=null&&ui.activeExtPlaylist.id>0)loadTracks(ui.activeExtPlaylist);
+                break;
             case "retryTracks":
                 if(ui.extRetry)loadTracks(ui.activeExtPlaylist);break;
             case "retryLyrics":
@@ -767,7 +786,7 @@ public final class Main extends Activity {
                     sp.edit().putInt("playlistPlatform",value).apply();
                 }break;
             case "plFold":
-                if(value>=0&&value<5){
+                if(value>=0&&value<6){
                     ui.foldedPlaylists^=1<<value;
                     sp.edit().putInt("foldedPlaylists",ui.foldedPlaylists).apply();
                 }break;
@@ -790,7 +809,8 @@ public final class Main extends Activity {
                 if(pl==null||pl.tracks.isEmpty()){notice("请等待曲目加载");break;}
                 if(ui.extTracksLoading){notice("剩余曲目还在同步，请稍后保存");break;}
                 if(ui.extRetry){notice("同步中断，请重试后再保存");break;}
-                Playlist dst=lib.createPlaylist(pl.name);LinkedHashSet<Integer> ids=new LinkedHashSet<>();
+                if(pl.trackCount>pl.tracks.size()){notice("曲目不完整，请刷新后再保存");break;}
+                Playlist dst=lib.createPlaylist(pl.name+" · "+pl.platform.label+" · "+java.time.LocalDate.now());LinkedHashSet<Integer> ids=new LinkedHashSet<>();
                 for(OnlineTrack entry:pl.tracks){int idx=lib.addOnline(entry);if(idx>=0)ids.add(idx);}
                 dst.songIds.addAll(ids);media.store();ui.activePlaylistId=dst.id;showSheet("playlistView");notice("已保存 "+ids.size()+" 条曲目信息");
                 break;

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 public final class RemotePlaylist {
     public OnlineTrack.Platform platform = OnlineTrack.Platform.NETEASE;
     public long id;
+    public long syncedAt;
     public String name = "";
     public String creator = "";
     public String coverUrl = "";

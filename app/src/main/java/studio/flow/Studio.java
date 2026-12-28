@@ -793,26 +793,30 @@ final class Studio {
 
     // Stable section numbers keep each fold independent of login state and filtering.
     final ArrayList<RemotePlaylist> qqSubscribed = new ArrayList<>();
+    final Bookmarks bookmarks=new Bookmarks();
     int playlistPlatform, foldedPlaylists;
+    private static final int[] GROUP_ORDER={5,0,1,2,3,4};
     private static final String[] PLATFORMS={"全部","本机","网易云","QQ 音乐"};
-    private static final String[] GROUPS={"本机 · 自建","网易云 · 我创建","网易云 · 我收藏","QQ 音乐 · 我创建","QQ 音乐 · 我收藏"};
-    private static final String[] GROUP_KEYS={"","nc","ns","qq","qs"};
+    private static final String[] GROUPS={"本机 · 自建","网易云 · 我创建","网易云 · 我收藏","QQ 音乐 · 我创建","QQ 音乐 · 我收藏","本机 · 收藏的歌单"};
+    private static final String[] GROUP_KEYS={"","nc","ns","qq","qs","saved"};
     private List<RemotePlaylist> groupLists(int group){
         switch(group){
             case 1:return neteaseCreated;
             case 2:return neteaseSubscribed;
             case 3:return qqPlaylists;
+            case 5:return bookmarks.items;
             default:return qqSubscribed;
         }
     }
-    private boolean bound(int group){return group==0||(group<=2?neteaseBound:qqBound);}
+    private boolean bound(int group){return group==0||group==5||(group<=2?neteaseBound:qqBound);}
     private int groupCount(int group){
         if(group==0)return lib.playlists.size();
         return bound(group)?groupLists(group).size():0;
     }
     private boolean expanded(int group){return (foldedPlaylists&(1<<group))==0;}
     private float groupHeight(int group){
-        int platform=group==0?1:group<=2?2:3;
+        if(group==5&&bookmarks.items.isEmpty())return 0;
+        int platform=group==0||group==5?1:group<=2?2:3;
         if(playlistPlatform!=0&&platform!=playlistPlatform)return 0;
         if((group==2||group==4)&&!bound(group))return 0;
         return 44+(expanded(group)?Math.max(52,groupCount(group)*64f)+8:0);
@@ -833,7 +837,7 @@ final class Studio {
         scroll=Math.min(scroll,maxScroll);
         float curY=y-scroll+overscrollY;
         upper=y;g.save();g.clip(0,y,w,Math.max(1,contentBottom()-y),0);
-        for(int group=0;group<GROUPS.length;group++){
+        for(int group:GROUP_ORDER){
             float height=groupHeight(group);
             if(height==0)continue;
             float header=curY;
@@ -887,7 +891,8 @@ final class Studio {
                 }else{
                     RemotePlaylist rp=groupLists(group).get(i);
                     String sub=(rp.trackCount>0?rp.trackCount+" 首":"曲数未知");
-                    if(rp.subscribed&&!rp.creator.isEmpty())sub+="  ·  "+rp.creator;
+                    if(group==5)sub=rp.platform.label+"  ·  "+sub+(rp.syncedAt==0?"":"  ·  "+java.time.Instant.ofEpochMilli(rp.syncedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString().substring(5,16).replace('T',' ')+" 同步");
+                    else if(rp.subscribed&&!rp.creator.isEmpty())sub+="  ·  "+rp.creator;
                     groupedPlaylistRow(MUSIC,group<3?0xff5a2430:0xff1c4a3a,rp.coverUrl,Integer.MIN_VALUE,
                         rp.name,sub,"extPl:"+GROUP_KEYS[group]+":"+i,rowY,i<count-1);
                 }
@@ -1043,7 +1048,7 @@ final class Studio {
         else if (pickPlaylist) wanted = Math.min(480, 178 + 86 * ((lib.playlists.size() + 2) / 2));
         else if (settings) wanted = h - top - 52;
         else if (downloads) wanted = Math.min(h - top - 64, 210 + 70 * Math.max(2, downloadQueue.items.size()));
-        else if (extPlaylist) wanted = extTracksLoading?h-top-72:Math.min(h - top - 72, 224 + 66 * Math.max(2, activeExtPlaylist == null ? 2 : activeExtPlaylist.tracks.size()));
+        else if (extPlaylist) wanted = extTracksLoading?h-top-72:Math.min(h - top - 72, 270 + 66 * Math.max(2, activeExtPlaylist == null ? 2 : activeExtPlaylist.tracks.size()));
         else if (queue || custom || playlistView) wanted = 176 + 66 * Math.max(1, items.size());
         else wanted = 456; // import 统一添加中心（2×2 Bento + 2-up CSV + 2 行入口）
 
@@ -1190,7 +1195,7 @@ final class Studio {
             String count=rp.tracks.size()+" 首";
             if(extTracksLoading)count=rp.trackCount>rp.tracks.size()?"已载入 "+rp.tracks.size()+" / "+rp.trackCount:"正在载入 · "+count;
             else if(extRetry)count="中断 · "+count;
-            left(rp.badge()+"  ·  "+count,24,y-6,12,false,Theme.TEXT_SECONDARY,w-(extRetry?128:48));
+            left(rp.platform.label+"  ·  "+count,24,y-6,12,false,Theme.TEXT_SECONDARY,w-(extRetry?128:48));
             if(extRetry){
                 right("重试",w-26,y-6,13,true,accent(),64);
                 hit(w-92,y-23,72,36,"retryTracks","重新同步歌单");
@@ -1198,9 +1203,19 @@ final class Studio {
             y += 14;
             float bw = (w - 50) / 2f;
             button(20, y, bw, "播放全部", "extPlayAll", true);
-            if(rp.platform==OnlineTrack.Platform.QQ||rp.id==0)button(30+bw,y,bw,"存入资料库","saveRemote",false);
-            else button(30 + bw, y, bw, "下载整张歌单", "extDownload", false);
-            y += 56;
+            if(rp.id>0)button(30+bw,y,bw,bookmarks.find(rp)==null?"收藏歌单":"取消收藏","bookmark",false);
+            else button(30+bw,y,bw,"保存今日快照","saveRemote",false);
+            y+=52;
+            if(rp.id>0){
+                float unit=(w-40)/3;
+                String[] labels={"刷新","存为快照","下载歌单"};
+                String[] actions={"refreshTracks","saveRemote","extDownload"};
+                for(int i=0;i<(rp.platform==OnlineTrack.Platform.QQ?2:3);i++){
+                    center(labels[i],20+unit*(i+.5f),y+19,13,true,accent(),unit-6);
+                    hit(20+unit*i,y,unit,40,actions[i],labels[i]);
+                }
+                y+=44;
+            }
             upper = y; lower = h - foot - 10;
             sheetMax = Math.max(0, y + rp.tracks.size() * 66 - lower);
             g.save(); g.clip(0, y, w, Math.max(1, lower - y), 0);
