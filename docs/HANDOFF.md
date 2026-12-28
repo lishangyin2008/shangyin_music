@@ -1,6 +1,17 @@
-# 接手商隐音乐 0.9.0
+# 商隐音乐 Android 开发交接
 
-从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，versionCode 16，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8 系列同签名正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
+从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，0.9.2 正式版 versionCode 18，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8 系列同签名正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
+
+## Android 分批开发 · feat/android-096
+
+基线为 main 的 2ff2ab5。保留正式版安装入口和签名，开发包使用独立包名。代码按下列顺序提交，先不做 0.9.5 远端写回。PC 由 Gemini 独立维护。
+
+- [ ] 0.9.3 推荐歌单收藏、手动刷新、本机快照。动态推荐无稳定 ID，单独处理。
+- [ ] 0.9.4 跨歌单勾选、去重预览、新建或追加到本机歌单。
+- [ ] 在线播放。Handoff.advance 串行解析，prepare 在主线程设置网络源，fallbackCacheAndPlay 等完整文件，preload 遇在线曲目直接返回。保留音质排序、仅本地模式、试听拦截和切歌取消。
+- [ ] 0.9.6 唱片封套透视、滚动、抽碟与选曲。按减少动态效果设置回退。
+
+每次续接先读本节与最近一次提交。执行 bash tools/render.sh 1 和 python3 tools/readme_apk.py --staged，另查 GitHub Actions 的 Android 编译与模拟器结果。禁止提交登录信息、临时播放地址及签名材料。
 
 ## Windows PC 桌面版交接（0.9.0-pc）
 
