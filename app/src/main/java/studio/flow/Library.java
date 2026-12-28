@@ -135,6 +135,21 @@ final class Library {
         if(!songs.get(idx).demo())songs.get(idx).art=-1-idx;
         return idx;
     }
+    // Only merge catalogue metadata. Never overwrite favorites, files or user preferences.
+    void applyPlannedSongs(Library draft,int base){
+        for(int i=base;i<draft.songs.size();i++)songs.add(draft.songs.get(i));
+        for(int i:draft.dirty){
+            Song row=draft.songs.get(i);
+            if(i<base){
+                Song old=songs.get(i);
+                old.origins|=row.origins;old.neteaseId=row.neteaseId;old.qqMid=row.qqMid;
+                if(old.coverUrl.isEmpty())old.coverUrl=row.coverUrl;
+                if(old.album.isEmpty())old.album=row.album;
+                if(old.time==0)old.time=row.time;
+            }
+            indexId(i,songs.get(i));mark(i);
+        }
+    }
     private static void mergeOnlineMeta(Song target,OnlineTrack in){
         target.origins|=in.origins;
         if(target.neteaseId<=0&&in.neteaseId>0)target.neteaseId=in.neteaseId;

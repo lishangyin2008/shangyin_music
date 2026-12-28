@@ -651,9 +651,18 @@ final class Studio {
         left(t.title, 82, y + 23, 15.2f, true, Theme.TEXT_PRIMARY, w - 146);
         String desc = (t.artist.isEmpty() ? "未知歌手" : t.artist) + "  ·  " + t.sourceLabel() + (t.vipOnly ? "  ·  会员" : "");
         left(desc, 82, y + 45, 11.8f, false, Theme.TEXT_SECONDARY, w - 140);
-        icon(MORE, w - 40, y + 33, 16, 3.2f, Theme.TEXT_SECONDARY);
+        boolean choosing=fusion.selecting&&key.startsWith("extTrack:");
+        if(choosing){
+            boolean tick=fusion.contains(t);
+            g.edge(w-51,y+22,22,22,11,1.4f,tick?accent():Theme.TEXT_TERTIARY);
+            if(tick){
+                g.fill(w-51,y+22,22,22,11,accent());
+                icon(CHECK,w-40,y+33,13,2,Theme.onAccent(accent()));
+            }
+        }else icon(MORE, w - 40, y + 33, 16, 3.2f, Theme.TEXT_SECONDARY);
         g.restore();
         if (divider) hairline(82, y + 65.4f, w - 104);
+        if(choosing){hit(20,y,w-40,66,"selectTrack:"+key.substring(9),(fusion.contains(t)?"取消选择 ":"选择 ")+t.title);return;}
         hit(22,y,w-90,66,key,t.title+" "+t.artist);
         hit(w-68,y,60,66,"more"+key,"更多操作");
     }
@@ -793,6 +802,7 @@ final class Studio {
 
     // Stable section numbers keep each fold independent of login state and filtering.
     final ArrayList<RemotePlaylist> qqSubscribed = new ArrayList<>();
+    final PlaylistMix fusion=new PlaylistMix();
     final Bookmarks bookmarks=new Bookmarks();
     int playlistPlatform, foldedPlaylists;
     private static final int[] GROUP_ORDER={5,0,1,2,3,4};
@@ -831,6 +841,11 @@ final class Studio {
             hit(x,y-4,cell,42,"plPlatform:"+i,PLATFORMS[i]);
         }
         y+=42;
+        if(fusion.size()>0){
+            button(20,y,w-120,"融合预览 · "+fusion.size()+" 首","reviewMix",true);
+            button(w-92,y,72,"清空","clearMix",false);
+            y+=52;
+        }
         float total=0;
         for(int i=0;i<GROUPS.length;i++)total+=groupHeight(i);
         maxScroll=Math.max(0,y+total+16-mini);
@@ -1074,6 +1089,10 @@ final class Studio {
             : playlistView ? (activePl == null ? "歌单" : activePl.name)
             : "添加与导入";
         left(title, 24, y + 46, 20, true, Theme.TEXT_PRIMARY, w - 140);
+        if(extPlaylist){
+            right(fusion.selecting?"完成":"多选",w-73,y+46,14,true,accent(),59);
+            hit(w-135,y+23,70,46,"selectMode",fusion.selecting?"退出多选":"多选融合");
+        }
         if (custom) {
             right("＋ 本地", w - 68, y + 46, 13.5f, true, accent(), 72);
             hit(w - 134, y + 24, 72, 44, "addCard", "添加本地音乐卡片");
@@ -1202,6 +1221,15 @@ final class Studio {
             }
             y += 14;
             float bw = (w - 50) / 2f;
+            if(fusion.selecting){
+                button(20,y,bw,"全选已载入","pickLoaded",false);
+                button(30+bw,y,bw,"融合预览 · "+fusion.size(),"reviewMix",true);
+                y+=52;
+                left("切换歌单后保留勾选",24,y+18,12,false,Theme.TEXT_SECONDARY,w-152);
+                right("继续选歌",w-24,y+18,13,true,accent(),104);
+                hit(w-138,y,118,40,"moreLists","选择其他平台歌单");
+                y+=44;
+            }else{
             button(20, y, bw, "播放全部", "extPlayAll", true);
             if(rp.id>0)button(30+bw,y,bw,bookmarks.find(rp)==null?"收藏歌单":"取消收藏","bookmark",false);
             else button(30+bw,y,bw,"保存今日快照","saveRemote",false);
@@ -1215,6 +1243,7 @@ final class Studio {
                     hit(20+unit*i,y,unit,40,actions[i],labels[i]);
                 }
                 y+=44;
+            }
             }
             upper = y; lower = h - foot - 10;
             sheetMax = Math.max(0, y + rp.tracks.size() * 66 - lower);

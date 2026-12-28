@@ -145,7 +145,7 @@ public final class Main extends Activity {
         stopPages();recentTracks=new Netease.Recent();finished.clear();
         inFlight=null;queueOrigin=null;pendingOrigin=null;
         ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();ui.qqPlaylists.clear();ui.qqSubscribed.clear();
-        ui.bookmarks.clearDetails();ui.feed.clear();ui.extLoading=false;ui.extTracksLoading=false;ui.activeExtPlaylist=null;
+        ui.fusion.clear();ui.bookmarks.clearDetails();ui.feed.clear();ui.extLoading=false;ui.extTracksLoading=false;ui.activeExtPlaylist=null;
         ui.onlineResults.clear();ui.pendingOnlineTrack=null;
         if("extPlaylist".equals(ui.sheet)||"onlineAction".equals(ui.sheet))showSheet("");
     }
@@ -578,6 +578,53 @@ public final class Main extends Activity {
             .setPositiveButton("已调低，开启",(d,i)->{if(media!=null)media.usb.enable(true);})
             .setNegativeButton("取消",null).create());
     }
+    private boolean preparingMix;
+    private void reviewMix(){
+        if(ui.fusion.size()==0){notice("先勾选歌曲");return;}
+        if(preparingMix){notice("正在核对重复曲目");return;}
+        ArrayList<Playlist> targets=new ArrayList<>(lib.playlists);
+        String[] options=new String[targets.size()+1];options[0]="＋ 新建本机歌单";
+        for(int i=0;i<targets.size();i++)options[i+1]=targets.get(i).name+" · "+targets.get(i).songIds.size()+" 首";
+        styleGlassDialog(new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("融合到商隐音乐").setItems(options,(d,i)->{
+                if(i>0){planMix(targets.get(i-1),"");return;}
+                EditText input=new EditText(this);input.setSingleLine();input.setTextColor(Theme.TEXT_PRIMARY);
+                input.setText("融合歌单 · "+java.time.LocalDate.now());input.selectAll();
+                styleGlassDialog(new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle("新歌单名称").setView(input).setNegativeButton("取消",null)
+                    .setPositiveButton("预览",(dialog,which)->planMix(null,input.getText().toString().trim())).create());
+            }).setNegativeButton("返回",null).create());
+    }
+    private void planMix(Playlist target,String name){
+        if(preparingMix||ui.fusion.size()==0||isDestroyed())return;
+        PlaylistMix.Plan draft=ui.fusion.snapshot(lib,target,name.isEmpty()?"融合歌单":name);
+        preparingMix=true;notice("正在核对重复曲目");
+        lists.execute(()->{
+            draft.prepare();
+            main.post(()->{
+                preparingMix=false;
+                if(isDestroyed()||isFinishing()||media==null||ui.fusion.revision!=draft.selectionRevision)return;
+                String summary=draft.name+"
+新增 "+draft.added.size()+" · 重复 "+draft.duplicates+
+                    " · 跳过 "+draft.invalid+" · 会员标记 "+draft.restricted;
+                android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle(summary).setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,draft.lines){
+                        public View getView(int pos,View view,ViewGroup parent){
+                            TextView row=(TextView)super.getView(pos,view,parent);row.setTextColor(Theme.TEXT_PRIMARY);
+                            row.setTextSize(14);row.setSingleLine(false);row.setMaxLines(3);return row;
+                        }
+                    },null).setNegativeButton("返回",null);
+                if(!draft.added.isEmpty())dialog.setPositiveButton("确认合并",(d,which)->{
+                    if(media==null||isDestroyed())return;
+                    Playlist dst=draft.apply(lib,ui.fusion);
+                    if(dst==null){notice("资料库或勾选已变化，请重新预览");return;}
+                    media.store();ui.activePlaylistId=dst.id;showSheet("playlistView");
+                    notice("已追加 "+draft.added.size()+" 首 · 原歌单未修改");
+                });
+                styleGlassDialog(dialog.create());
+            });
+        });
+    }
     void act(String code){
         if(media==null||code==null||code.isEmpty())return;
         int colon=code.indexOf(':');
@@ -761,6 +808,24 @@ public final class Main extends Activity {
                     }
                 }
                 break;
+            case "selectMode":ui.fusion.selecting=!ui.fusion.selecting;break;
+            case "selectTrack":{
+                RemotePlaylist rp=ui.activeExtPlaylist;
+                if(rp==null||value<0||value>=rp.tracks.size())break;
+                OnlineTrack item=rp.tracks.get(value);
+                if(PlaylistMix.key(item).isEmpty())notice("缺少曲目标识，已跳过");
+                else ui.fusion.toggle(item);
+                break;
+            }
+            case "pickLoaded":{
+                if(ui.activeExtPlaylist==null)break;
+                int before=ui.fusion.size();
+                for(OnlineTrack t:ui.activeExtPlaylist.tracks)ui.fusion.add(t);
+                notice("新增勾选 "+(ui.fusion.size()-before)+" 首");break;
+            }
+            case "moreLists":showSheet("");ui.tab=2;ui.filter=2;ui.scroll=0;break;
+            case "reviewMix":reviewMix();break;
+            case "clearMix":ui.fusion.clear();break;
             case "bookmark":{
                 RemotePlaylist rp=ui.activeExtPlaylist;
                 if(rp==null||rp.id<=0)break;
