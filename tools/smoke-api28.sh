@@ -52,6 +52,11 @@ test "$before" = "$(identity)"
 launch
 capture v092
 adb shell am force-stop "$pkg"
+adb install -r downloads/Flow-0.9.6.apk
+test "$before" = "$(identity)"
+launch
+capture v096
+adb shell am force-stop "$pkg"
 adb install -r "downloads/Flow-$version.apk"
 test "$before" = "$(identity)"
 adb shell dumpsys package "$pkg" | grep -F "versionName=$version"

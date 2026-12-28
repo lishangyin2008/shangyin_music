@@ -1,6 +1,11 @@
 # 商隐音乐 Android 开发交接
 
-从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，0.9.6 正式版 versionCode 22，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8 系列、0.9.0 与 0.9.2 同签名正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
+从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，0.9.6.1 正式版 versionCode 23，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8 系列、0.9.0、0.9.2 与 0.9.6 同签名正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
+
+## 0.9.6.1 正式发布记录
+
+- 基于 `feat/v097-playlist-merge`（`800b12d`）与 `feat/v0961-assemble`（Run `52335529078`）组装的 `unsigned.apk`，本机使用 `apksigner.jar`（v3 签名）与原正式证书（`21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`）签发 `downloads/Flow-0.9.6.1.apk`（`8,725,856` B，SHA-256 `efcd7bb905ea23f13aab9628330af3b27d2d138441b981a6d30bc012f5f788ac`）。
+- 已同步更新 `app/build.gradle`、`app/src/main/AndroidManifest.xml` 为 `versionCode 23` / `versionName 0.9.6.1`，并在 `tools/smoke-api28.sh` 中将 `Flow-0.9.6.apk` 纳入升级链。
 
 ## `feat/v097-playlist-merge` 交接
 

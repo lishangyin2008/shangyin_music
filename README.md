@@ -1,13 +1,15 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.9.6.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.9.6.apk)
+## [下载安卓安装包 · Flow-0.9.6.1.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.9.6.1.apk)
 
-Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.9.6.apk)
-<!-- SHA-256 aed1622bd987c35cbdb6473f66cdae2c6a755dc3cf916b93b6241d4e86ce7aff -->
+Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.9.6.1.apk)
+<!-- SHA-256 efcd7bb905ea23f13aab9628330af3b27d2d138441b981a6d30bc012f5f788ac -->
 <!-- flow-apk:end -->
 
-**已装 0.8 系列、0.9.0 或 0.9.2 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 22`），完整包含 0.9.3–0.9.6 全部更新。
+**已装 0.8 系列、0.9.0、0.9.2 或 0.9.6 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 23`）。
+
+- **0.9.6.1** 落地歌单整合与安全写回（外部歌单融合预览支持新建/追加本机歌单、写回网易云自建歌单二次确认预览、导出 UTF-8 CSV；本机歌单新增「整合同步」支持歌单内去重/写回/导出），新增双源合并计数与疑似同曲提醒；修复网易云 `vipOnly` 计数、超过 100 歌单截断与 `applyPlannedSongs` 防覆盖保护；后台化大歌单快照保存，元数据接口启用 `gzip` 透明解压，优化封面磁盘缓存滚动写入。
 
 [8 秒操作演示](docs/ui/ShangyinMusic-0.9.6-Motion.mp4)　·　[验收与性能](docs/QA.md)　·　[开发交接](docs/HANDOFF.md)　·　[路线图](docs/PLAN.md)　·　[同步记录](SYNC.md)
 
@@ -30,7 +32,7 @@ Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件�
 
 <img src="docs/ui/app-icon.png" width="72" align="left" alt="商隐音乐">
 
-**商隐音乐 0.9.6**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
+**商隐音乐 0.9.6.1**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
 
 [查看 0.9.0 无声动效演示](docs/ui/motion.mp4)　·　[验收与性能](docs/QA.md)　·　[开发交接](docs/HANDOFF.md)　·　[路线图](docs/PLAN.md)　·　[同步记录](SYNC.md)
 

@@ -1,3 +1,15 @@
+# 0.9.6.1 正式版验收记录
+
+2026-12-29 · `versionCode 23` · `studio.flow.music` · Android 9 起 · 目标 API 35
+
+- `unsigned.apk`（Run `52335529078`）SHA-256 核对一致：`0dc97f317f529fd68c8add01a0ce9c2997d7562ca4ad1fc70352dae5f0de1bcf`。
+- 官方 `apksigner.jar verify --verbose --print-certs` 通过：APK Signature Scheme v3 `true`，证书 `CN=ShangyinMusic, O=Shangyin Studio`，SHA-256 严格等于 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`。
+- 产物 `downloads/Flow-0.9.6.1.apk`：`8,725,856` 字节（`8.3 MiB`），SHA-256 `efcd7bb905ea23f13aab9628330af3b27d2d138441b981a6d30bc012f5f788ac`。
+- Python 包校验通过：ZIP CRC、`classes.dex`、`ZIP_STORED` 音频资源与字节一致性、4 字节对齐、二进制 `AndroidManifest.xml`（`studio.flow.music` / `0.9.6.1`，无 `preview` 泄漏）。
+- 模拟器升级链（`0.8.0 → 0.8.2 → 0.8.3 → 0.9.0 → 0.9.2 → 0.9.6 → 0.9.6.1`）与 Android 15 回归由 `feat/v0961-release` CI（`Build & Verify Flow`）验证；真机 S23 Ultra 120 Hz 与网易云真实写回接口权限/返回码仍待实机实测。
+
+---
+
 # `feat/v097-playlist-merge` 验证记录
 
 2026-12-28 · 分支 `feat/v097-playlist-merge`（基线 `0.9.6` / `b08c47a`）

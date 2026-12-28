@@ -1,5 +1,13 @@
 # 商隐音乐同步记录
 
+## 2026-12-29 · 0.9.6.1 正式签名包
+
+基于 `feat/v097-playlist-merge`（`800b12d`）与 `feat/v0961-assemble`（Run `52335529078`）编译的 `unsigned.apk`（SHA-256 `0dc97f317f529fd68c8add01a0ce9c2997d7562ca4ad1fc70352dae5f0de1bcf`），在本机使用原正式发布证书（SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`，`CN=ShangyinMusic, O=Shangyin Studio`）经官方 `apksigner.jar` 执行 APK Signature Scheme v3 签名发布。
+
+- 版本：`0.9.6.1`（`versionCode 23`），包名 `studio.flow.music`，最低 Android 9，目标 API 35，保留 `downloads/Flow-0.9.6.apk` 等全部历史正式包。
+- 安装包：`downloads/Flow-0.9.6.1.apk`，`8,725,856` 字节（`8.3 MiB`），SHA-256 为 `efcd7bb905ea23f13aab9628330af3b27d2d138441b981a6d30bc012f5f788ac`。
+- 同步更新 `tools/smoke-api28.sh`，将 `Flow-0.9.6.apk` 纳入升级链（`0.8.0 → 0.8.2 → 0.8.3 → 0.9.0 → 0.9.2 → 0.9.6 → 0.9.6.1`）。
+
 ## 2026-12-28 · `feat/v097-playlist-merge`（歌单整合 + Bug 修复 + 效率优化）
 
 基于已正式签名的 `main`（`b08c47a`，`0.9.6` / `versionCode 22`），本分支仅聚焦 Android 端，不改动 `desktop/` 与 `downloads/Flow-0.9.6.apk` 正式入口：
