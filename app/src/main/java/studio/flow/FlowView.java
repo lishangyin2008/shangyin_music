@@ -20,6 +20,12 @@ final class FlowView extends View {
 
     float scale=1,x0,y0,start,head,foot,dragStartPos;
     int gesture,dragStartCard;
+    private static final int TAB_DRAG=10,SLEEVE_DRAG=11;
+    private int hovered;
+    private float lastTabX,dragSpeed;
+    private long lastTabTime;
+    private final Spring transport=Spring.fromResponse(0,.24f,.8f,.002f);
+    private final Spring tabLift=Spring.fromResponse(0,.25f,.63f,.002f);
     String key;
     boolean seeking,touchDown,longPressFired,choreographerActive,insetsReady;
     long lastFrameNanos;
@@ -167,14 +173,14 @@ final class FlowView extends View {
         }else{
             playerSpring.setResponse(0.38f,0.62f);
         }
-        playerSpring.setTarget(ui.player?1f:0f);
+        if(gesture!=5)playerSpring.setTarget(ui.player?1f:0f);
         if(!ui.sheet.isEmpty()){
             ui.renderSheet=ui.sheet;
             sheetSpring.setTarget(1f);
         }else{
             sheetSpring.setTarget(0f);
         }
-        tabSpring.setTarget(ui.tab);
+        if(gesture!=TAB_DRAG)tabSpring.setTarget(ui.tab);
         filterSpring.setTarget(ui.filter);
         coverSpring.setTarget(activity.media!=null&&activity.media.isPlaying()?1f:0.91f);
         toastSpring.setTarget(ui.status.isEmpty()?0f:1f);
@@ -206,11 +212,12 @@ final class FlowView extends View {
 
     private boolean stepSprings(float dt){
         boolean active=false;
+        transport.setTarget(activity.media!=null&&activity.media.isPlaying()?1:0);
         knob.setTarget(seeking?1:0);
         if(ui.sound.reduceMotion){
             if(!touchDown){
                 for(Spring a:new Spring[]{lyrics,lyricFocus,knob,deckPosSpring,cardScaleSpring,cardTiltSpring,playerSpring,sheetSpring,
-                    tabSpring,filterSpring,coverSpring,trackSlideSpring,bgSpring,toastSpring,pressSpring,overscrollSpring})a.snap(a.target);
+                    transport,tabLift,tabSpring,filterSpring,coverSpring,trackSlideSpring,bgSpring,toastSpring,pressSpring,overscrollSpring})a.snap(a.target);
             }
         }
         if("records".equals(ui.sheet))active|=ui.collection.stepDrawer(dt,ui.sound.reduceMotion);
@@ -249,7 +256,9 @@ final class FlowView extends View {
         if(ui.sheet.isEmpty()&&sheetSpring.settled()&&sheetSpring.value<0.01f){
             ui.renderSheet="";
         }
-        active|=tabSpring.step(dt);
+        active|=transport.step(dt);
+        active|=tabLift.step(dt);
+        if(gesture!=TAB_DRAG)active|=tabSpring.step(dt);
         active|=filterSpring.step(dt);
         active|=coverSpring.step(dt);
         active|=bgSpring.step(dt);
@@ -279,7 +288,9 @@ final class FlowView extends View {
         ui.playerOpen=playerSpring.value;
         ui.sheetOpen=sheetSpring.value;
         ui.tabPill=tabSpring.value;
-        ui.tabStretch=tabSpring.velocity*0.75f;
+        ui.playAmount=transport.value;
+        ui.tabLift=tabLift.value;
+        ui.tabStretch=gesture==TAB_DRAG?dragSpeed:tabSpring.velocity*.85f;
         ui.filterPill=filterSpring.value;
         ui.coverBreath=coverSpring.value;
         ui.trackSlide=trackSlideSpring.value;
@@ -404,6 +415,8 @@ final class FlowView extends View {
 
     @Override protected void onDetachedFromWindow(){
         removeCallbacks(longPressTask);
+        tabLift.snap(0);tabSpring.snap(ui.tab);playerSpring.snap(ui.player?1:0);
+        if(gesture==SLEEVE_DRAG)ui.collection.releaseSleeve(0,true);
         touchDown=false;gesture=0;seeking=false;longPressFired=false;
         if(choreographerActive){
             removeCallbacks(ambientTick);
@@ -443,6 +456,10 @@ final class FlowView extends View {
                 // 以当前目标整数齿位为基准，确保连续快速滑动像齿轮一格格咬合绝不残留半张
                 dragStartCard=Math.round(deckPosSpring.target);
                 dragStartPos=deckPosSpring.value;
+                if(key.startsWith("tab:")&&!overlay){
+                    tabLift.setTarget(1);
+                    lastTabX=x;lastTabTime=event.getEventTime();hovered=ui.tab;dragSpeed=0;
+                }
                 if(key.startsWith("moveQueue:")){
                     dragRow=Integer.parseInt(key.substring(10));gesture=9;
                     if(ui.hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -476,7 +493,10 @@ final class FlowView extends View {
                     removeCallbacks(longPressTask);
                     boolean onMiniBar=!overlay&&!ui.player&&y0>=ui.mini&&y0<ui.nav;
                     if(Math.abs(dx)>Math.abs(dy)*(onMiniBar?0.72f:1.0f)){
-                        if(!overlay&&!ui.player&&ui.tab==0&&y0>=ui.deckY-ui.scroll&&y0<ui.deckY+ui.coverH-ui.scroll&&y0<ui.mini&&y0>ui.top+58&&ui.lib.deck.size()>1){
+                        if(!overlay&&key.startsWith("tab:"))gesture=TAB_DRAG;
+                        else if(overlay&&"records".equals(ui.sheet)&&key.startsWith("sleeve:")
+                                &&ui.collection.beginSleeve(ui,Integer.parseInt(key.substring(7))))gesture=SLEEVE_DRAG;
+                        else if(!overlay&&!ui.player&&ui.tab==0&&y0>=ui.deckY-ui.scroll&&y0<ui.deckY+ui.coverH-ui.scroll&&y0<ui.mini&&y0>ui.top+58&&ui.lib.deck.size()>1){
                             gesture=1;
                             cardScaleSpring.setResponse(0.22f,0.78f);
                             cardScaleSpring.setTarget(0.985f);
@@ -485,8 +505,9 @@ final class FlowView extends View {
                         }else gesture=6;
                     }else if(!overlay&&ui.player&&(ui.lyricsOpen||ui.w>ui.h)&&ui.stage.has(y0)&&(ui.w<=ui.h||x0>ui.w*.44f)){
                         gesture=7;start=ui.stage.offset();
-                    }else if(!overlay&&ui.player||overlay&&y0<ui.sheetY+80){
+                    }else if((!overlay&&(ui.player||onMiniBar||playerSpring.value>.005f))||(overlay&&y0<ui.sheetY+80)){
                         gesture=5;
+                        start=overlay?sheetSpring.value:playerSpring.value;
                     }else if(overlay||y0<ui.mini){
                         gesture=2;
                     }else gesture=6;
@@ -519,12 +540,25 @@ final class FlowView extends View {
                     float slide=Spring.clamp(dx/Math.max(120f,ui.w*0.44f),-1f,1f);
                     trackSlideSpring.snap(slide);
                 }
+                if(gesture==TAB_DRAG){
+                    float at=Studio.tabAt(x,ui.w);
+                    long now=event.getEventTime();
+                    float speed=(x-lastTabX)*4000/(Math.max(1,now-lastTabTime)*Math.max(1,ui.w-44));
+                    dragSpeed=Spring.lerp(dragSpeed,Spring.clamp(speed,-14,14),.54f);
+                    lastTabX=x;lastTabTime=now;
+                    tabSpring.snap(at);
+                    if(hovered!=Math.round(at)){
+                        hovered=Math.round(at);
+                        if(ui.hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                }
+                if(gesture==SLEEVE_DRAG)ui.collection.dragSleeve(dx,ui.w);
                 if(gesture==5){
-                    if(!overlay&&ui.player){
-                        float prog=Spring.clamp(1f-Math.max(-36f,dy)/(ui.h*0.68f),0.08f,1.04f);
+                    if(!overlay){
+                        float prog=Spring.clamp(start-dy/Math.max(1,ui.h*.61f),0,1);
                         playerSpring.snap(prog);
                     }else if(overlay){
-                        float prog=Spring.clamp(1f-Math.max(-24f,dy)/320f,0.02f,1.05f);
+                        float prog=Spring.clamp(start-Math.max(-24f,dy)/320f,0.02f,1.05f);
                         sheetSpring.snap(prog);
                     }
                 }
@@ -567,6 +601,14 @@ final class FlowView extends View {
                 pressSpring.setResponse(0.20f,0.56f);
                 pressSpring.setTarget(1f);
 
+                tabLift.setTarget(0);
+                if(finishedGesture==TAB_DRAG){
+                    int target=Math.round(Studio.tabAt(x,ui.w));
+                    tabSpring.velocity=Spring.clamp(vxDp*4/Math.max(1,ui.w-44),-7,7);
+                    if(!overlay&&target!=ui.tab)activity.act("tab:"+target);
+                    tabSpring.setTarget(ui.tab);
+                }
+                if(finishedGesture==SLEEVE_DRAG)ui.collection.releaseSleeve(vxDp,false);
                 if(finishedGesture==0&&key!=null&&key.equals(ui.at(x,y))){
                     performClick();
                     activity.act(key);
@@ -611,13 +653,20 @@ final class FlowView extends View {
                     }
                 }
                 if(finishedGesture==5){
-                    if(dy>72f||vyDp>480f)activity.handleBack();
-                    else syncTargets();
+                    if(overlay){
+                        if(dy>72f||vyDp>480f)activity.handleBack();
+                    }else{
+                        ui.player=Studio.expand(playerSpring.value,dy,vyDp);
+                        playerSpring.velocity=Spring.clamp(-vyDp/Math.max(1,ui.h*.61f),-4,4);
+                    }
+                    syncTargets();
                 }
                 ensureAnimating();
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
+                tabLift.setTarget(0);
+                if(gesture==SLEEVE_DRAG)ui.collection.releaseSleeve(0,true);
                 if(gesture==9)finishQueueMove();
                 if(gesture==7)ui.stage.release(0);
                 if(gesture==8&&activity.media!=null)activity.media.soundChanged();

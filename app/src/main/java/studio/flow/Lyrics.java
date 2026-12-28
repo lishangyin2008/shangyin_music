@@ -31,6 +31,9 @@ final class Lyrics {
 
         int[] marks, offsets;
         Line(int timeMs,String raw){this(timeMs,raw,0);}
+        private Line(String clean,int timeMs){
+            this.timeMs=Math.max(0,timeMs);this.text=clean;
+        }
         Line(int timeMs,String raw,int shift){
             this.timeMs=Math.max(0,timeMs);
             String s=raw==null?"":raw.trim();
@@ -64,6 +67,44 @@ final class Lyrics {
         @Override public int compareTo(Line other) {
             return Integer.compare(this.timeMs, other.timeMs);
         }
+    }
+
+    // v1 started with a positive line count. v2 adds per-word times and UTF-16 offsets.
+    private static final int WORD_CACHE=-2;
+    static void writeCache(java.io.DataOutput out,Sheet sheet)throws java.io.IOException{
+        out.writeInt(WORD_CACHE);
+        out.writeInt(sheet.lines.size());out.writeBoolean(sheet.synced);
+        for(Line l:sheet.lines){
+            out.writeInt(l.timeMs);out.writeUTF(l.text);out.writeUTF(l.trans);
+            int count=l.marks==null?0:l.marks.length;
+            out.writeInt(count);
+            for(int i=0;i<count;i++){out.writeInt(l.marks[i]);out.writeInt(l.offsets[i]);}
+        }
+    }
+    static Sheet readCache(java.io.DataInput in)throws java.io.IOException{
+        int n=in.readInt();boolean words=n==WORD_CACHE;
+        if(words)n=in.readInt();
+        if(n<=0||n>20000)throw new java.io.IOException("Invalid line count");
+        boolean synced=in.readBoolean();
+        ArrayList<Line> lines=new ArrayList<>(n);
+        int budget=200000;
+        for(int i=0;i<n;i++){
+            int start=in.readInt();Line l=new Line(in.readUTF(),start);
+            l.trans=in.readUTF();
+            int count=words?in.readInt():0;
+            if(count<0||count>8192||(budget-=count)<0)throw new java.io.IOException("Invalid word count");
+            if(count>0){
+                l.marks=new int[count];l.offsets=new int[count];
+                for(int j=0;j<count;j++){
+                    int time=in.readInt(),offset=in.readInt();
+                    if(offset<0||offset>l.text.length()||j>0&&(time<=l.marks[j-1]||offset<l.offsets[j-1]))
+                        throw new java.io.IOException("Invalid word timing");
+                    l.marks[j]=time;l.offsets[j]=offset;
+                }
+            }
+            lines.add(l);
+        }
+        return new Sheet(lines,synced);
     }
 
     static final class Sheet {

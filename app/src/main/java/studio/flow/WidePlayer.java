@@ -55,7 +55,8 @@ final class WidePlayer {
             float step=(end-x)/6,c=x+step*(i+.5f);
             if(i==0)u.center(u.switching?"…":QualityPlan.NAMES[u.details.isEmpty()?u.lib.prefer:u.actualTier],c,cy,12,true,acc,step);
             else if(i==4)u.center("EQ",c,cy,15,true,u.sound.eq?acc:TEXT_SECONDARY,step);
-            else u.icon(i==1?PREV:i==2?(u.playing?PAUSE:PLAY):i==3?NEXT:LIST,c,cy,i==2?28:21,i==5?2:0,TEXT_PRIMARY);
+            else if(i==2)u.transport(c,cy,28);
+            else u.icon(i==1?PREV:i==3?NEXT:LIST,c,cy,21,i==5?2:0,TEXT_PRIMARY);
             u.hit(c-step/2,cy-26,step,52,keys[i],keys[i]);
         }
     }

@@ -1,3 +1,18 @@
+# 0.9.0 验收记录
+
+2026-12-28 · versionCode 16 · Android 9 起 · 目标 API 35
+
+## 本地验证
+
+- `bash tools/render.sh 2` 通过 793 项断言，覆盖五种手机视口。新增底栏定位、反向甩动、拖动取消、唱片展开与回收、首页命中区、旧歌词兼容、逐字时间和异常偏移测试。
+- `bash tools/release.sh` 和 `python3 tools/readme_apk.py --check` 验证通过。正式证书 SHA-256 为 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`。
+- `bash tools/benchmark.sh` 在 2181 首的固定等待模拟中复测，串行中位数 543 ms，三批并行 186 ms。只统计首批后的任务调度和模拟等待，未访问平台。
+- 18 秒、60 fps 的无声演示使用 Java2D 模拟折射，照片和听歌记录为展示数据。移动设备用独立的 Android 渲染路径。
+
+## 真机待验
+
+S23 Ultra 需核查 120 Hz 帧耗时与长时间功耗、玻璃在浅色封面下的可读性、回弹和触觉、沉浸歌词唤醒、长歌单首次加载与封面闪烁、登录账号的可播率和缓存，以及 USB DAC 实际输出。Android 12 的模糊回退也需单独抽查。
+
 # 0.8.3 验收记录
 
 2026-12-28 · versionCode 15 · [候选包与自动化运行](https://github.com/lishangyin2008/shangyin_music/actions/runs/52191191885)

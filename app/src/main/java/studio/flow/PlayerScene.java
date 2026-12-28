@@ -190,7 +190,7 @@ final class PlayerScene {
         float dx = (u.w - 64) * .31f;
         float tScale = u.pressFactor("toggle");
         u.g.save(); u.g.scale(tScale, tScale, u.w / 2, y);
-        u.icon(u.playing ? PAUSE : PLAY, u.w / 2 + (u.playing ? 0 : 2), y, 42, 0, Theme.TEXT_PRIMARY);
+        u.transport(u.w/2,y,42);
         u.g.restore();
         float pvs = u.pressFactor("prev"), nxs = u.pressFactor("next");
         u.g.save(); u.g.scale(pvs, pvs, u.w / 2 - dx, y); u.icon(PREV, u.w / 2 - dx, y, 30, 0, Theme.TEXT_PRIMARY); u.g.restore();
