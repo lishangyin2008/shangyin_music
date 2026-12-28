@@ -12,6 +12,27 @@ abstract class Brush {
     abstract void gradient(float x,float y,float w,float h,float r,int top,int bottom);
     abstract void gradientDiag(float x,float y,float w,float h,float r,int topLeft,int bottomRight);
     abstract void edgeDiag(float x,float y,float w,float h,float r,float thick,int topLeft,int bottomRight);
+    // Left and right inset describe the tapered vertical edges of a jacket.
+    void jacket(int art,float x,float y,float w,float h,float left,float right){
+        // The desktop proof approximates the projection with thin vertical strips.
+        int strips=(left+right<.01f)?1:Math.max(1,(int)Math.ceil(w/2));
+        for(int i=0;i<strips;i++){
+            float inset=Spring.lerp(left,right,(i+.5f)/strips);
+            save();
+            clip(x+i*w/strips,y,w/strips+.3f,h,0);
+            translate(x,y+inset);
+            scale(w/h,1-2*inset/h,0,0);
+            jacketFace(art,h);
+            restore();
+        }
+    }
+    final void jacketFace(int id,float side){
+        art(id,0,0,side,side,side*.024f);
+        gradientDiag(0,0,side,side,side*.024f,0x19ffffff,0x19000000);
+        edgeDiag(.5f,.5f,side-1,side-1,side*.024f,1,0x99ffffff,0x27ffffff);
+        fill(side*.028f,2,2,side-4,.8f,0x42000000);
+        fill(side*.028f+2,2,1,side-4,.5f,0x55ffffff);
+    }
     abstract void art(int cover,float x,float y,float w,float h,float r);
     /** 可选异步网络封面绘制（未加载完成时回退到柔和渐变与音符占位）。 */
     void remoteArt(String url,float x,float y,float w,float h,float r,int topCol,int botCol,String icon){

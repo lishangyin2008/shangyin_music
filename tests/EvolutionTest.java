@@ -40,5 +40,20 @@ final class EvolutionTest {
         p=m.snapshot(u.lib,list,"");p.prepare();p.apply(u.lib,m);
         check(list.songIds.size()==3&&n.tracks.size()==1,"append in order without changing source");
         check(!m.add(new OnlineTrack()),"ignore missing IDs");
+        Studio rack=new Studio(new Library());Preview.sampleLibrary(rack);
+        rack.sheet="records";Preview.screen(rack,412,892,1);
+        CollectionView c=rack.collection;
+        check(shows(rack,"focusAlbum:1")&&shows(rack,"sleeve:0"),"spines focus and center opens");
+        c.beginBrowse(rack);c.browse(-100);float held=c.rack.value;
+        check(held>0&&!c.stepDrawer(.02f,false)&&held==c.rack.value,"hold horizontal rack");
+        c.finishBrowse(-220,false);
+        for(int i=0;i<160;i++)c.stepDrawer(1f/120,false);
+        check(c.rack.value==1,"snap to second cover");
+        c.beginBrowse(rack);c.browse(-1200);c.finishBrowse(-4000,false);c.stepDrawer(.02f,true);
+        check(c.rack.value==3,"bounded fling and reduced motion");
+        c.beginBrowse(rack);c.browse(300);c.finishBrowse(1200,true);c.stepDrawer(.02f,true);
+        check(c.rack.value==3,"cancel restores center");
+        c.openSleeve(rack,3);c.stepDrawer(.02f,true);Preview.screen(rack,412,892,1);
+        check(shows(rack,"albumSong:3")&&shows(rack,"album:3"),"focused jacket plays correct album");
     }
 }

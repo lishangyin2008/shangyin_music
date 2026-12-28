@@ -56,6 +56,7 @@ public final class Walkthrough {
             u.renderSheet=t<13?"calendar":"records";
             sheet.setTarget(calendar||records?1:0);sheet.step(dt);u.sheetOpen=sheet.value;
 
+            if(i==797)u.collection.focus(u,1);
             if(i==819)u.collection.beginSleeve(u,1);
             if(i>=819&&i<844)u.collection.dragSleeve((i-819)*4,412);
             if(i==844)u.collection.releaseSleeve(430,false);

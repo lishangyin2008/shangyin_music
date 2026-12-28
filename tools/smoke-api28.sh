@@ -92,3 +92,35 @@ adb shell pidof "$pkg"
 adb logcat -b crash -d >out/api28/crash.txt
 if grep -F "$pkg" out/api28/crash.txt; then exit 1; fi
 echo "PASS API 28 upgrade, stable package identity, playback session and UI smoke"
+# A preview is isolated from the release. Exercise its decoder and new rack too.
+if [[ "${GITHUB_REF_NAME:-}" == "feat/android-096" ]]; then
+    adb shell am force-stop "$pkg"
+    source tools/preview-version.sh
+    pkg=$preview_package
+    bash tools/build.sh
+    bash tools/check-apk.sh
+    adb install out/android/Flow.apk
+    launch
+    adb shell input tap 180 245
+    sleep 3
+    capture previewPlaying
+    adb shell input tap 373 52
+    sleep 3
+    capture previewMenu
+    adb shell input tap 202 737
+    sleep 3
+    capture previewRack
+    adb shell input tap 194 270
+    sleep 3
+    capture previewDisc
+    adb shell input tap 122 647
+    sleep 3
+    capture previewSecond
+    adb shell dumpsys media_session >out/api28/previewSession.txt
+    awk -v pkg="$pkg" '/package=/{ours = index($0, "package=" pkg) != 0}
+        ours && /state=PlaybackState .*state=3,/ {playing=1}
+        ours && /红色时差/ {second=1}
+        END {exit !(playing && second)}' out/api28/previewSession.txt
+    adb shell pidof "$pkg"
+    echo "PASS preview playback, record sleeve and second track"
+fi

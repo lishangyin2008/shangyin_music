@@ -203,7 +203,7 @@ public final class Preview extends Brush {
             if (!key.equals("home")) { ui.playing = true; ui.position = 11000; lib.now().liked = true; }
             if(ui.collection.handles(key)){
                 ui.sheet=key;ui.tab=2;
-                sampleLibrary(ui);
+                sampleLibrary(ui);if(key.equals("records"))ui.collection.rack.snap(1);
             }
             if(key.equals("sleeve")){
                 ui.tab=2;ui.sheet="records";

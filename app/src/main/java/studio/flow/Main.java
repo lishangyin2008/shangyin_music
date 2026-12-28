@@ -650,6 +650,7 @@ public final class Main extends Activity {
                     sp.edit().putStringSet("albums",new HashSet<>(ui.albums)).apply();
                     rebuildRecords();ui.sheetScroll=0;
                 }break;
+            case "focusAlbum":ui.collection.focus(ui,value);break;
             case "sleeve":
                 ui.collection.openSleeve(ui,value);break;
             case "albumSong":case "album":{

@@ -20,7 +20,7 @@ final class FlowView extends View {
 
     float scale=1,x0,y0,start,head,foot,dragStartPos;
     int gesture,dragStartCard;
-    private static final int TAB_DRAG=10,SLEEVE_DRAG=11;
+    private static final int TAB_DRAG=10,SLEEVE_DRAG=11,RACK_DRAG=12;
     private int hovered;
     private float lastTabX,dragSpeed;
     private long lastTabTime;
@@ -415,6 +415,7 @@ final class FlowView extends View {
         removeCallbacks(longPressTask);
         tabLift.snap(0);tabSpring.snap(ui.tab);playerSpring.snap(ui.player?1:0);
         if(gesture==SLEEVE_DRAG)ui.collection.releaseSleeve(0,true);
+        if(gesture==RACK_DRAG)ui.collection.finishBrowse(0,true);
         touchDown=false;gesture=0;seeking=false;longPressFired=false;
         if(choreographerActive){
             removeCallbacks(ambientTick);
@@ -492,7 +493,10 @@ final class FlowView extends View {
                     boolean onMiniBar=!overlay&&!ui.player&&y0>=ui.mini&&y0<ui.nav;
                     if(Math.abs(dx)>Math.abs(dy)*(onMiniBar?0.72f:1.0f)){
                         if(!overlay&&key.startsWith("tab:"))gesture=TAB_DRAG;
-                        else if(overlay&&"records".equals(ui.sheet)&&key.startsWith("sleeve:")
+                        else if(overlay&&"records".equals(ui.sheet)&&ui.sleeves.size()>1
+                                &&(key.startsWith("focusAlbum:")||key.startsWith("sleeve:")&&ui.collection.drawer.value<.1f)){
+                            gesture=RACK_DRAG;ui.collection.beginBrowse(ui);
+                        }else if(overlay&&"records".equals(ui.sheet)&&key.startsWith("sleeve:")
                                 &&ui.collection.beginSleeve(ui,Integer.parseInt(key.substring(7))))gesture=SLEEVE_DRAG;
                         else if(!overlay&&!ui.player&&playerSpring.value<=.005f&&ui.tab==0&&y0>=ui.deckY-ui.scroll&&y0<ui.deckY+ui.coverH-ui.scroll&&y0<ui.mini&&y0>ui.top+58&&ui.lib.deck.size()>1){
                             gesture=1;
@@ -551,6 +555,7 @@ final class FlowView extends View {
                         if(ui.hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     }
                 }
+                if(gesture==RACK_DRAG)ui.collection.browse(dx);
                 if(gesture==SLEEVE_DRAG)ui.collection.dragSleeve(dx,ui.w);
                 if(gesture==5){
                     if(!overlay){
@@ -607,6 +612,7 @@ final class FlowView extends View {
                     if(!overlay&&target!=ui.tab)activity.act("tab:"+target);
                     tabSpring.setTarget(ui.tab);
                 }
+                if(finishedGesture==RACK_DRAG)ui.collection.finishBrowse(vxDp,false);
                 if(finishedGesture==SLEEVE_DRAG)ui.collection.releaseSleeve(vxDp,false);
                 if(finishedGesture==0&&key!=null&&key.equals(ui.at(x,y))){
                     performClick();
@@ -655,6 +661,7 @@ final class FlowView extends View {
             case MotionEvent.ACTION_CANCEL:
                 tabLift.setTarget(0);
                 if(gesture==SLEEVE_DRAG)ui.collection.releaseSleeve(0,true);
+                if(gesture==RACK_DRAG)ui.collection.finishBrowse(0,true);
                 if(gesture==9)finishQueueMove();
                 if(gesture==7)ui.stage.release(0);
                 if(gesture==8&&activity.media!=null)activity.media.soundChanged();
