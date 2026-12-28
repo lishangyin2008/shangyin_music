@@ -311,13 +311,7 @@ public final class Playback extends Service {
             File folder=StreamCache.get(song)==null?getCacheDir():getFilesDir();
             android.util.AtomicFile file=new android.util.AtomicFile(new File(folder,"text_"+key+".lrcbin"));
             try(DataInputStream in=new DataInputStream(file.openRead())){
-                int n=in.readInt();boolean synced=in.readBoolean();
-                if(n<=0||n>20000)throw new IOException();
-                ArrayList<Lyrics.Line> lines=new ArrayList<>(n);
-                for(int i=0;i<n;i++){
-                    Lyrics.Line line=new Lyrics.Line(in.readInt(),in.readUTF());line.trans=in.readUTF();lines.add(line);
-                }
-                result=new Lyrics.Sheet(lines,synced);Lyrics.putCached(key,result);return result;
+                result=Lyrics.readCache(in);Lyrics.putCached(key,result);return result;
             }catch(Exception ignored){}
             if(offline()||Thread.currentThread().isInterrupted())return Lyrics.EMPTY;
             AuthManager auth=AuthManager.get(this);
@@ -330,8 +324,7 @@ public final class Playback extends Service {
                 try{
                     raw=file.startWrite();
                     DataOutputStream out=new DataOutputStream(new BufferedOutputStream(raw));
-                    out.writeInt(result.lines.size());out.writeBoolean(result.synced);
-                    for(Lyrics.Line l:result.lines){out.writeInt(l.timeMs);out.writeUTF(l.text);out.writeUTF(l.trans);}
+                    Lyrics.writeCache(out,result);
                     out.flush();file.finishWrite(raw);
                 }catch(Exception e){if(raw!=null)file.failWrite(raw);}
             }

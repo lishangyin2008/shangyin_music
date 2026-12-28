@@ -89,6 +89,32 @@ final class Studio {
     float trackSlide = 0f;
     int bgFrom = SKY[0], bgTo = SKY[0], glowFrom = GLOW[0], glowTo = GLOW[0];
     boolean frosted,adaptiveTone;
+    private boolean lens;
+    float tabLift,playAmount=-1;
+    void transport(float x,float y,float size){
+        float t=playAmount<0||sound.reduceMotion?(playing?1:0):Spring.clamp(playAmount,0,1);
+        float turn=(float)Math.sin(t*Math.PI);
+        if(turn>.01f){
+            g.save();
+            g.rotate(turn*12,x,y);
+            g.scale(1-.19f*turn,1+.07f*turn,x,y);
+        }
+        if(t<1)icon(PLAY,x+size*.04f,y,size,0,Spring.withAlpha(Theme.TEXT_PRIMARY,1-t));
+        if(t>0)icon(PAUSE,x,y,size,0,Spring.withAlpha(Theme.TEXT_PRIMARY,t));
+        if(turn>.01f)g.restore();
+    }
+    private static final String[] NAV_ICONS={HOME,FIND,LIB,DEVICE};
+    private static final String[] NAV_KEYS={"tab:0","tab:1","tab:2","tab:3"};
+    private static final String[] MINI_LABELS={"喜欢","播放或暂停","下一首"};
+    static float tabAt(float x,float width){
+        return Spring.clamp((x-22)*4/Math.max(1,width-44)-.5f,0,3);
+    }
+    static boolean expand(float progress,float dy,float vy){
+        if(Math.abs(vy)>480)return vy<0;
+        if(Math.abs(dy)>78)return dy<0;
+        return progress>=.5f;
+    }
+    float contentBottom(){return lens?nav+62:mini;}
     float bgMix = 1f, ambientPhase = 0f;
     float toastAlpha = -1f;
     String pressedKey = "";
@@ -108,7 +134,7 @@ final class Studio {
     float resolvedPlayer() { return Spring.clamp(rawPlayer(), 0f, 1.06f); }
     float resolvedSheet() { return sheetOpen < 0f ? (sheet.isEmpty() ? 0f : 1f) : Spring.clamp(sheetOpen, 0f, 1.06f); }
     String activeSheet() { return !sheet.isEmpty() ? sheet : renderSheet; }
-    float resolvedTabPill() { return tabPill < 0f ? tab : Spring.clamp(tabPill, -0.2f, 3.2f); }
+    float resolvedTabPill() { return tabPill <= -.5f ? tab : Spring.clamp(tabPill, -0.2f, 3.2f); }
     float resolvedFilterPill() { return filterPill < 0f ? filter : Spring.clamp(filterPill, -0.2f, 4.2f); }
     float resolvedCoverBreath() { return coverBreath < 0f ? (playing ? 1f : 0.94f) : Spring.clamp(coverBreath, 0.84f, 1.06f); }
     float resolvedToastAlpha() { return toastAlpha < 0f ? (status.isEmpty() ? 0f : 1f) : Spring.clamp(toastAlpha, 0f, 1f); }
@@ -235,6 +261,7 @@ final class Studio {
         float pRaw = rawPlayer();
         float pOpen = Spring.clamp(pRaw, 0f, 1.06f);
         float closeRecoil = pRaw < 0f ? Math.max(-0.08f, pRaw) : 0f;
+        lens=!frosted&&w<=h&&pOpen<.48f&&g.beginDock(w,h,mini);
         if(pOpen<.995f){
         g.gradient(0, 0, w, h, 0, Spring.lerpColor(Theme.BG_VOID, bgTop, 0.80f), Theme.BG_VOID);
         if (tab == 0) {
@@ -248,11 +275,17 @@ final class Studio {
             float bgScale = 1f - Math.min(0.03f, pOpen * 0.03f);
             g.save();
             if (pOpen > 0.005f) g.scale(bgScale, bgScale, w / 2, h / 2);
+            lower=mini;
             if (tab == 0) home();
             else if (tab == 3) devices();
             else browse();
-            dock(foot, 1f - Spring.clamp(pOpen * 2.2f, 0f, 1f), closeRecoil);
             g.restore();
+            lower=h;
+            if(lens){
+                g.gradient(0,mini-24,w,h-mini+24,0,0x1009090b,0xf509090b);
+                g.endDock();
+            }
+            dock(foot, 1f - Spring.clamp(pOpen * 2.2f, 0f, 1f), closeRecoil);
         }
         if(w>h){hits.clear();widePlayer();}
         else if (pOpen > 0.005f) {
@@ -327,15 +360,18 @@ final class Studio {
 
         float lyr = lyricAmount();
         endX = Spring.lerp(endX, 28, lyr); endY = Spring.lerp(endY, top + 63, lyr); endSize = Spring.lerp(endSize, 48, lyr);
-        float ax = Spring.lerp(22f, endX, pOpen);
-        float ay = Spring.lerp(mini + 8f, endY, pOpen);
+        float arc = sound.reduceMotion?0:(float)Math.sin(Math.PI*cl);
+        float ax = Spring.lerp(22f, endX, cl) + 14*arc;
+        float ay = Spring.lerp(mini + 8f, endY, cl) - 21*arc;
         float as = Spring.lerp(44f, endSize, pOpen);
         float ar = Spring.lerp(18f, 20f - 10f * lyr, cl);
 
         // 与 PlayerScene 完全同源的柔和环境色弥散阴影，无缝衔接无跳闪
+        g.save();g.rotate(-3.8f*arc,ax+as/2,ay+as/2);
         softShadow(ax, ay, as, as, ar, Theme.COVER_GLOW[tone], cl * (1f - lyr * 0.55f) * (0.72f + 0.28f * breath));
         g.art(s.art, ax, ay, as, as, ar);
         g.edgeDiag(ax + 0.35f, ay + 0.35f, as - 0.7f, as - 0.7f, ar, 0.7f, 0x36ffffff, 0x0affffff);
+        g.restore();
     }
 
     private boolean downloadRunningHint() {
@@ -396,7 +432,7 @@ final class Studio {
         coverW = w - 76;
         coverH = Math.min(coverW * 1.03f, Math.max(246, (mini - deckY) * .548f));
         float t = deckY - scroll + overscrollY;
-        g.save(); upper = top + 60; g.clip(0, upper, w, mini - upper, 0);
+        g.save(); upper = top + 60; g.clip(0, upper, w, contentBottom() - upper, 0);
         int n = lib.deck.size();
         float pos = resolvedDeckPos(n);
         int base = (int) Math.floor(pos);
@@ -435,36 +471,18 @@ final class Studio {
         }
 
         float y = dotsY + 38;
-        if(!feed.isEmpty()){
-            y=collection.recommend(this,y);
-        }else{
-        left("换个心情", 22, y, 21, true, Theme.TEXT_PRIMARY, w - 110);
-        icon(RIGHT, 114, y + 1, 13, 2.1f, Theme.TEXT_TERTIARY);
-        hit(12, y - 20, 128, 40, "all", "所有音乐");
-        float ms = pressFactor("mix");
-        g.save(); g.scale(ms, ms, w - 34, y);
-        icon(SHUFFLE, w - 34, y, 19, 1.9f, Theme.TEXT_SECONDARY);
-        g.restore();
-        hit(w - 57, y - 20, 45, 41, "mix", "随机播放");
-
-        float unit = Math.min((w - 52) * .55f, Math.max(158, mini - 30 - (y + 26 + scroll - overscrollY)));
-        float wide = (w - 52) * .535f;
-        y += 26;
-        int featured = lib.deck.get(shownIdx);
-        int first = featured < 4 ? (featured + 1) % 4 : 1;
-        tile(22, y, wide, unit, first, true);
-        tile(32 + wide, y, w - 54 - wide, (unit - 10) / 2, (first + 1) % 4, false);
-        tile(32 + wide, y + (unit + 10) / 2, w - 54 - wide, (unit - 10) / 2, (first + 2) % 4, false);
-        y += unit + 38;
-        }
+        y=collection.homeShelf(this,y,shownIdx);
+        y+=16;
+        if(!feed.isEmpty())y=collection.recommend(this,y);
         collection.banner(this,y);
         y+=90;
-        if (lib.history.size() > 0) {
-            left("最近播放", 22, y, 21, true, Theme.TEXT_PRIMARY, w - 40);
-            y += 20;
-            for (int i = 0; i < Math.min(5, lib.history.size()); i++) {
-                row(lib.history.get(i), y, "history", false, i < Math.min(5, lib.history.size()) - 1);
-                y += 66;
+        if(lib.history.size()>3){
+            left("更早播放",22,y,20,true,Theme.TEXT_PRIMARY,w-40);
+            y+=20;
+            int end=Math.min(9,lib.history.size());
+            for(int i=3;i<end;i++){
+                row(lib.history.get(i),y,"history",false,i+1<end);
+                y+=66;
             }
         }
         maxScroll = Math.max(0, y + (scroll - overscrollY) - mini + 12);
@@ -508,7 +526,7 @@ final class Studio {
             g.gradient(x, v + b * .44f, a, b * .56f, 22, 0x00000000, Spring.withAlpha(0xe609090c, detailAlpha));
             boolean useAlpha = detailAlpha < 0.97f;
             if (useAlpha) g.saveAlpha(x, v, a, b, detailAlpha);
-            String eyebrow = (s.demo() ? Library.LABELS[id] : "我的卡片") + "  ·  长按更换";
+            String eyebrow = (s.demo() ? (id==0?"随心听":Library.LABELS[id]) : "我的卡片") + "  ·  长按更换";
             left(eyebrow.toUpperCase(Locale.ROOT), x + 22, v + b - 84, 10.5f, true, 0xc0ffffff, a - 96);
             left(s.name, x + 22, v + b - 56, 26, true, Theme.TEXT_PRIMARY, a - 102);
             left(s.artist + (s.demo() ? "  ·  " + Library.MOODS[id] : ""), x + 22, v + b - 27, 13f, false, 0xc8ffffff, a - 98);
@@ -526,21 +544,6 @@ final class Studio {
         g.restore();
     }
 
-    void tile(float x, float y, float a, float b, int id, boolean big) {
-        Song s = lib.songs.get(id);
-        String key = "tile:" + id;
-        float sc = pressFactor(key);
-        g.save();
-        if (Math.abs(sc - 1f) > 0.002f) g.scale(sc, sc, x + a / 2, y + b / 2);
-        g.art(id, x, y, a, b, 16);
-        g.gradient(x, y + b * .22f, a, b * .78f, 16, 0x00000000, 0xce09090c);
-        g.edgeDiag(x + .35f, y + .35f, a - .7f, b - .7f, 16, 0.6f, 0x24ffffff, 0x08ffffff);
-        left(s.name, x + 14, y + b - (big ? 38 : 20), big ? 18 : 15, true, Theme.TEXT_PRIMARY, a - 26);
-        if (big) left(Library.MOODS[id], x + 14, y + b - 17, 12f, false, 0xb8ffffff, a - 28);
-        g.restore();
-        hit(x, y, a, b, key, s.name);
-    }
-
     void dock(float foot, float miniAlpha) {
         dock(foot, miniAlpha, 0f);
     }
@@ -549,7 +552,7 @@ final class Studio {
         int acc = accent();
         float y = mini + 30;
         if(miniAlpha>.04f){
-            g.glow(w*.2f+tabPill*21,mini+61,154,Spring.withAlpha(acc,.082f*miniAlpha));
+            g.glow(w*.2f+resolvedTabPill()*21,mini+61,154,Spring.withAlpha(acc,.115f*miniAlpha));
             g.glow(w*.92f,nav+20,129,Spring.withAlpha(blendedGlow(artIndex(s)),.13f*miniAlpha));
         }
         if (miniAlpha > 0.02f) {
@@ -567,23 +570,29 @@ final class Studio {
             g.save(); g.clip(18, mini + 4, w - 164, 52, 16);
             if (slideAlpha < 0.98f) g.saveAlpha(18, mini + 4, w - 164, 52, slideAlpha);
             g.translate(slidePx, 0);
-            g.art(s.art, 22, y - 22, 44, 44, 18);
+            if(rawPlayer()<=.005f)g.art(s.art, 22, y - 22, 44, 44, 18);
             left(s.name, 78, y - 9, 14.5f, true, Theme.TEXT_PRIMARY, w - 210);
             left(s.artist, 78, y + 11, 11.5f, false, Theme.TEXT_SECONDARY, w - 210);
             if (slideAlpha < 0.98f) g.restore();
             g.restore();
 
+            if(length>0&&position>0){
+                float played=(w-80)*Spring.clamp(position/(float)length,0,1);
+                g.fill(40,mini+58,w-80,1,1,0x18ffffff);
+                g.fill(40,mini+58,played,1,1,Spring.withAlpha(acc,.72f));
+            }
             hit(14, mini, w - 28, 60, "full", "展开播放器");
             for (int i = 0; i < 3; i++) {
                 float cx = w - 130 + i * 44;
-                String k = new String[]{"like:" + lib.current, "toggle", "next"}[i];
+                String k = i==0?"like:"+lib.current:i==1?"toggle":"next";
                 float ps = pressFactor(k);
                 g.save(); g.scale(ps, ps, cx, y);
-                icon(i == 0 ? HEART : i == 1 ? (playing ? PAUSE : PLAY) : NEXT,
+                if(i==1)transport(cx,y,22);
+                else icon(i == 0 ? HEART : NEXT,
                     cx, y, i == 0 ? 20 : 22, i == 0 && !s.liked ? 1.75f : 0,
                     i == 0 && s.liked ? Theme.CORAL : Theme.TEXT_PRIMARY);
                 g.restore();
-                hit(cx - 22, mini, 44, 60, k, new String[]{"喜欢", "播放或暂停", "下一首"}[i]);
+                hit(cx - 22, mini, 44, 60, k, MINI_LABELS[i]);
             }
             g.restore();
         }
@@ -592,20 +601,29 @@ final class Studio {
         glass(14, nav, w - 28, 62, 31, Theme.SURFACE_GLASS_TOP, Theme.SURFACE_GLASS_BOT, true);
         float span = (w - 44) / 4f;
         float pillPos = resolvedTabPill();
-        float stretch = Math.min(24f, Math.abs(tabStretch)*1.6f);
-        float pillX = 22 + span * pillPos - stretch * 0.5f;
-        liquidCapsule(pillX, nav + 5, span + stretch, 52, 26);
+        float speed=sound.reduceMotion?0:Spring.clamp(tabStretch,-14,14);
+        float lift=sound.reduceMotion?0:Spring.clamp(tabLift,0,1);
+        float stretch=Math.abs(speed)*1.5f;
+        float px=22+span*Spring.clamp(pillPos,0,3);
+        float l=Math.max(17,px-4*lift-stretch*.5f-speed*.38f);
+        float r=Math.min(w-17,px+span+4*lift+stretch*.5f-speed*.38f);
+        float py=nav+5-3*lift+stretch*.06f,ph=52+4*lift-stretch*.12f;
+        g.save();g.clip(l,py,r-l,ph,ph/2);
+        g.gradientDiag(l,py,r-l,ph,ph/2,Spring.withAlpha(acc,.17f+lift*.16f),0x07ffffff);
+        g.glow((l+r)/2+speed*2,py-5,span*.66f,Spring.withAlpha(0xffffffff,.14f+.26f*lift));
+        g.restore();
+        liquidCapsule(l,py,r-l,ph,ph/2);
         for (int i = 0; i < 4; i++) {
             float x = 22 + span * (i + .5f);
             float activeAmt = Math.max(0f, 1f - Math.abs(pillPos - i));
             int c = Spring.lerpColor(Theme.TEXT_TERTIARY, activeAmt > 0.5f ? acc : Theme.TEXT_PRIMARY, activeAmt);
-            float ps = pressFactor("tab:" + i);
+            float ps = pressFactor(NAV_KEYS[i])*(1+lift*activeAmt*.085f);
             g.save(); g.scale(ps, ps, x, nav + 31);
-            String symbol = new String[]{HOME, FIND, LIB, DEVICE}[i];
+            String symbol = NAV_ICONS[i];
             icon(symbol, x, nav + 22, 20, i == 0 && activeAmt > 0.55f ? 0 : i == 2 ? 2.3f : 1.85f, c);
             center(TABS[i], x, nav + 44, 10.5f, activeAmt > 0.5f, c, span);
             g.restore();
-            hit(x - span / 2, nav, span, 62, "tab:" + i, TABS[i]);
+            hit(x - span / 2, nav, span, 62, NAV_KEYS[i], TABS[i]);
         }
     }
 
@@ -828,7 +846,7 @@ final class Studio {
 
             ArrayList<Integer> localIds = browseItems();
             ArrayList<OnlineTrack> online = filteredOnline();
-            upper = y; g.save(); g.clip(0, y, w, Math.max(1, mini - y), 0);
+            upper = y; g.save(); g.clip(0, y, w, Math.max(1, contentBottom() - y), 0);
             float totalH = localIds.size() * 66f + (online.isEmpty() ? 0f : 30f + online.size() * 66f);
             maxScroll = Math.max(0, totalH + y - mini + 26);
             float curY = y - Math.min(scroll, maxScroll) + overscrollY;
@@ -864,7 +882,7 @@ final class Studio {
 
         if (filter == 2) {
             // Apple Inset Grouped 歌单分组总览
-            upper = y; g.save(); g.clip(0, y, w, Math.max(1, mini - y), 0);
+            upper = y; g.save(); g.clip(0, y, w, Math.max(1, contentBottom() - y), 0);
             float localH = lib.playlists.isEmpty() ? 56 : lib.playlists.size() * 64f;
             float neMyH = !neteaseBound ? 56 : (neteaseCreated.isEmpty() ? 52 : neteaseCreated.size() * 64f);
             float neSubH = (neteaseBound && !neteaseSubscribed.isEmpty()) ? (32 + neteaseSubscribed.size() * 64f) : 0;
@@ -883,7 +901,7 @@ final class Studio {
                 center("点右上角「新建」或「＋」创建歌单", w / 2, curY + 28, 13, false, Theme.TEXT_TERTIARY, w - 60);
                 hit(20, curY, w - 40, 56, "newPlaylist", "新建歌单");
             } else {
-                for (int i=Math.max(0,(int)((upper-curY)/64)); i<lib.playlists.size()&&curY+i*64<mini; i++) {
+                for (int i=Math.max(0,(int)((upper-curY)/64)); i<lib.playlists.size()&&curY+i*64<contentBottom(); i++) {
                     Playlist p = lib.playlists.get(i);
                     String coverUrl = "";
                     int localArt = Integer.MIN_VALUE;
@@ -915,7 +933,7 @@ final class Studio {
                 String msg = extLoading ? "正在读取网易云歌单…" : (extPlaylistStatus.isEmpty() ? "点「刷新」同步歌单" : extPlaylistStatus);
                 center(msg, w / 2, curY + 26, 12.5f, false, Theme.TEXT_TERTIARY, w - 60);
             } else {
-                for (int i=Math.max(0,(int)((upper-curY)/64)); i<neteaseCreated.size()&&curY+i*64<mini; i++) {
+                for (int i=Math.max(0,(int)((upper-curY)/64)); i<neteaseCreated.size()&&curY+i*64<contentBottom(); i++) {
                     RemotePlaylist rp = neteaseCreated.get(i);
                     groupedPlaylistRow(MUSIC, 0xff5a2430, rp.coverUrl, Integer.MIN_VALUE, rp.name, rp.trackCount + " 首  ·  我创建",
                         "extPl:nc:" + i, curY + i * 64f, i < neteaseCreated.size() - 1);
@@ -928,7 +946,7 @@ final class Studio {
                 curY += 26;
                 float sh = neteaseSubscribed.size() * 64f;
                 glass(20, curY, w - 40, sh, 20, Theme.SURFACE_CARD, 0x0c141418, false);
-                for (int i=Math.max(0,(int)((upper-curY)/64)); i<neteaseSubscribed.size()&&curY+i*64<mini; i++) {
+                for (int i=Math.max(0,(int)((upper-curY)/64)); i<neteaseSubscribed.size()&&curY+i*64<contentBottom(); i++) {
                     RemotePlaylist rp = neteaseSubscribed.get(i);
                     String sub = rp.trackCount + " 首" + (rp.creator.isEmpty() ? "" : "  ·  " + rp.creator);
                     groupedPlaylistRow(MUSIC, 0xff462332, rp.coverUrl, Integer.MIN_VALUE, rp.name, sub,
@@ -954,7 +972,7 @@ final class Studio {
             } else if (qqPlaylists.isEmpty()) {
                 center(extLoading ? "正在读取 QQ 音乐歌单…" : "暂未读取到 QQ 音乐歌单（受接口或隐私限制）", w / 2, curY + 26, 12, false, Theme.TEXT_TERTIARY, w - 60);
             } else {
-                for (int i=Math.max(0,(int)((upper-curY)/64)); i<qqPlaylists.size()&&curY+i*64<mini; i++) {
+                for (int i=Math.max(0,(int)((upper-curY)/64)); i<qqPlaylists.size()&&curY+i*64<contentBottom(); i++) {
                     RemotePlaylist rp = qqPlaylists.get(i);
                     groupedPlaylistRow(MUSIC, 0xff1c4a3a, rp.coverUrl, Integer.MIN_VALUE, rp.name, rp.trackCount + " 首  ·  QQ 音乐",
                         "extPl:qq:" + i, curY + i * 64f, i < qqPlaylists.size() - 1);
@@ -965,11 +983,11 @@ final class Studio {
         }
 
         ArrayList<Integer> ids = browseItems();
-        upper = y; g.save(); g.clip(0, y, w, Math.max(1, mini - y), 0);
+        upper = y; g.save(); g.clip(0, y, w, Math.max(1, contentBottom() - y), 0);
         maxScroll = Math.max(0, 66 * ids.size() + y - mini + 26);
         float base = y - Math.min(scroll, maxScroll) + overscrollY;
         int begin = Math.max(0, (int) ((y - base) / 66));
-        for (int k = begin; k < ids.size() && base + k * 66 < mini; k++) row(ids.get(k), base + k * 66, "row", false, k < ids.size() - 1);
+        for (int k = begin; k < ids.size() && base + k * 66 < contentBottom(); k++) row(ids.get(k), base + k * 66, "row", false, k < ids.size() - 1);
         if (ids.isEmpty()) {
             center("这里还没有歌曲", w / 2, y + 64, 17, true, Theme.TEXT_PRIMARY, w - 50);
             center(filter==4?"播放页点「…」选择下载缓存":filter == 1 ? "点爱心把喜欢的歌收在一起" : "点右上角 ＋ 添加音频、歌单或歌词", w / 2, y + 98, 13, false, Theme.TEXT_TERTIARY, w - 35);
@@ -981,7 +999,7 @@ final class Studio {
     void devices() {
         header("设备", false);
         float y = top + 74 - scroll + overscrollY;
-        upper = top + 60; g.save(); g.clip(0, upper, w, mini - upper, 0);
+        upper = top + 60; g.save(); g.clip(0, upper, w, contentBottom() - upper, 0);
         ArrayList<Integer> items = browseItems();
         int acc = accent();
 

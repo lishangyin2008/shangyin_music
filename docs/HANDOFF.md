@@ -1,6 +1,14 @@
-# 接手商隐音乐 0.8.3
+# 接手商隐音乐 0.9.0
 
-从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，versionCode 15，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8.0 或 0.8.2 正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
+从 [README](../README.md) 下载当前版本。包名 `studio.flow.music`，入口 `studio.flow.Main`，versionCode 16，最低 API 28，目标 API 35。保留原正式证书与旧 APK。0.8 系列同签名正式版直接升级，勿卸载。Gradle 和脚本继续排除 Ncm.java。
+
+## 0.9.0 交接
+
+- 在 AndroidBrush 中按 API 隔离 RenderNode 和 RuntimeShader。绘制一次页面指令，复用在底部 158 dp 区域，镜片路径限制在两条圆角栏内。按宽度复用着色器，失败回退为模糊。弹层复用原磨砂途径，面板文字保持清晰。
+- Studio 的绘制范围可以延伸到导航下方，命中区域止于小播放器。FlowView 的 TAB_DRAG 仅在松手时切页。上下拖动从当时的展开进度起算。CollectionView 管理抽出与取消，曲目来自资料库。
+- Lyrics 二进制缓存以 -2 开头时包含逐字时间和 UTF-16 偏移。原正行数格式保持可读，老缓存已经丢失的标记需重新取词才会恢复。LyricStage 在换行排版时记录已测前缀宽度，逐帧只插值。
+- 设计参考 [Apple 的材质演示](https://developer.apple.com/videos/play/wwdc2025/219/) 和 [Kyant0 的导航交互](https://github.com/Kyant0/AndroidLiquidGlass)。实现沿用本项目 Java Canvas，未引入 Compose 或第三方着色器依赖。
+- CI 的 API 28 依次覆盖安装 0.8.0、0.8.2、0.8.3 和当前正式包。API 35 独立检查 AGSL 初始化与屏幕内容变化。两者均为一次性模拟器。
 
 ## 0.8.3 交接
 
@@ -8,7 +16,7 @@
 - NetworkGate.Scope 将取消信号传到分页线程，后台断开对应连接。离线切换仍会让上一代网络任务失效。切换账号以 AuthManager 的内存修订号为准。
 - CoverLoader 分配两个 8 MiB 内存池，AndroidBrush 保留最多 4 MiB 可见小图。播放稳定后等待 1.8 秒，按顺序模式预读下一首封面和歌词。只在网络允许时发起，切歌和退出清理旧任务。
 - CollectionView 管理唱片抽屉的弹簧、曲目与点击区域，FlowView 和桌面演示共用动画。重新归组时清空展开状态。专辑按歌手与专辑名归组，缺少专辑名的歌曲按单曲处理。
-- tools/smoke-api28.sh 使用 0.8.0、0.8.2、当前版三个正式包。tools/benchmark.sh 最后一项是固定延迟模拟，报告时应标明测试条件。
+- tools/smoke-api28.sh 在该版本使用 0.8.0、0.8.2、0.8.3 三个正式包。tools/benchmark.sh 最后一项是固定延迟模拟，报告时应标明测试条件。
 
 ## 0.8.2 交接
 

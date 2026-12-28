@@ -29,13 +29,18 @@ test -n "$before"
 # Toggle the first demo's favorite on the old build, then restart after update.
 capture initial
 adb shell input tap 282 733
-sleep 2
+sleep 3
 capture baseline
 adb shell am force-stop "$pkg"
 adb install -r downloads/Flow-0.8.2.apk
 test "$before" = "$(identity)"
 launch
 capture prior
+adb shell am force-stop "$pkg"
+adb install -r downloads/Flow-0.8.3.apk
+test "$before" = "$(identity)"
+launch
+capture previous
 adb shell am force-stop "$pkg"
 adb install -r "downloads/Flow-$version.apk"
 test "$before" = "$(identity)"
@@ -52,14 +57,14 @@ awk -v pkg="$pkg" '/package=/{ours = index($0, "package=" pkg) != 0}
     ours && /state=PlaybackState .*state=3,/ {print; playing=1}
     END {exit !playing}' out/api28/session.txt
 adb shell input tap 373 52
-sleep 1
+sleep 3
 capture menu
 # Save the demo album, pull out its sleeve, then play its second track.
 adb shell input tap 202 737
-sleep 2
+sleep 3
 capture records
 adb shell input tap 107 232
-sleep 2
+sleep 3
 capture sleeve
 adb shell input tap 122 422
 sleep 3
@@ -73,10 +78,10 @@ echo "PASS album second track playing"
 adb shell input keyevent 4
 sleep 3
 adb shell input tap 374 54
-sleep 2
+sleep 3
 capture settings
 adb shell input tap 155 295
-sleep 2
+sleep 3
 capture calendar
 adb shell pidof "$pkg"
 adb logcat -b crash -d >out/api28/crash.txt

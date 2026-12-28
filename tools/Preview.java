@@ -10,7 +10,7 @@ import java.util.HashMap;
 import studio.flow.provider.OnlineTrack;
 import studio.flow.provider.RemotePlaylist;
 
-/** Headless design proof for ShangyinMusic 0.5.0. Uses Studio directly. */
+/** Headless design proof for ShangyinMusic 0.9.0. Uses Studio directly. */
 public final class Preview extends Brush {
     Graphics2D g;
     static BufferedImage covers;
@@ -25,6 +25,38 @@ public final class Preview extends Brush {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
     }
 
+    // Illustration of the dock for the desktop proof. Android evaluates the shader on the GPU.
+    BufferedImage surface;
+    private int stripWidth,stripY;
+    @Override boolean beginDock(float w,float h,float mini){
+        stripWidth=Math.round(w);stripY=Math.round(mini)-12;
+        return surface!=null&&stripY>0;
+    }
+    @Override void endDock(){
+        int w=stripWidth,y=stripY;
+        int scale=surface.getWidth()/w;
+        BufferedImage down=new BufferedImage(w/5,32,BufferedImage.TYPE_INT_RGB);
+        Graphics2D d=down.createGraphics();
+        d.setRenderingHints(g.getRenderingHints());
+        d.drawImage(surface,0,0,w/5,32,0,y*scale,w*scale,(y+160)*scale,null);
+        d.dispose();
+        BufferedImage blur=new BufferedImage(w,160,BufferedImage.TYPE_INT_RGB);
+        d=blur.createGraphics();d.setRenderingHints(g.getRenderingHints());
+        d.drawImage(down,0,0,w,160,null);d.dispose();
+        BufferedImage layer=new BufferedImage(w,160,BufferedImage.TYPE_INT_ARGB);
+        for(int j=12;j<145;j++){
+            float r=j<77?26:31,vy=j-(j<77?Math.max(38,Math.min(j,46)):114);
+            for(int i=14;i<w-14;i++){
+                float vx=i-Math.max(14+r,Math.min(i,w-14-r));
+                float dist=(float)Math.sqrt(vx*vx+vy*vy);
+                if(dist>r)continue;
+                float a=Spring.clamp((dist/r-.32f)/.68f,0,1);
+                float t=a*a*(3-2*a)*8/Math.max(.001f,dist);
+                layer.setRGB(i,j,blur.getRGB(Math.round(i-vx*t),Math.round(j-vy*t)));
+            }
+        }
+        g.drawImage(layer,0,y,null);
+    }
     private Graphics2D parent;
     private BufferedImage background;
     private int bw,bh;
@@ -119,7 +151,7 @@ public final class Preview extends Brush {
     static BufferedImage screen(Studio ui, int width, int h, int scale) {
         BufferedImage img = new BufferedImage(width * scale, h * scale, BufferedImage.TYPE_INT_RGB);
         Preview brush = new Preview(img.createGraphics());
-        brush.g.scale(scale, scale);
+        brush.surface=img;brush.g.scale(scale, scale);
         ui.draw(brush, width, h, 26, 14);
         brush.g.dispose(); return img;
     }
@@ -152,6 +184,10 @@ public final class Preview extends Brush {
             ui.onlineResults.clear(); ui.query = ""; ui.downloadQueue = new DownloadQueue();
             lib.playlists.clear();
 
+            if(key.equals("home")){
+                lib.remember(3);lib.remember(2);lib.remember(1);
+                ui.position=9600;
+            }
             if (!key.equals("home")) { ui.playing = true; ui.position = 11000; lib.now().liked = true; }
             if(ui.collection.handles(key)){
                 ui.sheet=key;ui.tab=2;

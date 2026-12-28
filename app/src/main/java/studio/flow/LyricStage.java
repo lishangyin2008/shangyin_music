@@ -15,6 +15,13 @@ final class LyricStage {
         String text;
         int start;
         float width;
+        float[] advances;
+        float lit(float cursor){
+            float offset=clamp(cursor-start,0,text.length());
+            if(advances==null)return width*offset/Math.max(1,text.length());
+            int i=(int)offset;
+            return i>=text.length()?width:lerp(advances[i],advances[i+1],offset-i);
+        }
         Run(String s, int offset, float w) { text = s; start = offset; width = w; }
     }
     private static final class Row {
@@ -65,19 +72,30 @@ final class LyricStage {
         return scroll.step(dt) | focus.step(dt) | (hold > 0 && !dragging);
     }
 
-    private ArrayList<Run> wrap(Brush g, String text, float size, boolean bold) {
+    private ArrayList<Run> wrap(Brush g, String text, float size, boolean bold, boolean timed) {
         ArrayList<Run> list = new ArrayList<>();
         for (int off = 0; off < text.length(); ) {
             int end = off, space = -1;
+            float[] widths=timed?new float[32]:null;
+            float measured=0;
             while (end < text.length()) {
                 int next = end + Character.charCount(text.codePointAt(end));
-                if (g.measure(text.substring(off, next), size, bold) > width - 4 && end > off) break;
+                float advance=g.measure(text.substring(off,next),size,bold);
+                if(advance>width-4&&end>off)break;
+                if(timed){
+                    if(next-off>=widths.length)widths=java.util.Arrays.copyOf(widths,widths.length*2);
+                    if(next-end==2)widths[next-off-1]=(measured+advance)/2;
+                    widths[next-off]=advance;
+                }
+                measured=advance;
                 end = next;
                 if (Character.isWhitespace(text.charAt(end - 1))) space = end;
             }
             if (end < text.length() && space > off + (end - off) / 2 && Character.isLetter(text.charAt(end)) && text.charAt(end) < 128) end = space;
             String s = text.substring(off, end);
-            list.add(new Run(s, off, g.measure(s, size, bold)));
+            Run run=new Run(s,off,timed?widths[end-off]:g.measure(s,size,bold));
+            run.advances=widths;
+            list.add(run);
             off = end;
         }
         return list;
@@ -94,8 +112,8 @@ final class LyricStage {
             Lyrics.Line line = sheet.lines.get(i);
             Row r = rows[i] = new Row();
             r.start = pos;
-            r.primary = wrap(u.g, line.text, font, true);
-            r.translation = wrap(u.g, translation?line.trans:"", 16, false);
+            r.primary = wrap(u.g, line.text, font, true,line.marks!=null);
+            r.translation = wrap(u.g, translation?line.trans:"", 16, false,false);
             r.height = Math.max(pitch, r.primary.size() * pitch) + r.translation.size() * 23 + 24;
             r.center = pos + r.height / 2;
             pos += r.height;
@@ -171,7 +189,7 @@ final class LyricStage {
             float near = sheet.synced ? Math.max(0, 1 - Math.abs(dist)) : 1;
             float guideNear = showGuide ? Math.max(0f, 1f - Math.abs(i - guideIdx)) : 0f;
             float edge = clamp(Math.min(cy - y, bottom - cy) / 56f, .05f, 1);
-            float baseAlpha = showGuide ? .46f + guideNear * .48f + near * .10f : .30f + near * .70f;
+            float baseAlpha = showGuide ? .46f + guideNear * .48f + near * .10f : (.24f+.13f*clamp(1-Math.abs(dist)*.36f,0,1))*(1-near)+near;
             float alpha = edge * (sheet.synced ? Math.min(1f, baseAlpha) : .87f);
             float scale = sheet.synced ? (.916f + .084f * Math.max(near, guideNear * .78f)) : .89f;
             float ty = cy - row.height / 2 + 12;
@@ -184,9 +202,9 @@ final class LyricStage {
                 int color = withAlpha(0xffffffff, word ? alpha * .52f : alpha);
                 u.left(run.text, x, ty + pitch / 2, font, true, color, textMaxW);
                 if (word && cursor > run.start) {
-                    float progress = clamp((cursor - run.start) / Math.max(1, run.text.length()), 0, 1);
+                    float lit=run.lit(cursor);
                     g.save();
-                    g.clip(x - 1, ty, run.width * progress + 2, pitch, 0);
+                    g.clip(x - 1, ty, lit + 1, pitch, 0);
                     u.left(run.text, x, ty + pitch / 2, font, true, withAlpha(0xffffffff, edge), textMaxW);
                     g.restore();
                 }

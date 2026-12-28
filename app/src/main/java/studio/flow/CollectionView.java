@@ -30,6 +30,41 @@ final class CollectionView {
         month=Listening.time(u.listening.range(today.withDayOfMonth(1),today));
     }
     String today(Studio u){update(u);return daily;}
+    // Three bounded slots. Never walk a whole playlist from onDraw.
+    float homeShelf(Studio u,float y,int shown){
+        float w=u.w,side=(w-64)/3;
+        int n=Math.min(3,u.lib.history.size());
+        u.left(n>0?"接着听":"随心漫游",22,y,21,true,TEXT_PRIMARY,w-155);
+        u.hit(14,y-22,108,44,"all","所有音乐");
+        u.icon(SHUFFLE,w-142,y,18,1.8f,TEXT_SECONDARY);
+        u.hit(w-164,y-22,44,44,"mix","随机播放");
+        u.right("我的专辑",w-43,y,13,true,u.accent(),91);
+        u.icon(RIGHT,w-28,y,12,1.8f,u.accent());
+        u.hit(w-120,y-22,106,44,"records","打开我的专辑");
+        y+=24;
+        int filled=0;
+        for(int i=0;filled<3&&i<n+4;i++){
+            boolean recent=i<n;
+            int id=recent?u.lib.history.get(i):(shown+1+i-n)%4;
+            if(!recent&&u.lib.history.contains(id))continue;
+            Song s=u.lib.songs.get(id);
+            float x=22+filled++*(side+10);
+            String action=(recent?"history:":"tile:")+id;
+            Brush g=u.g;g.save();
+            float scale=u.pressFactor(action);
+            g.scale(scale,scale,x+side/2,y+side/2);
+            g.art(s.art,x,y,side,side,17);
+            g.edgeDiag(x+.4f,y+.4f,side-.8f,side-.8f,17,.8f,0x54ffffff,0x06ffffff);
+            if(u.playing&&id==u.lib.current){
+                g.fill(x+8,y+side-32,24,24,12,0x9c101017);
+                u.icon(PAUSE,x+20,y+side-20,12,0,TEXT_PRIMARY);
+            }
+            u.left(s.name,x+1,y+side+18,14,true,TEXT_PRIMARY,side-2);
+            u.left(s.artist,x+1,y+side+37,11.5f,false,TEXT_SECONDARY,side-2);
+            g.restore();u.hit(x,y,side,side+46,action,s.name);
+        }
+        return y+side+78;
+    }
     float recommend(Studio u,float y){
         float w=u.w;
         u.left("为你推荐",22,y,21,true,TEXT_PRIMARY,w-132);
@@ -51,7 +86,7 @@ final class CollectionView {
         return y+size+78;
     }
     void banner(Studio u,float y){
-        if(y>u.mini||y+55<u.upper)return;
+        if(y>u.contentBottom()||y+55<u.upper)return;
         update(u);float w=u.w;
         u.glass(20,y-14,w-40,68,22,0x2058c2af,0x10195446);
         u.left("今日听歌",36,y+5,11.5f,true,TEXT_SECONDARY,118);
@@ -115,13 +150,36 @@ final class CollectionView {
     final Spring drawer=Spring.fromResponse(0,.42f,.73f,.002f);
     final java.util.ArrayList<Integer> tracks=new java.util.ArrayList<>();
     private int slot=-1;
+    private boolean dragging;
+    private float origin,prior;
+    boolean beginSleeve(Studio u,int id){
+        int next=u.sleeves.indexOf(id);
+        if(next<0)return false;
+        if(slot!=next){
+            openSleeve(u,id);
+            drawer.snap(0);
+        }
+        origin=drawer.value;
+        prior=drawer.target;
+        dragging=true;
+        return true;
+    }
+    void dragSleeve(float dx,float width){
+        if(dragging)drawer.snap(Spring.clamp(origin+dx/Math.max(85,width*.32f),0,1));
+    }
+    void releaseSleeve(float vx,boolean cancel){
+        if(!dragging)return;
+        dragging=false;
+        drawer.setTarget(cancel?prior:Math.abs(vx)>380?(vx>0?1:0):Math.round(drawer.value));
+        drawer.velocity=cancel?0:Spring.clamp(vx/140,-4,4);
+    }
     private float pull(){return Spring.clamp(drawer.value,0,1);}
     private float extra(){return (68+Math.max(1,tracks.size())*48)*pull();}
     void closeDrawer(){
-        drawer.snap(0);slot=-1;tracks.clear();
+        dragging=false;drawer.snap(0);slot=-1;tracks.clear();
     }
     boolean stepDrawer(float dt,boolean reduce){
-        if(slot<0)return false;
+        if(slot<0||dragging)return false;
         if(reduce)drawer.snap(drawer.target);
         boolean moving=drawer.step(dt);
         if(!moving&&drawer.target==0)closeDrawer();
@@ -185,7 +243,7 @@ final class CollectionView {
             g.save();g.clip(21,top+1,w-42,height-2,20);
             if(top+165>u.upper){
                 float cx=34+(78+9*progress+39*a+pressed*55)*fit;
-                g.save();g.rotate(100*(selected?drawer.value:0)+pressed*44,cx,mid);
+                g.save();g.rotate(148*(selected?drawer.value:0)+pressed*44,cx,mid);
                 vinyl(u,cx,mid,side*.49f,s.art);
                 g.restore();
                 float x=35,cy=mid-side/2;

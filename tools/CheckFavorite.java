@@ -26,8 +26,9 @@ class CheckFavorite {
         if (liked(new File(args[0], "initial.png"))
                 || !liked(new File(args[0], "baseline.png"))
                 || !liked(new File(args[0], "prior.png"))
+                || !liked(new File(args[0], "previous.png"))
                 || !liked(new File(args[0], "upgraded.png"))) {
-            throw new AssertionError("Expected empty, filled, filled, filled mini player hearts");
+            throw new AssertionError("Expected empty and then four filled mini player hearts");
         }
         System.out.println("PASS favorite persisted across the signed upgrade");
     }

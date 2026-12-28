@@ -8,6 +8,78 @@ import java.io.*;
 
 final class AndroidBrush extends Brush {
     Canvas cv;
+    private Dock31 dock;
+    @Override boolean beginDock(float w,float h,float mini){
+        if(android.os.Build.VERSION.SDK_INT<31||!cv.isHardwareAccelerated()||mini<12)return false;
+        if(dock==null)dock=new Dock31();
+        cv=dock.begin(cv,w,h,mini);
+        return true;
+    }
+    @Override void endDock(){
+        if(android.os.Build.VERSION.SDK_INT>=31)cv=dock.finish();
+    }
+
+    // Replay one vector display list. Only the band behind the two controls needs an effect layer.
+    private static final class Dock31 {
+        private final RenderNode scene=new RenderNode("Page"),band=new RenderNode("Dock");
+        private final Path mask=new Path();
+        private Canvas parent;
+        private float width,offset;
+        Canvas begin(Canvas canvas,float w,float h,float mini){
+            parent=canvas;
+            offset=mini-12;
+            int cols=(int)Math.ceil(w);
+            if(w!=width){
+                width=w;
+                mask.reset();
+                mask.addRoundRect(14,12,w-14,72,26,26,Path.Direction.CW);
+                mask.addRoundRect(14,83,w-14,145,31,31,Path.Direction.CW);
+                band.setPosition(0,0,cols,158);
+                RenderEffect blur=RenderEffect.createBlurEffect(5,5,Shader.TileMode.CLAMP);
+                RenderEffect effect=blur;
+                if(android.os.Build.VERSION.SDK_INT>=33){
+                    try { effect=Lens33.create(w,blur); }
+                    catch(RuntimeException unavailable){android.util.Log.w("FlowGlass","Using blur fallback");}
+                }
+                band.setRenderEffect(effect);
+            }
+            scene.setPosition(0,0,cols,(int)Math.ceil(h));
+            return scene.beginRecording();
+        }
+        Canvas finish(){
+            scene.endRecording();
+            Canvas canvas=parent;parent=null;
+            canvas.drawRenderNode(scene);
+            Canvas strip=band.beginRecording();
+            strip.translate(0,-offset);strip.drawRenderNode(scene);
+            band.endRecording();
+            canvas.save();canvas.translate(0,offset);canvas.clipPath(mask);
+            canvas.drawRenderNode(band);
+            canvas.restore();
+            return canvas;
+        }
+    }
+    private static final class Lens33 {
+        // Pull samples inward towards the rounded core. The narrow rim catches a diagonal light.
+        private static final String LENS=
+            "uniform shader src;uniform float width;"+
+            "half4 main(float2 p){"+
+            "float r=p.y<77.0?26.0:31.0;"+
+            "float2 center=float2(clamp(p.x,14.0+r,width-14.0-r),clamp(p.y,p.y<77.0?38.0:114.0,p.y<77.0?46.0:114.0));"+
+            "float2 v=p-center;float d=length(v);float2 n=v/max(d,0.001);"+
+            "float rim=smoothstep(0.32,1.0,d/r);float2 ray=n*rim;"+
+            "float2 uv=p-ray*8.0;half4 c=src.eval(uv);"+
+            "c.r=src.eval(uv-ray*1.1).r;c.b=src.eval(uv+ray*1.1).b;"+
+            "float glint=pow(abs(dot(n,float2(0.6,0.8))),4.0)*smoothstep(0.82,1.0,d/r);"+
+            "return half4(min(c.rgb,half3(0.42))+half3(glint*0.17),1.0);}";
+        static RenderEffect create(float w,RenderEffect blur){
+            RuntimeShader shader=new RuntimeShader(LENS);
+            shader.setFloatUniform("width",w);
+            RenderEffect result=RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(shader,"src"),blur);
+            android.util.Log.i("FlowGlass","AGSL ready");
+            return result;
+        }
+    }
     private Frost frost;
     @Override boolean beginBackdrop(float w,float h){
         if(android.os.Build.VERSION.SDK_INT<31||!cv.isHardwareAccelerated())return false;
