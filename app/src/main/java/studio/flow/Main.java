@@ -63,6 +63,7 @@ public final class Main extends Activity {
             ui=new Studio(lib);ui.sound=media.rack.profile;
             ui.playlistPlatform=Math.max(0,Math.min(3,media.rack.sp.getInt("playlistPlatform",0)));
             ui.foldedPlaylists=media.rack.sp.getInt("foldedPlaylists",0)&63;
+            ui.folderId=media.rack.sp.getString("quickFolder","");
             BookmarkStore.load(media.rack.sp,ui.bookmarks);
             canvas=new FlowView(Main.this,ui);
             syncAccountFlag();
@@ -667,19 +668,65 @@ public final class Main extends Activity {
                 }
             }).setNegativeButton("取消",null).create());
     }
+    private void chooseFolder(Playlist p){
+        if(media==null||p==null||lib.findPlaylist(p.id)!=p)return;
+        ui.folderId=p.id;
+        media.rack.sp.edit().putString("quickFolder",p.id).apply();
+        canvas.invalidate();
+    }
+    private void folderPicker(){
+        ArrayList<Playlist> targets=new ArrayList<>(lib.playlists);
+        ArrayList<String> names=new ArrayList<>();
+        names.add("＋ 新建本机歌单");
+        Playlist current=ui.folder();
+        for(Playlist p:targets)names.add((p==current?"✓  ":"")+p.name+" · "+p.songIds.size()+" 首");
+        styleGlassDialog(new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("收藏到本机").setItems(names.toArray(new String[0]),(dialog,i)->{
+                if(i>0){chooseFolder(targets.get(i-1));return;}
+                EditText input=new EditText(this);input.setSingleLine();input.setHint(Studio.QUICK_NAME);
+                styleGlassDialog(new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle("新建歌单").setView(input).setNegativeButton("取消",null)
+                    .setPositiveButton("创建并选用",(d,w)->{
+                        if(media==null)return;
+                        String name=input.getText().toString().trim();
+                        if(name.isEmpty())name=Studio.QUICK_NAME;
+                        for(Playlist p:lib.playlists)if(name.equals(p.name)){chooseFolder(p);notice("已选用同名歌单");return;}
+                        chooseFolder(lib.createPlaylist(name));media.store();
+                    }).create());
+            }).setNegativeButton("取消",null).create());
+    }
+    private void quickSave(OnlineTrack t,boolean search){
+        if(PlaylistMix.key(t).isEmpty()||t.title==null||t.title.trim().isEmpty()){notice("缺少曲目信息，未收藏");return;}
+        int before=search?ui.browseItems().size():0;
+        int id=lib.addOnline(t);
+        if(id<0)return;
+        Playlist target=ui.folder();
+        if(target==null)target=lib.createPlaylist(Studio.QUICK_NAME);
+        chooseFolder(target);
+        boolean added=!target.songIds.contains(id);
+        if(added)target.songIds.add(id);
+        media.store();
+        // A new catalogue match above the online results must not move the next + button.
+        if(search)ui.scroll=Math.max(0,ui.scroll+66*(ui.browseItems().size()-before));
+        notice((added?"已收藏到「":"已在「")+target.name+"」");
+    }
     private void reviewMix(){
         if(ui.fusion.size()==0){notice("先勾选歌曲");return;}
         if(preparingMix){notice("正在核对重复曲目");return;}
         ArrayList<Playlist> targets=new ArrayList<>(lib.playlists);
-        String[] options=new String[targets.size()+3];
-        options[0]="＋ 新建本机歌单";
-        options[1]="↗ 写回到网易云自建歌单";
-        options[2]="↓ 导出整合清单（CSV）";
-        for(int i=0;i<targets.size();i++)options[i+3]=targets.get(i).name+" · "+targets.get(i).songIds.size()+" 首";
+        Playlist preferred=ui.folder();
+        targets.remove(preferred);
+        String[] options=new String[targets.size()+4];
+        options[0]="合并到「"+(preferred==null?Studio.QUICK_NAME:preferred.name)+"」";
+        options[1]="＋ 新建本机歌单";
+        options[2]="↗ 写回到网易云自建歌单";
+        options[3]="↓ 导出整合清单（CSV）";
+        for(int i=0;i<targets.size();i++)options[i+4]=targets.get(i).name+" · "+targets.get(i).songIds.size()+" 首";
         styleGlassDialog(new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("融合与整合（"+ui.fusion.size()+" 首）").setItems(options,(d,i)->{
-                if(i==1){planMix(null,"",true);return;}
-                if(i==2){
+                if(i==0){planMix(preferred,Studio.QUICK_NAME,false);return;}
+                if(i==2){planMix(null,"",true);return;}
+                if(i==3){
                     PlaylistMix.Plan draft=ui.fusion.snapshot(lib,null,"导出清单");
                     lists.execute(()->{
                         draft.prepare();
@@ -688,7 +735,7 @@ public final class Main extends Activity {
                     });
                     return;
                 }
-                if(i>=3){planMix(targets.get(i-3),"",false);return;}
+                if(i>=4){planMix(targets.get(i-4),"",false);return;}
                 EditText input=new EditText(this);input.setSingleLine();input.setTextColor(Theme.TEXT_PRIMARY);
                 input.setText("融合歌单 · "+java.time.LocalDate.now());input.selectAll();
                 styleGlassDialog(new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
@@ -722,7 +769,7 @@ public final class Main extends Activity {
                     if(media==null||isDestroyed())return;
                     Playlist dst=draft.apply(lib,ui.fusion);
                     if(dst==null){notice("资料库或勾选已变化，请重新预览");return;}
-                    media.store();ui.activePlaylistId=dst.id;showSheet("playlistView");
+                    chooseFolder(dst);media.store();ui.activePlaylistId=dst.id;showSheet("playlistView");
                     notice("已追加 "+draft.added.size()+" 首 · 原歌单未修改");
                 });
                 styleGlassDialog(dialog.create());
@@ -913,6 +960,19 @@ public final class Main extends Activity {
                     }
                 }
                 break;
+            case "folder":folderPicker();break;
+            case "cycleFolder":{
+                if(lib.playlists.isEmpty())folderPicker();
+                else if(lib.playlists.size()==1&&ui.folder()!=null)notice("点文件夹可新建歌单");
+                else chooseFolder(ui.cycleFolder(value));
+                break;
+            }
+            case "quickonline":case "quickextTrack":{
+                boolean search=key.equals("quickonline");
+                List<OnlineTrack> tracks=search?ui.filteredOnline():ui.activeExtPlaylist==null?null:ui.activeExtPlaylist.tracks;
+                if(tracks!=null&&value>=0&&value<tracks.size())quickSave(tracks.get(value),search);
+                break;
+            }
             case "selectMode":ui.fusion.selecting=!ui.fusion.selecting;break;
             case "selectTrack":{
                 RemotePlaylist rp=ui.activeExtPlaylist;

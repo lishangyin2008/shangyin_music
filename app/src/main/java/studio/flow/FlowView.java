@@ -20,7 +20,7 @@ final class FlowView extends View {
 
     float scale=1,x0,y0,start,head,foot,dragStartPos;
     int gesture,dragStartCard;
-    private static final int TAB_DRAG=10,SLEEVE_DRAG=11,RACK_DRAG=12;
+    private static final int TAB_DRAG=10,SLEEVE_DRAG=11,RACK_DRAG=12,FOLDER_DRAG=13;
     private int hovered;
     private float lastTabX,dragSpeed;
     private long lastTabTime;
@@ -200,6 +200,7 @@ final class FlowView extends View {
     }
 
     private final Runnable ambientTick=this::wakePlayer;
+    private final Spring folderSlide=Spring.fromResponse(0,.3f,.86f,.03f);
     private final Spring wideFade=Spring.fromResponse(1,.42f,1f,.003f);
     private boolean wideActive;
     private final Runnable hideWide=()->{
@@ -224,6 +225,8 @@ final class FlowView extends View {
 
     private boolean stepSprings(float dt){
         boolean active=false;
+        if(ui.sound.reduceMotion)folderSlide.snap(0);
+        active|=folderSlide.step(dt);ui.folderShift=folderSlide.value;
         if(ui.sound.reduceMotion)wideFade.snap(wideFade.target);
         active|=wideFade.step(dt);
         ui.wideTools=wideFade.value;
@@ -509,7 +512,8 @@ final class FlowView extends View {
                 if(gesture==0&&(Math.abs(dx)>slopDp||Math.abs(dy)>slopDp)){
                     removeCallbacks(longPressTask);
                     boolean onMiniBar=!overlay&&!ui.player&&y0>=ui.mini&&y0<ui.nav;
-                    if(Math.abs(dx)>Math.abs(dy)*(onMiniBar?0.72f:1.0f)){
+                    if("folder".equals(key))gesture=FOLDER_DRAG;
+                    else if(Math.abs(dx)>Math.abs(dy)*(onMiniBar?0.72f:1.0f)){
                         if(!overlay&&key.startsWith("tab:"))gesture=TAB_DRAG;
                         else if(overlay&&"records".equals(ui.sheet)&&ui.sleeves.size()>1
                                 &&(key.startsWith("focusAlbum:")||key.startsWith("sleeve:")&&ui.collection.drawer.value<.1f)){
@@ -537,6 +541,8 @@ final class FlowView extends View {
                         pressSpring.setTarget(1f);
                     }
                 }
+                if(gesture==FOLDER_DRAG&&!ui.sound.reduceMotion)
+                    folderSlide.snap(Spring.clamp((Math.abs(dx)>Math.abs(dy)?dx:dy)*.4f,-30,30));
                 if(gesture==1){
                     // 灵敏齿轮棘轮跟手（0.62 卡片宽即满一齿，软钳制在 [-1, 1] 绝不乱叠）
                     float span=Math.max(150f,ui.coverW*0.62f);
@@ -624,6 +630,15 @@ final class FlowView extends View {
                 pressSpring.setTarget(1f);
 
                 tabLift.setTarget(0);
+                if(finishedGesture==FOLDER_DRAG){
+                    float distance=Math.abs(dx)>Math.abs(dy)?dx:dy;
+                    if(Math.abs(distance)>=24){
+                        activity.act(distance<0?"cycleFolder:1":"cycleFolder:-1");
+                        folderSlide.snap(distance<0?20:-20);
+                        if(ui.hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                    folderSlide.setTarget(0);
+                }
                 if(finishedGesture==TAB_DRAG){
                     int target=Math.round(Studio.tabAt(x,ui.w));
                     tabSpring.velocity=Spring.clamp(vxDp*4/Math.max(1,ui.w-44),-7,7);
@@ -677,6 +692,7 @@ final class FlowView extends View {
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
+                folderSlide.setTarget(0);
                 tabLift.setTarget(0);
                 if(gesture==SLEEVE_DRAG)ui.collection.releaseSleeve(0,true);
                 if(gesture==RACK_DRAG)ui.collection.finishBrowse(0,true);

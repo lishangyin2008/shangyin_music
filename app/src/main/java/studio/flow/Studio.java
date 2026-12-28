@@ -648,10 +648,11 @@ final class Studio {
         if (Math.abs(sc - 1f) > 0.002f) g.scale(sc, sc, w / 2, y + 33);
         g.remoteArt(t.coverUrl, 22, y + 9, 48, 48, 12, isN ? 0xff461f29 : 0xff193a2e, 0xff141418, MUSIC);
         g.edgeDiag(22.35f, y + 9.35f, 47.3f, 47.3f, 12, 0.55f, 0x26ffffff, 0x08ffffff);
-        left(t.title, 82, y + 23, 15.2f, true, Theme.TEXT_PRIMARY, w - 146);
-        String desc = (t.artist.isEmpty() ? "未知歌手" : t.artist) + "  ·  " + t.sourceLabel() + (t.vipOnly ? "  ·  会员" : "");
-        left(desc, 82, y + 45, 11.8f, false, Theme.TEXT_SECONDARY, w - 140);
         boolean choosing=fusion.selecting&&key.startsWith("extTrack:");
+        float textWidth=w-(choosing?146:190);
+        left(t.title,82,y+23,15.2f,true,Theme.TEXT_PRIMARY,textWidth);
+        String desc = (t.artist.isEmpty() ? "未知歌手" : t.artist) + "  ·  " + t.sourceLabel() + (t.vipOnly ? "  ·  会员" : "");
+        left(desc,82,y+45,11.8f,false,Theme.TEXT_SECONDARY,textWidth);
         if(choosing){
             boolean tick=fusion.contains(t);
             g.edge(w-51,y+22,22,22,11,1.4f,tick?accent():Theme.TEXT_TERTIARY);
@@ -659,12 +660,19 @@ final class Studio {
                 g.fill(w-51,y+22,22,22,11,accent());
                 icon(CHECK,w-40,y+33,13,2,Theme.onAccent(accent()));
             }
-        }else icon(MORE, w - 40, y + 33, 16, 3.2f, Theme.TEXT_SECONDARY);
+        }else{
+            boolean saved=savedKeys.contains(PlaylistMix.key(t));
+            int color=saved?Theme.SUCCESS:accent();
+            g.fill(w-98,y+18,30,30,15,Spring.withAlpha(color,.12f));
+            icon(saved?CHECK:PLUS,w-83,y+33,16,2,color);
+            icon(MORE,w-36,y+33,16,3.2f,SECOND);
+        }
         g.restore();
         if (divider) hairline(82, y + 65.4f, w - 104);
         if(choosing){hit(20,y,w-40,66,"selectTrack:"+key.substring(9),(fusion.contains(t)?"取消选择 ":"选择 ")+t.title);return;}
-        hit(22,y,w-90,66,key,t.title+" "+t.artist);
-        hit(w-68,y,60,66,"more"+key,"更多操作");
+        hit(22,y,w-129,66,key,t.title+" "+t.artist);
+        hit(w-107,y,48,66,"quick"+key,"收藏 "+t.title+" 到本机歌单");
+        hit(w-59,y,51,66,"more"+key,"更多操作");
     }
 
     void onlineRow(int idx, float y) {
@@ -789,7 +797,7 @@ final class Studio {
         return cachedRows=ids;
     }
 
-    private ArrayList<OnlineTrack> filteredOnline() {
+    ArrayList<OnlineTrack> filteredOnline() {
         ArrayList<OnlineTrack> out = new ArrayList<>();
         if (tab != 1 || query.trim().isEmpty()) return out;
         for (OnlineTrack t : onlineResults) {
@@ -803,6 +811,55 @@ final class Studio {
     // Stable section numbers keep each fold independent of login state and filtering.
     final ArrayList<RemotePlaylist> qqSubscribed = new ArrayList<>();
     final PlaylistMix fusion=new PlaylistMix();
+    static final String QUICK_NAME="跨平台收藏";
+    String folderId="";
+    float folderShift;
+    private Playlist indexedFolder;
+    private long folderRevision=-1;
+    private int folderCount=-1;
+    private final HashSet<String> savedKeys=new HashSet<>();
+
+    Playlist folder(){
+        Playlist p=lib.findPlaylist(folderId);
+        if(p==null)for(Playlist candidate:lib.playlists)if(QUICK_NAME.equals(candidate.name))return candidate;
+        return p;
+    }
+    Playlist cycleFolder(int delta){
+        if(lib.playlists.isEmpty())return null;
+        int i=lib.playlists.indexOf(folder());
+        if(i<0)i=delta>0?-1:0;
+        return lib.playlists.get(Math.floorMod(i+delta,lib.playlists.size()));
+    }
+    void indexFolder(){
+        Playlist p=folder();
+        int count=p==null?0:p.songIds.size();
+        if(indexedFolder==p&&folderRevision==lib.revision&&folderCount==count)return;
+        savedKeys.clear();indexedFolder=p;folderRevision=lib.revision;folderCount=count;
+        if(p!=null)for(int id:p.songIds)if(id>=0&&id<lib.songs.size()){
+            Song s=lib.songs.get(id);
+            if(s.neteaseId>0)savedKeys.add("n:"+s.neteaseId);
+            if(s.qqMid!=null&&!s.qqMid.isEmpty())savedKeys.add("q:"+s.qqMid);
+        }
+    }
+    void folderBar(float y,boolean multi){
+        indexFolder();
+        float width=Math.min(w*.49f,202),x=w-20-width,cy=y+24;
+        if(multi){
+            left("＋ 跨歌单继续选",24,cy,13,true,accent(),x-30);
+            hit(16,y,x-20,48,"moreLists","保留勾选并切换平台");
+        }else{
+            left("点 ＋ 存到本机",24,cy-8,12.5f,true,WHITE,x-30);
+            left("滑动文件夹切换歌单",24,cy+9,11,false,SECOND,x-30);
+        }
+        String name=indexedFolder==null?QUICK_NAME:indexedFolder.name;
+        glass(x,y+4,width,40,16,0x36293346,0x571a2233,true);
+        icon("M 2 6 L 2 19 L 22 19 L 22 7 L 12 7 L 9 4 L 2 4 Z",x+21,cy,19,1.8f,accent());
+        g.save();g.clip(x+36,y+5,width-56,38,0);
+        left(name,x+36+folderShift,cy,13,true,WHITE,width-59);
+        g.restore();
+        icon(DOWN,x+width-14,cy,11,2,SECOND);
+        hit(x,y,width,48,"folder","本机歌单 "+name+"，点按选择或滑动切换");
+    }
     final Bookmarks bookmarks=new Bookmarks();
     int playlistPlatform, foldedPlaylists;
     private static final int[] GROUP_ORDER={5,0,1,2,3,4};
@@ -943,6 +1000,7 @@ final class Studio {
 
             ArrayList<Integer> localIds = browseItems();
             ArrayList<OnlineTrack> online = filteredOnline();
+            if(!online.isEmpty()){folderBar(y,false);y+=54;}
             upper = y; g.save(); g.clip(0, y, w, Math.max(1, contentBottom() - y), 0);
             float totalH = localIds.size() * 66f + (online.isEmpty() ? 0f : 30f + online.size() * 66f);
             maxScroll = Math.max(0, totalH + y - mini + 26);
@@ -1064,7 +1122,7 @@ final class Studio {
         else if (pickPlaylist) wanted = Math.min(480, 178 + 86 * ((lib.playlists.size() + 2) / 2));
         else if (settings) wanted = h - top - 52;
         else if (downloads) wanted = Math.min(h - top - 64, 210 + 70 * Math.max(2, downloadQueue.items.size()));
-        else if (extPlaylist) wanted = extTracksLoading?h-top-72:Math.min(h - top - 72, 270 + 66 * Math.max(2, activeExtPlaylist == null ? 2 : activeExtPlaylist.tracks.size()));
+        else if (extPlaylist) wanted = extTracksLoading?h-top-72:Math.min(h - top - 72, 320 + 66 * Math.max(2, activeExtPlaylist == null ? 2 : activeExtPlaylist.tracks.size()));
         else if (queue || custom || playlistView) wanted = 176 + 66 * Math.max(1, items.size());
         else wanted = 456; // import 统一添加中心（2×2 Bento + 2-up CSV + 2 行入口）
 
@@ -1089,7 +1147,7 @@ final class Studio {
             : extPlaylist ? (activeExtPlaylist == null ? "外部歌单" : activeExtPlaylist.name)
             : playlistView ? (activePl == null ? "歌单" : activePl.name)
             : "添加与导入";
-        left(title, 24, y + 46, 20, true, Theme.TEXT_PRIMARY, w - 140);
+        left(title, 24, y + 46, 20, true, Theme.TEXT_PRIMARY, w - (extPlaylist?164:140));
         if(extPlaylist){
             right(fusion.selecting?"完成":"多选",w-73,y+46,14,true,accent(),59);
             hit(w-135,y+23,70,46,"selectMode",fusion.selecting?"退出多选":"多选融合");
@@ -1226,10 +1284,7 @@ final class Studio {
                 button(20,y,bw,"全选已载入","pickLoaded",false);
                 button(30+bw,y,bw,"融合预览 · "+fusion.size(),"reviewMix",true);
                 y+=52;
-                left("切换歌单后保留勾选",24,y+18,12,false,Theme.TEXT_SECONDARY,w-152);
-                right("继续选歌",w-24,y+18,13,true,accent(),104);
-                hit(w-138,y,118,40,"moreLists","选择其他平台歌单");
-                y+=44;
+
             }else{
             button(20, y, bw, "播放全部", "extPlayAll", true);
             if(rp.id>0)button(30+bw,y,bw,bookmarks.find(rp)==null?"收藏歌单":"取消收藏","bookmark",false);
@@ -1246,6 +1301,7 @@ final class Studio {
                 y+=44;
             }
             }
+            folderBar(y,fusion.selecting);y+=52;
             upper = y; lower = h - foot - 10;
             sheetMax = Math.max(0, y + rp.tracks.size() * 66 - lower);
             g.save(); g.clip(0, y, w, Math.max(1, lower - y), 0);
