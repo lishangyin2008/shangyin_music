@@ -22,7 +22,21 @@ class CheckGlass {
         return (double)sum/n;
     }
     public static void main(String[] args)throws Exception{
-        BufferedImage home=frame(args[0],"home"),library=frame(args[0],"library");
+        BufferedImage home=frame(args[0],"home");
+        if(args.length==2){
+            // Wait for the blue sky and warm clouds of the built-in first card.
+            int blue=0,pink=0;
+            for(int y=124;y<345;y+=4)for(int x=42;x<330;x+=4){
+                int color=sample(home,x,y);
+                int r=(color>>16)&255,g=(color>>8)&255,b=color&255;
+                if(b>130&&b>r+60)blue++;
+                if(r>175&&r>g+20&&b>90)pink++;
+            }
+            System.out.printf("Home artwork pixels %d %d%n",blue,pink);
+            if(blue<90||pink<90)System.exit(1);
+            return;
+        }
+        BufferedImage library=frame(args[0],"library");
         double nav=distance(home,library),open=distance(library,frame(args[0],"player"));
         double close=distance(library,frame(args[0],"closed")),back=distance(home,frame(args[0],"returned"));
         System.out.printf("Page differences %.1f %.1f %.1f %.1f%n",nav,open,close,back);
