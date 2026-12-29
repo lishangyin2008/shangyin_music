@@ -5,6 +5,68 @@ import studio.flow.provider.OnlineTrack;
 
 final class SearchTest {
     static void check(boolean ok,String message){if(!ok)throw new AssertionError(message);}
+    static boolean hit(Studio u,String key,float h){
+        return u.hits.stream().anyMatch(t->t.key.equals(key)&&t.h>=h&&key.equals(u.at(t.x+t.w/2,t.y+t.h/2)));
+    }
+    static void checkScreen(Studio u){
+        Preview.covers=new java.awt.image.BufferedImage(128,128,1);
+        Preview brush=new Preview(new java.awt.image.BufferedImage(480,1000,1).createGraphics());
+        SearchPage page=u.searchPage;
+        try{
+            u.lib.history.add(0);u.query="";u.source=0;
+            for(int[] size:new int[][]{{320,600},{350,650},{360,800},{412,892},{448,998}}){
+                int w=size[0],h=size[1];
+                page.reset(u);u.keyboardHeight=h-340;
+                u.draw(brush,w,h,26,34);
+                check(hit(u,"suggest:0",48)&&!hit(u,"row:0",1)&&!hit(u,"forgetQueries",1),"empty page, no library clone");
+                for(int i=0;i<6;i++)SearchPage.remember(u.recentQueries,"合成历史 "+i);
+                u.draw(brush,w,h,26,34);
+                check(hit(u,"forgetQueries",48)&&hit(u,"recentQuery:0",48),"history");
+                u.scroll=u.maxScroll;u.draw(brush,w,h,26,34);
+                check(hit(u,"recentQuery:5",48)&&hit(u,"suggest:0",48)&&!u.hits.stream().anyMatch(t->t.key.startsWith("suggest:")&&t.y+t.h>332),"IME");
+                u.recentQueries.clear();
+                page.filters=true;u.draw(brush,w,h,26,34);
+                check(hit(u,"source:2",48)&&page.back(u),"source filter back");
+                u.source=Library.LOCAL;u.query="合成曲目";page.reset(u);
+                u.draw(brush,w,h,26,34);
+                check(hit(u,"searchType:3",48)&&hit(u,"clear",48)&&hit(u,"row:6",66),"first local hit");
+                u.scroll=u.maxScroll;u.draw(brush,w,h,26,34);
+                check(hit(u,"row:15005",66)&&u.hits.size()<40,"large list last tap");
+                u.keyboardHeight=0;u.draw(brush,w,h,26,34);
+                check(hit(u,"row:15005",66),"max after IME hides");
+                float last=u.scroll;
+                page.choose(u,SearchPage.ARTIST);u.draw(brush,w,h,26,34);
+                check(!hit(u,"searchGroup:0",1),"song title is not artist name");
+                page.choose(u,SearchPage.SONG);check(u.scroll==last,"tab retained");
+                u.query="";u.source=0;
+            }
+            u.query="歌手";page.reset(u);page.choose(u,SearchPage.ARTIST);u.scroll=640;
+            u.draw(brush,360,800,26,34);
+            check(hit(u,"searchGroup:10",64)&&page.open(u,10),"artist entry");
+            u.draw(brush,360,800,26,34);
+            check(page.queue(u).size()==150&&hit(u,"row:16",66)&&hit(u,"searchUp",48),"artist tracks");
+            check(page.back(u)&&u.scroll==640,"detail scroll restore");
+            u.query="专辑 12";page.reset(u);page.choose(u,SearchPage.ALBUM);u.draw(brush,360,800,26,34);
+            check(hit(u,"searchGroup:4",64)&&!hit(u,"searchGroup:5",1),"same album title across artists");
+            check(!page.canSearchOnline(u),"album local only");
+            String id=u.lib.createPlaylist("合成清晨").id;
+            u.query="清晨";page.reset(u);page.choose(u,SearchPage.PLAYLIST);
+            u.draw(brush,360,800,26,34);
+            check(hit(u,"pl:"+id,64)&&!page.canSearchOnline(u),"existing local playlist");
+            u.lib.renamePlaylist(id,"改名");u.draw(brush,360,800,26,34);
+            check(!hit(u,"pl:"+id,1),"rename invalidates");
+            studio.flow.provider.RemotePlaylist r=new studio.flow.provider.RemotePlaylist();
+            r.name="清晨";r.id=120;
+            u.neteaseBound=true;u.neteaseSubscribed.add(r);u.bookmarks.items.add(r);
+            u.draw(brush,360,800,26,34);
+            check(!hit(u,"extPl:ns:0",1),"offline has no platform action");
+            u.globalSourceOrder=0;u.draw(brush,360,800,26,34);
+            check(hit(u,"extPl:ns:0",64)&&!hit(u,"extPl:saved:0",1),"playlist id once");
+            page.choose(u,SearchPage.SONG);check(page.canSearchOnline(u),"songs online");
+            u.source=Library.LOCAL;check(!page.canSearchOnline(u),"local never requests");
+            u.query="";u.source=0;check(!page.canSearchOnline(u),"clear invalidates");
+        }finally{brush.g.dispose();}
+    }
     public static void main(String[] args){
         List<String> history=new ArrayList<>();
         for(int i=0;i<8;i++)SearchPage.remember(history,"海风 "+i);
@@ -36,6 +98,7 @@ final class SearchTest {
         check(hits.size()==15000&&hits==u.browseItems(),"large result reuse");
         u.query="合成曲目　１４９９９";
         check(u.browseItems().equals(Collections.singletonList(15005)),"Chinese query");
-        System.out.println("PASS search history, stable provider identity, offline and 15000 synthetic tracks");
+        checkScreen(u);
+        System.out.println("PASS 5 IME viewports, categories, filters, scroll restoration, search history, stable provider identity, offline and 15000 synthetic tracks");
     }
 }

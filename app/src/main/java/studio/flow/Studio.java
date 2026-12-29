@@ -802,7 +802,7 @@ final class Studio {
 
     ArrayList<ArtistInfo> filteredArtists() {
         ArrayList<ArtistInfo> out = new ArrayList<>();
-        if (tab != 1 || query.trim().isEmpty() || source == Library.LOCAL) return out;
+        if (tab != 1 || query.trim().isEmpty() || globalSourceOrder==3 || source == Library.LOCAL) return out;
         for (ArtistInfo a : artistResults) {
             if (source != 0 && (a.origins & source) == 0) continue;
             out.add(a);
@@ -995,103 +995,7 @@ final class Studio {
     void browse() {
         header(tab==1?"搜索":"我的", false);
         float y = top + 68;
-        if (tab == 1) {
-            glass(20, y, w - 40, 46, 23, 0x20ffffff, 0x12ffffff, false);
-            icon(FIND, 44, y + 23, 18, 1.8f, Theme.TEXT_SECONDARY);
-            if (!editing) left(query.isEmpty() ? "搜索歌曲、歌手（本地 / 网易云 / QQ）" : query, 66, y + 23, 14f, false, query.isEmpty() ? Theme.TEXT_TERTIARY : Theme.TEXT_PRIMARY, w - 118);
-            hit(20, y, w - 40, 46, "input", "输入搜索内容");
-            if (!query.isEmpty()) { icon(X, w - 42, y + 23, 16, 1.9f, Theme.TEXT_SECONDARY); hit(w - 65, y, 45, 46, "clear", "清空"); }
-            y += 58;
-            int[] masks = {0, Library.NETEASE, Library.QQ, Library.LOCAL};
-            String[] labels = {"全部", "网易云", "QQ 音乐", "本地"};
-            float step = (w - 40) / 4f;
-            for (int i = 0; i < 4; i++) {
-                float x = 20 + step * i;
-                boolean chosen = masks[i] == source;
-                if (chosen) liquidCapsule(x, y, step, 34, 17);
-                center(labels[i], x + step / 2, y + 17, 13, chosen, chosen ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY, step);
-                hit(x, y - 2, step, 38, "source:" + masks[i], labels[i]);
-            }
-            y += 50;
-            if(query.trim().isEmpty()){
-                int rows=(recentQueries.size()+1)/2, recent=Math.min(5,lib.history.size());
-                maxScroll=Math.max(0,y+(rows==0?0:42+rows*46)+(recent==0?0:30+recent*66)-lower+20);
-                upper=y-14;g.save();g.clip(0,upper,w,Math.max(1,paintEnd()-upper),0);
-                scroll=Math.min(scroll,maxScroll);
-                float pos=y+8-scroll+overscrollY;
-                if(rows>0){
-                    left("搜索历史",22,pos,16,true,Theme.TEXT_PRIMARY,w-110);
-                    right("清空",w-22,pos,13,false,Theme.TEXT_SECONDARY,64);
-                    hit(w-84,pos-22,76,44,"forgetQueries","清空搜索历史");
-                    float width=(w-52)/2;
-                    for(int i=0;i<recentQueries.size();i++){
-                        float x=22+(i%2)*(width+8),t=pos+24+(i/2)*46;
-                        g.fill(x,t,width,36,18,0x12ffffff);
-                        left(recentQueries.get(i),x+14,t+18,13,false,Theme.TEXT_SECONDARY,width-28);
-                        hit(x,t-2,width,42,"recentQuery:"+i,recentQueries.get(i));
-                    }
-                    pos+=42+rows*46;
-                }
-                if(recent>0){
-                    left("最近播放",22,pos,16,true,Theme.TEXT_PRIMARY,w-44);
-                    for(int i=0;i<recent;i++)row(lib.history.get(i),pos+22+i*66,"history",false,false);
-                }else if(rows==0&&y+72<lower){
-                    center("输入歌名或歌手开始搜索",w/2,y+50,14,false,Theme.TEXT_SECONDARY,w-44);
-                }
-                g.restore();upper=0;
-                return;
-            }
-            String st = onlineStatus.isEmpty() ? "同步检索网易云与 QQ 音乐（歌曲 + 歌手，离线可用）" : onlineStatus;
-            left(st, 22, y, 11.5f, false, Theme.TEXT_TERTIARY, w - 44);
-            y += 18;
-
-            ArrayList<Integer> localIds = browseItems();
-            ArrayList<OnlineTrack> online = filteredOnline();
-            ArrayList<ArtistInfo> artists = filteredArtists();
-            if(!online.isEmpty()){folderBar(y,false);y+=54;}
-            upper = y; g.save(); g.clip(0, y, w, Math.max(1, paintEnd() - y), 0);
-            float artistBlockH = artists.isEmpty() ? 0f : 92f;
-            float totalH = artistBlockH + localIds.size() * 66f + (online.isEmpty() ? 0f : 30f + online.size() * 66f);
-            maxScroll = Math.max(0, totalH + y - lower + 18);
-            scroll = Math.min(scroll, maxScroll);
-            float curY = y - scroll + overscrollY;
-            if (!artists.isEmpty()) {
-                left("歌手  ·  双平台聚合", 22, curY + 12, 12.5f, true, Theme.TEXT_SECONDARY, w - 44);
-                curY += 26;
-                float chipGap = 10f, chipW = Math.min(138f, (w - 44 - chipGap * 2) / 2.25f);
-                int showCount = Math.min(artists.size(), 4);
-                float cx = 22;
-                for (int i = 0; i < showCount; i++) {
-                    ArtistInfo ai = artists.get(i);
-                    float cw = chipW;
-                    if (cx + cw > w - 12 && i >= 2) break;
-                    glass(cx, curY, cw, 54, 18, 0x22ffffff, 0x1014181e, false);
-                    g.remoteArt(ai.avatarUrl, cx + 8, curY + 8, 38, 38, 19,
-                        (ai.origins & Library.NETEASE) != 0 ? 0xff461f29 : 0xff193a2e, 0xff141418, USER);
-                    left(ai.name, cx + 52, curY + 20, 13f, true, Theme.TEXT_PRIMARY, cw - 60);
-                    boolean dual = (ai.origins & (Library.NETEASE | Library.QQ)) == (Library.NETEASE | Library.QQ);
-                    left(dual ? "双平台" : ((ai.origins & Library.NETEASE) != 0 ? "网易云" : "QQ"),
-                        cx + 52, curY + 37, 10.5f, false, dual ? accent() : Theme.TEXT_TERTIARY, cw - 60);
-                    hit(cx, curY, cw, 54, "artist:" + i, "查看歌手 " + ai.name);
-                    cx += cw + chipGap;
-                }
-                curY += 66;
-            }
-            for(int i=Math.max(0,(int)((upper-curY)/66));i<localIds.size() && curY+i*66<paintEnd();i++)
-                row(localIds.get(i),curY+i*66,"row",false,i<localIds.size()-1);
-            curY+=localIds.size()*66;
-            if (!online.isEmpty()) {
-                left("在线歌曲", 22, curY + 14, 12.5f, true, Theme.TEXT_SECONDARY, w - 44);
-                curY += 30;
-                for(int i=0;i<online.size();i++){onlineRow(online.get(i),"online:"+i,curY,i<online.size()-1);curY+=66;}
-            }
-            if (localIds.isEmpty() && online.isEmpty() && artists.isEmpty()) {
-                center("没有找到相关歌曲或歌手", w / 2, y + 64, 17, true, Theme.TEXT_PRIMARY, w - 50);
-                center(source==Library.LOCAL?"试试其他关键词或切换音源":"输入歌名或歌手名，同时搜索网易云与 QQ 音乐", w / 2, y + 98, 13, false, Theme.TEXT_TERTIARY, w - 35);
-            }
-            g.restore(); upper = 0;
-            return;
-        }
+        if(tab==Navigation.SEARCH){searchPage.draw(this);return;}
 
         menus.shortcuts(this,y);
         y+=66;

@@ -247,15 +247,79 @@ public final class ProfileProbe extends Instrumentation {
             throw new AssertionError("source or active queue changed");
         result.putString("daily","deduplicated, refresh, return, local playback and queue isolation");
     }
+    private void enter(Activity a,String query,boolean submit)throws Exception{
+        waitFor(()->get(a,"field")!=null&&((View)get(a,"field")).hasFocus(),"focused search input");
+        ui(()->{
+            android.widget.EditText input=(android.widget.EditText)get(a,"field");
+            input.selectAll();
+            android.view.inputmethod.InputConnection ime=
+                input.onCreateInputConnection(new android.view.inputmethod.EditorInfo());
+            if(ime==null||!ime.commitText(query,1))throw new AssertionError("IME commit");
+            if(submit)input.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+            return true;
+        });
+        waitFor(()->query.equals(get(get(a,"ui"),"query"))&&(!submit||get(a,"field")==null),"search text "+query);
+    }
+    private void search(Activity a,Bundle result)throws Exception{
+        Object u=ui(()->get(a,"ui")),lib=ui(()->get(u,"lib"));
+        String playlist=ui(()->{
+            // Offline in this disposable process only. No account or service data is needed.
+            Method prefs=Class.forName("studio.flow.Prefs").getDeclaredMethod("get",android.content.Context.class);
+            prefs.setAccessible(true);
+            for(Object target:new Object[]{prefs.invoke(null,a),u}){
+                Field order=target.getClass().getDeclaredField("globalSourceOrder");
+                order.setAccessible(true);order.setInt(target,3);
+            }
+            Method offline=Class.forName("studio.flow.NetworkGate").getDeclaredMethod("offline",boolean.class);
+            offline.setAccessible(true);offline.invoke(null,true);
+            Method create=lib.getClass().getDeclaredMethod("createPlaylist",String.class);
+            create.setAccessible(true);
+            return (String)get(create.invoke(lib,"合成云帆"),"id");
+        });
+        int count=ui(()->((java.util.List<?>)get(lib,"songs")).size());
+        tap(a,"tab:1");tap(a,"section:1");tap(a,"search");
+        waitFor(()->(int)get(u,"tab")==1,"global search");
+        tap(a,"searchFilter");tap(a,"source:2");
+        enter(a,"未命中关键词",false);
+        enter(a,"海风",false);
+        tap(a,"clear");
+        waitFor(()->"".equals(get(u,"query"))&&((TextView)get(a,"field")).length()==0,"clear editor");
+        tap(a,"searchFilter");tap(a,"source:0");
+        enter(a,"海风",true);
+        tap(a,"clear");tap(a,"recentQuery:0");
+        waitFor(()->"海风".equals(get(u,"query")),"recent query");
+        tap(a,"searchType:2");tap(a,"input");enter(a,"原声",true);
+        tap(a,"searchGroup:0");tap(a,"searchUp");
+        tap(a,"searchType:1");tap(a,"input");enter(a,"Shangyin",true);
+        tap(a,"searchGroup:0");tap(a,"searchUp");
+        tap(a,"searchType:3");tap(a,"input");enter(a,"云帆",true);
+        tap(a,"pl:"+playlist);
+        waitFor(()->"playlistView".equals(get(u,"sheet"))&&(float)get(u,"sheetOpen")>.995f,"playlist open");
+        tap(a,"dismiss");
+        waitFor(()->(float)get(u,"sheetOpen")<.01f&&"云帆".equals(get(u,"query")),"playlist back");
+        tap(a,"clear");tap(a,"forgetQueries");
+        if(!ui(()->((java.util.List<?>)get(u,"recentQueries")).isEmpty()
+            &&get(a,"searchTask")==null&&count==((java.util.List<?>)get(lib,"songs")).size()))
+            throw new AssertionError("offline isolation or history");
+        tap(a,"back");
+        waitFor(()->(int)get(u,"tab")==4&&(int)get(get(u,"shelf"),"category")==1,"shelf return");
+        tap(a,"search");enter(a,"海风来信",true);tap(a,"row:0");
+        waitFor(()->(boolean)get(u,"playing")&&(int)get(lib,"current")==0,"local play from search");
+        result.putString("search","offline, Chinese IME, clear, history, sources, categories, detail, shelf return, local play");
+    }
     @Override public void onStart(){
         Bundle out=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
-            boolean p1=pkg.equals("studio.flow.music.preview01432");
+            boolean p1=pkg.equals("studio.flow.music.preview0144");
             if(!p1&&!pkg.equals("studio.flow.music.preview0143"))throw new AssertionError(pkg);
             Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));
             waitFor(()->get(a,"canvas")!=null,"binding");
+            if(p1&&"search".equals(phase)){
+                search(a,out);
+                out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);return;
+            }
             if(p1&&"shelf".equals(phase)){
                 shelf(a);daily(a,out);
                 out.putString("shelf","151 fixtures, group, endpoints, drag, name, open, return, three layouts and exposed spines");

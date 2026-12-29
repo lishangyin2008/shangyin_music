@@ -37,12 +37,17 @@ public final class UnifiedSearch {
     public static Result searchBoth(String keyword, int limit,
                                     final MusicProvider netease, final String neteaseCookie,
                                     final MusicProvider qq, final String qqCookie) {
-        final Result out = new Result();
-        if (keyword == null || keyword.trim().isEmpty()) return out;
-        final String q = keyword.trim();
+        final String q=keyword==null?"":keyword.trim();
+        return searchSongs(q,()->netease.search(q,limit,neteaseCookie),()->qq.search(q,limit,qqCookie));
+    }
 
-        Future<List<OnlineTrack>> fN = POOL.submit(() -> netease.search(q, limit, neteaseCookie));
-        Future<List<OnlineTrack>> fQ = POOL.submit(() -> qq.search(q, limit, qqCookie));
+    /** Callers may bind each worker to the current request's cancellation scope. */
+    public static Result searchSongs(String keyword,Callable<List<OnlineTrack>> netease,
+                                     Callable<List<OnlineTrack>> qq) {
+        final Result out=new Result();
+        if(keyword==null||keyword.trim().isEmpty())return out;
+        Future<List<OnlineTrack>> fN=POOL.submit(netease);
+        Future<List<OnlineTrack>> fQ=POOL.submit(qq);
 
         List<OnlineTrack> listN = Collections.emptyList();
         List<OnlineTrack> listQ = Collections.emptyList();

@@ -154,7 +154,7 @@ public final class Main extends Activity {
     private long queueRevision;
     private final Set<RemotePlaylist> finished=Collections.newSetFromMap(new WeakHashMap<>());
     private void invalidateOnline(){
-        syncGeneration++;pageGeneration++;searchGen.incrementAndGet();
+        syncGeneration++;pageGeneration++;stopSearch();
         stopPages();recentTracks=new Netease.Recent();finished.clear();
         inFlight=null;queueOrigin=null;pendingOrigin=null;
         ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();ui.qqPlaylists.clear();ui.qqSubscribed.clear();
@@ -374,7 +374,7 @@ public final class Main extends Activity {
     @Override protected void onPause(){resumed=false;if(canvas!=null)canvas.freeze(true);main.removeCallbacks(tick);main.removeCallbacks(downloadTick);super.onPause();}
     @Override protected void onDestroy(){
         exportDialog.destroy();
-        syncGeneration++;pageGeneration++;searchGen.incrementAndGet();
+        syncGeneration++;pageGeneration++;stopSearch();
         stopPages();
         lists.shutdownNow();feeds.shutdownNow();pages.shutdownNow();search.shutdownNow();
         main.removeCallbacksAndMessages(null);
@@ -390,6 +390,7 @@ public final class Main extends Activity {
         if(field!=null)endInput();
         else if(!ui.sheet.isEmpty())closeLevel();
         else if(ui.player)ui.player=false;
+        else if(ui.tab==Navigation.SEARCH&&ui.searchPage.back(ui))canvas.scroller.forceFinished(true);
         else if(ui.tab!=0){
             if(ui.tab==Navigation.SEARCH)clearSearch();
             ui.navigation.back(ui);
@@ -406,47 +407,79 @@ public final class Main extends Activity {
         }
     }
     private final java.util.concurrent.atomic.AtomicInteger artistGen=new java.util.concurrent.atomic.AtomicInteger();
-    private void clearSearch(){
-        searchGen.incrementAndGet();
+    private NetworkGate.Scope searchScope;
+    private Future<?> searchTask;
+    private void stopSearch(){
         main.removeCallbacks(searchDebounce);
-        ui.query="";ui.scroll=0;ui.onlineResults.clear();ui.artistResults.clear();ui.onlineStatus="";
+        searchGen.incrementAndGet();
+        if(searchScope!=null)searchScope.cancel();
+        if(searchTask!=null)searchTask.cancel(true);
+        searchScope=null;searchTask=null;
+        if(ui==null)return;
+        ui.searchPage.loading=false;
+        ui.onlineResults.clear();ui.artistResults.clear();ui.onlineStatus="";
+    }
+    private void clearSearch(){
+        stopSearch();ui.query="";ui.searchPage.reset(ui);
+        if(field!=null&&!field.getText().toString().isEmpty())field.setText("");
+    }
+    private void updateQuery(String term){
+        canvas.scroller.forceFinished(true);
+        ui.query=term.replace('　',' ');ui.searchPage.reset(ui);
+        scheduleOnlineSearch();canvas.invalidate();
     }
     private void scheduleOnlineSearch(){
-        main.removeCallbacks(searchDebounce);
-        searchGen.incrementAndGet();
-        if(ui!=null){ui.onlineResults.clear();ui.artistResults.clear();}
-        if(ui==null||ui.source==Library.LOCAL||ui.query.trim().isEmpty()||media==null||media.offline()){
-            if(ui!=null)ui.onlineStatus=ui.source==Library.LOCAL?"仅搜索本地音乐":"离线搜索";
-            if(canvas!=null)canvas.invalidate();
-            return;
-        }
-        ui.onlineStatus="准备同步检索网易云与 QQ 音乐…";
+        stopSearch();
+        if(ui==null||!ui.searchPage.canSearchOnline(ui)||media==null||media.offline())return;
+        ui.onlineStatus="等待输入";ui.searchPage.loading=true;
         main.postDelayed(searchDebounce,350);
     }
     private void runOnlineSearch(){
-        if(media==null||media.offline())return;
-        if(ui==null||isDestroyed())return;
+        if(media==null||media.offline()||ui==null||isDestroyed()||!ui.searchPage.canSearchOnline(ui))return;
         final String q=ui.query.trim();
-        if(q.isEmpty()||ui.source==Library.LOCAL)return;
-        final int gen=searchGen.incrementAndGet();
+        final int gen=searchGen.incrementAndGet(),source=ui.source;
+        final boolean artists=ui.searchPage.type==SearchPage.ARTIST;
+        final boolean ne=source==0||source==Library.NETEASE,qq=source==0||source==Library.QQ;
         AuthManager am=AuthManager.get(this);
-        final String nCookie=am.cookie(OnlineTrack.Platform.NETEASE);
-        final String qCookie=am.cookie(OnlineTrack.Platform.QQ);
-        ui.onlineStatus="正在同时搜索歌曲与歌手…";
-        if(canvas!=null)canvas.invalidate();
-        search.execute(NetworkGate.scoped(()->{
-            UnifiedSearch.Result res=UnifiedSearch.searchBoth(q,15,Netease.provider(),nCookie,QqMusic.provider(),qCookie);
-            List<studio.flow.provider.ArtistInfo> arts=UnifiedSearch.searchArtistsBoth(q,6,
-                (kw,lim)->Netease.searchArtists(kw,lim,nCookie),
-                (kw,lim)->QqMusic.searchArtists(kw,lim,qCookie));
+        final String nCookie=ne?am.cookie(OnlineTrack.Platform.NETEASE):"";
+        final String qCookie=qq?am.cookie(OnlineTrack.Platform.QQ):"";
+        final NetworkGate.Scope scope=searchScope=new NetworkGate.Scope();
+        ui.onlineStatus="正在检索"+(ne&&qq?"双平台":ne?"网易云":"QQ 音乐");
+        canvas.invalidate();
+        searchTask=search.submit(scope.wrap(()->{
+            if(scope.cancelled)return;
+            List<OnlineTrack> tracks=new ArrayList<>();
+            List<studio.flow.provider.ArtistInfo> names=new ArrayList<>();
+            String status;
+            if(artists){
+                AtomicInteger errors=new AtomicInteger();
+                names.addAll(UnifiedSearch.searchArtistsBoth(q,6,
+                    (kw,lim)->{
+                        if(!ne)return Collections.emptyList();
+                        try{return scope.io(()->Netease.searchArtists(kw,lim,nCookie));}
+                        catch(Exception e){errors.incrementAndGet();throw e;}
+                    },
+                    (kw,lim)->{
+                        if(!qq)return Collections.emptyList();
+                        try{return scope.io(()->QqMusic.searchArtists(kw,lim,qCookie));}
+                        catch(Exception e){errors.incrementAndGet();throw e;}
+                    }));
+                status=errors.get()==0?"歌手":errors.get()==(ne&&qq?2:1)?"在线暂不可用":"部分平台暂不可用";
+            }else{
+                UnifiedSearch.Result res=UnifiedSearch.searchSongs(q,
+                    ()->ne?scope.io(()->Netease.search(q,15,nCookie)):Collections.emptyList(),
+                    ()->qq?scope.io(()->QqMusic.search(q,15,qCookie)):Collections.emptyList());
+                tracks.addAll(res.tracks);
+                status=ne&&qq?res.statusLine():!(ne?res.neteaseError:res.qqError).isEmpty()?"在线暂不可用":
+                    (ne?"网易云":"QQ 音乐");
+            }
+            if(scope.cancelled)return;
             main.post(()->{
-                if(isDestroyed()||ui==null||gen!=searchGen.get())return;
-                ui.onlineResults.clear();
-                ui.onlineResults.addAll(res.tracks);
-                ui.artistResults.clear();
-                ui.artistResults.addAll(arts);
-                ui.onlineStatus=res.statusLine()+(arts.isEmpty()?"":"  ·  歌手 "+arts.size()+" 位");
-                if(canvas!=null)canvas.invalidate();
+                if(isDestroyed()||ui==null||gen!=searchGen.get()||media==null||media.offline())return;
+                ui.onlineResults.clear();ui.onlineResults.addAll(tracks);
+                ui.artistResults.clear();ui.artistResults.addAll(names);
+                ui.onlineStatus=status;ui.searchPage.loading=false;
+                canvas.invalidate();
             });
         }));
     }
@@ -497,7 +530,7 @@ public final class Main extends Activity {
     }
     private void input(){
         if(field!=null){field.requestFocus();keyboard(true);return;}
-        field=new EditText(this);field.setSingleLine();field.setHint("同时搜索本地、网易云与 QQ 音乐");
+        field=new EditText(this);field.setSingleLine();field.setHint(ui.searchPage.hint());field.setContentDescription("搜索关键词");
         field.setTextColor(Color.WHITE);field.setHintTextColor(Studio.SECOND);field.setBackgroundColor(0);
         field.setPadding(0,0,0,0);field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);field.setText(ui.query);
         field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,14.5f*canvas.scale);field.setSelection(field.length());
@@ -509,14 +542,13 @@ public final class Main extends Activity {
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
             public void afterTextChanged(android.text.Editable e){}
             public void onTextChanged(CharSequence s,int a,int b,int c){
-                ui.query=s.toString();ui.scroll=0;
-                scheduleOnlineSearch();
-                canvas.invalidate();
+                updateQuery(s.toString());
             }
         });
         field.setOnEditorActionListener((v,action,e)->{
             main.removeCallbacks(searchDebounce);
-            rememberQuery();runOnlineSearch();
+            rememberQuery();
+            if(ui.searchPage.loading&&searchScope==null)runOnlineSearch();
             endInput();
             return true;
         });
@@ -860,7 +892,8 @@ public final class Main extends Activity {
         String arg=colon<0?"":code.substring(colon+1);
         int value=0;
         if(!arg.isEmpty()&&!key.equals("pl")&&!key.equals("pickPl")&&!key.equals("extPl")&&!key.equals("dlTask"))try{value=Integer.parseInt(arg);}catch(NumberFormatException ignored){}
-        if(!key.equals("input"))endInput();
+        if(!key.equals("input")&&!key.equals("searchFilter")&&!key.equals("source")
+            &&!key.equals("searchType")&&!key.equals("clear")&&!key.equals("forgetQueries"))endInput();
         SharedPreferences sp=media.rack.sp;
         switch(key){
             case "playOptions":syncPrefsToUi();showSheet("playOptions");break;
@@ -871,11 +904,24 @@ public final class Main extends Activity {
             case "records":
                 rebuildRecords();ui.navigation.go(ui,Navigation.SHELF);ui.shelf.change(ui,0);showSheet("");break;
             case "forgetQueries":ui.recentQueries.clear();saveQueries();ui.scroll=0;break;
-            case "recentQuery":
-                if(value>=0&&value<ui.recentQueries.size()){
-                    ui.query=ui.recentQueries.get(value);ui.scroll=0;rememberQuery();scheduleOnlineSearch();
-                }break;
-            case "search":ui.navigation.go(ui,Navigation.SEARCH);input();break;
+            case "recentQuery":case "suggest":{
+                List<String> terms=key.equals("recentQuery")?ui.recentQueries:ui.searchPage.suggestions;
+                if(value>=0&&value<terms.size()){updateQuery(terms.get(value));rememberQuery();}
+                break;
+            }
+            case "searchFilter":ui.searchPage.filters=!ui.searchPage.filters;break;
+            case "searchType":
+                if(value!=ui.searchPage.type){
+                    ui.searchPage.choose(ui,value);
+                    if(field!=null)field.setHint(ui.searchPage.hint());
+                    scheduleOnlineSearch();
+                }else ui.searchPage.back(ui);
+                break;
+            case "searchGroup":if(ui.searchPage.open(ui,value))rememberQuery();break;
+            case "searchUp":ui.searchPage.filters=false;ui.searchPage.back(ui);break;
+            case "search":
+                ui.navigation.go(ui,Navigation.SEARCH);ui.searchPage.type=SearchPage.SONG;
+                ui.searchPage.reset(ui);input();break;
             case "devices":
                 if("tools".equals(ui.sheet)){showSheet("");ui.navigation.openToolsDevice(ui);}
                 else ui.navigation.go(ui,Navigation.DEVICES);
@@ -1032,6 +1078,7 @@ public final class Main extends Activity {
             }
             case "toggleArtistBio":ui.artistBioExpanded=!ui.artistBioExpanded;break;
             case "artist":{
+                rememberQuery();
                 ArrayList<studio.flow.provider.ArtistInfo> arts=ui.filteredArtists();
                 if(value>=0&&value<arts.size())openArtistPage(arts.get(value));
                 break;
@@ -1230,7 +1277,7 @@ public final class Main extends Activity {
                 if(media.offline())notice("仅本地模式已开启");
                 else loadExternalPlaylists(true);
                 break;
-            case "extPl":openExternalPlaylist(arg);break;
+            case "extPl":if(ui.tab==Navigation.SEARCH)rememberQuery();openExternalPlaylist(arg);break;
             case "moreextTrack":case "extTrack":
                 if(ui.activeExtPlaylist!=null&&value>=0&&value<ui.activeExtPlaylist.tracks.size())
                     chooseTrack(ui.activeExtPlaylist.tracks.get(value),ui.activeExtPlaylist,key.startsWith("more"));
@@ -1333,7 +1380,7 @@ public final class Main extends Activity {
                 if(pp!=null&&!pp.songIds.isEmpty())openQueue(pp.songIds.get(0),pp.songIds);
                 else notice("歌单里还没有歌曲");
                 break;
-            case "pl":ui.activePlaylistId=arg;showSheet("playlistView");break;
+            case "pl":if(ui.tab==Navigation.SEARCH)rememberQuery();ui.activePlaylistId=arg;showSheet("playlistView");break;
             case "plRow":
                 Playlist cp=lib.findPlaylist(ui.activePlaylistId);
                 openQueue(value,cp==null?ui.browseItems():cp.songIds);break;
@@ -1349,7 +1396,10 @@ public final class Main extends Activity {
             case "mode":
                 lib.setMode((lib.mode+1)%3,media.ready);media.store();if(media.ready&&!media.switching){media.handoff.cancel();media.handoff.preload();}
                 notice(new String[]{"列表循环","单曲循环","随机播放"}[lib.mode]);break;
-            case "source":ui.source=value;ui.scroll=0;scheduleOnlineSearch();break;
+            case "source":
+                ui.searchPage.filters=false;
+                if(ui.source!=value){ui.source=value;ui.searchPage.reset(ui);scheduleOnlineSearch();}
+                break;
             case "filter":if(value==4)rebuildOffline();ui.navigation.filter(ui,value,false);break;
             case "card":
                 if(value>=0&&value<lib.deck.size())canvas.jumpCard(value);break;
@@ -1361,7 +1411,10 @@ public final class Main extends Activity {
                 if(key.equals("deck"))ui.player=true;
                 break;
             case "queued":media.play(value);showSheet("");break;
-            case "row":if(ui.tab==Navigation.SEARCH)rememberQuery();openQueue(value,ui.browseItems());break;
+            case "row":
+                if(ui.tab==Navigation.SEARCH){rememberQuery();openQueue(value,ui.searchPage.queue(ui));}
+                else openQueue(value,ui.browseItems());
+                break;
             case "history":openQueue(value,lib.history);break;
             case "tile":openQueue(value,Arrays.asList(0,1,2,3));break;
             case "mix":
