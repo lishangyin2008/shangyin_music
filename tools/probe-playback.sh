@@ -14,7 +14,11 @@ export STORE_PASS="${FLOW_STORE_PASS:-android}" KEY_PASS="${FLOW_KEY_PASS:-andro
 testClass=PlaybackProbe
 sdkLevel=28
 output=out/api28
-if [[ "${1:-}" == --profile ]]; then
+if [[ "${1:-}" == --export ]]; then
+  testClass=ExportProbe
+  sdkLevel=35
+  output=out/glass
+elif [[ "${1:-}" == --profile ]]; then
   testClass=ProfileProbe
   sdkLevel=35
   output=out/glass
@@ -40,7 +44,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-
 "$bt/apksigner" sign --ks "$ks" --ks-key-alias androiddebugkey --ks-pass env:STORE_PASS \
   --key-pass env:KEY_PASS --out "$tmp/test.apk" "$tmp/aligned.apk"
 "$bt/apksigner" verify "$tmp/test.apk"
-if [[ "${1:-}" == --build-only ]]; then echo 'PASS probe APK build and signature'; exit 0; fi
+if [[ "${1:-}" == --build-only || "${2:-}" == --build-only ]]; then echo 'PASS probe APK build and signature'; exit 0; fi
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "$sdkLevel"
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 adb shell pm path "$preview_package" | grep -F 'package:'
@@ -50,7 +54,10 @@ run_probe(){
     grep -F 'INSTRUMENTATION_RESULT: probe=FLOW_PROBE_PASS' "$output/$2.txt"
     grep -F 'INSTRUMENTATION_CODE: -1' "$output/$2.txt"
 }
-if [[ "$testClass" == ProfileProbe ]]; then
+if [[ "$testClass" == ExportProbe ]]; then
+    adb shell mkdir -p /sdcard/Music/P0Output
+    run_probe export local-export
+elif [[ "$testClass" == ProfileProbe ]]; then
     run_probe write profile-write
     adb shell am force-stop "$preview_package"
     run_probe read profile-read

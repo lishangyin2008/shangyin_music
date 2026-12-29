@@ -481,6 +481,7 @@ public final class FlowTest {
                 Studio empty=new Studio(new Library());
                 empty.sheet="downloads";empty.renderSheet="downloads";empty.sheetOpen=1f;empty.sheetScroll=0f;
                 empty.draw(brush,vw,vh,26,14);
+                check(hitCenterMatches(empty,"exportPlaylist"),"download export entry");
                 check(hitCenterMatches(empty,"pauseDownload")&&hitCenterMatches(empty,"dlRetryAll")&&hitCenterMatches(empty,"dlClearDone"),
                     "downloads empty batch hits "+vw+"x"+vh);
                 check(empty.hits.stream().noneMatch(h->h.key.startsWith("dlTask:")),"downloads empty has no task hits");

@@ -29,10 +29,10 @@ public final class Main extends Activity {
     Studio ui;
     FrameLayout root;
     EditText field;
-    boolean resumed,transferring;
+    boolean resumed;
     Object backCallback;
     final Handler main=new Handler(Looper.getMainLooper());
-    final ArrayList<Integer> pendingCopies=new ArrayList<>();
+    final ExportDialog exportDialog=new ExportDialog(this);
     String pendingPlaylist="",pendingCookie="";
     DownloadOptions.Quality pendingQuality=DownloadOptions.Quality.EXHIGH;
     DownloadOptions.Format pendingFormat=DownloadOptions.Format.ORIGINAL;
@@ -217,7 +217,7 @@ public final class Main extends Activity {
         if(inFlight==rp||(finished.contains(rp)&&!"saved".equals(group))||("feed".equals(group)&&rp.id==0))return;
         loadTracks(rp);
     }
-    private void loadTracks(RemotePlaylist rp){
+    void loadTracks(RemotePlaylist rp){
         if(media==null||media.offline()||rp==null||rp==inFlight)return;
         ui.extRetry=false;finished.remove(rp);
         stopPages();
@@ -256,6 +256,7 @@ public final class Main extends Activity {
             main.post(()->{
                 if(generation!=pageGeneration||isDestroyed()||media==null)return;
                 inFlight=null;
+                exportDialog.loaded(rp,error);
                 if(ui.activeExtPlaylist==rp){
                     ui.extTracksLoading=false;
                     ui.extRetry=!error.isEmpty();
@@ -348,7 +349,6 @@ public final class Main extends Activity {
         pendingFormat=DownloadOptions.Format.fromKey(Prefs.get(this).defaultFormatKey);
         if(state!=null){
             lyricSong=state.getInt("lyricSong",-1);
-            if(state.containsKey("outgoing"))pendingCopies.addAll(state.getIntegerArrayList("outgoing"));
             pendingPlaylist=state.getString("pendingPlaylist","");
             pendingQuality=DownloadOptions.Quality.fromKey(state.getString("pendingQuality","exhigh"));
             pendingFormat=DownloadOptions.Format.fromKey(state.getString("pendingFormat","original"));
@@ -363,7 +363,7 @@ public final class Main extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);
-        out.putIntegerArrayList("outgoing",pendingCopies);out.putInt("lyricSong",lyricSong);
+        out.putInt("lyricSong",lyricSong);
         if(!pendingPlaylist.isEmpty())out.putString("pendingPlaylist",pendingPlaylist);
         out.putString("pendingQuality",pendingQuality.apiLevel);
         out.putString("pendingFormat",pendingFormat.key);
@@ -371,6 +371,7 @@ public final class Main extends Activity {
     @Override protected void onResume(){super.onResume();resumed=true;syncAccountFlag();if(canvas!=null)canvas.freeze(false);tick.run();main.removeCallbacks(downloadTick);downloadTick.run();}
     @Override protected void onPause(){resumed=false;if(canvas!=null)canvas.freeze(true);main.removeCallbacks(tick);main.removeCallbacks(downloadTick);super.onPause();}
     @Override protected void onDestroy(){
+        exportDialog.destroy();
         syncGeneration++;pageGeneration++;searchGen.incrementAndGet();
         stopPages();
         lists.shutdownNow();feeds.shutdownNow();pages.shutdownNow();search.shutdownNow();
@@ -1244,13 +1245,10 @@ public final class Main extends Activity {
                 });
                 break;
             }
+            case "exportPlaylist":
+                exportDialog.open(null,null);break;
             case "extDownload":
-                if(ui.activeExtPlaylist!=null){
-                    if(ui.activeExtPlaylist.platform==OnlineTrack.Platform.NETEASE){
-                        pendingPlaylist=ui.activeExtPlaylist.shareUrl();
-                        showSheet("");dialogs.playlistPrompt();
-                    }else notice("当前下载器仅支持网易云歌单直链");
-                }
+                if(ui.activeExtPlaylist!=null)exportDialog.open(null,ui.activeExtPlaylist);
                 break;
             case "oaPlay":playOnline();break;
             case "oaArtist":
@@ -1364,12 +1362,11 @@ public final class Main extends Activity {
                 showSheet("");pick(key.equals("audio")?1:key.equals("netease")?2:3);break;
             case "select":if(!ui.selected.add(value))ui.selected.remove(value);break;
             case "selectAll":
-                List<Integer> ids=lib.shown("",4);
+                List<Integer> ids=ui.browseItems();
                 if(ui.selected.size()==ids.size())ui.selected.clear();else ui.selected.addAll(ids);break;
             case "transfer":
-                if(transferring){notice("正在传输，请稍候");break;}
                 if(ui.selected.isEmpty()){notice("请先勾选要复制的歌曲");break;}
-                pendingCopies.clear();pendingCopies.addAll(ui.selected);pick(4);break;
+                exportDialog.open(ui.selected,null);break;
         }
         main.removeCallbacks(tick);tick.run();
     }
@@ -1534,25 +1531,7 @@ public final class Main extends Activity {
             if(!DownloadService.startPlaylist(this,playlist,cookie,one,q,f)){notice("已有下载任务正在进行");return;}
             askNotify();main.removeCallbacks(downloadTick);downloadTick.run();return;
         }
-        if(code==4){
-            if(one==null||pendingCopies.isEmpty())return;
-            ExportPlan plan=new ExportPlan();
-            plan.addLocal(lib,pendingCopies);
-            pendingCopies.clear();
-            ExportBatch job=new ExportBatch(plan.batch(),"mp3",320);
-            transferring=true;
-            Files.worker.execute(()->{
-                job.run(new DeviceExport(getApplicationContext(),one));
-                main.post(()->{
-                    transferring=false;
-                    if(isDestroyed())return;
-                    ui.selected.clear();
-                    ui.scroll=0;
-                    notice(job.snapshot().summary());
-                });
-            });
-            return;
-        }
+        if(code==4){exportDialog.folderChosen(one);return;}
         ArrayList<Uri> uris=collectUris(intent);
         if(uris.isEmpty())return;
         notice("正在读取…");
@@ -1568,9 +1547,11 @@ public final class Main extends Activity {
             main.post(()->{
                 if(isDestroyed()||media==null)return;
                 if(results.isEmpty()){notice(code==1||code==5?"没有可读取的音频文件":"需要 UTF-8 CSV，含歌名和歌手列");return;}
+                List<Integer> added=new ArrayList<>();
                 int start=lib.songs.size(),first=-1;
                 for(Song s:results){
                     int j=lib.add(s);Song record=lib.songs.get(j);
+                    if(code==1)added.add(j);
                     if(!record.demo())record.art=-1-j;
                     if(code==5){
                         if(!lib.deck.contains(j))lib.deck.add(j);
@@ -1581,7 +1562,9 @@ public final class Main extends Activity {
                 }
                 media.store();
                 if(code==5){ui.navigation.go(ui,Navigation.HOME_PAGE);ui.scroll=0;ui.index=Math.max(0,first);}
+                else if(code==1 && exportDialog.acceptsAudio())exportDialog.added(added);
                 else if(ui.tab!=3)ui.navigation.filter(ui,code==1?3:0,true);
+                else if(code==1){ui.scroll=0;ui.selected.addAll(added);ui.selected.retainAll(ui.browseItems());}
                 canvas.syncTargets();
                 notice("读取 "+results.size()+" 条，新增 "+(lib.songs.size()-start)+" 首"+(skipped>0?"，跳过 "+skipped+" 项":""));
             });

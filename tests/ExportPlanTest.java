@@ -21,7 +21,7 @@ public final class ExportPlanTest {
             for (int n=0;n<=3;n++) {
                 for (int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}}) {
                     ui.draw(brush,size[0],size[1],26,34);
-                    for (String key:Arrays.asList("audio","playlist")) {
+                    for (String key:Arrays.asList("audio","exportPlaylist")) {
                         Studio.Hit hit=ui.hits.stream().filter(h->h.key.equals(key)).findFirst().get();
                         assert key.equals(ui.at(hit.x+hit.w/2,hit.y+hit.h/2));
                     }
@@ -35,6 +35,7 @@ public final class ExportPlanTest {
         lib.songs.get(5).qqMid="key";
         lib.songs.add(local("wave","content://synth/4","audio/raw"));
         lib.songs.add(local("not local","https://invalid.test/example","audio/mpeg"));
+        assert ui.browseItems().contains(8) && !ui.browseItems().contains(9);
         for (int i=0;i<151;i++)lib.createPlaylist("Mix "+i);
         RemotePlaylist remote=new RemotePlaylist(OnlineTrack.Platform.QQ,1,"我喜欢","","",3,false);
         ui.qqPlaylists.add(remote);

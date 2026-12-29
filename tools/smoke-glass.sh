@@ -129,3 +129,7 @@ if [[ "$pkg" == studio.flow.music.preview0143 ]]; then
     adb logcat -b crash -d >out/glass/crash.txt
     if grep -F "$pkg" out/glass/crash.txt; then exit 1; fi
 fi
+
+if [[ "$pkg" == studio.flow.music.preview01430 ]]; then
+    bash tools/probe-playback.sh --export
+fi

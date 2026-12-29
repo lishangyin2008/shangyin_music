@@ -778,7 +778,8 @@ final class Studio {
         if(cachedRows!=null&&cachedRev==lib.revision&&cachedTab==tab&&cachedSize==lib.songs.size()&&
             cachedSource==source&&cachedFilter==filter&&query.equals(cachedQuery))return cachedRows;
         cachedRev=lib.revision;cachedTab=tab;cachedSize=lib.songs.size();cachedSource=source;cachedFilter=filter;cachedQuery=query;
-        ArrayList<Integer> ids = lib.shown(tab == 1 ? query : "", tab == 1 ? 0 : tab==3 ? 4 : filter);
+        ArrayList<Integer> ids = lib.shown(tab == 1 ? query : "", tab == 1 ? 0 : tab==3 ? 3 : filter);
+        if (tab==3) ids.removeIf(id -> ExportPlan.localFile(lib.songs.get(id))==null);
         if (tab == 1 && source != 0) ids.removeIf(id -> (lib.songs.get(id).origins & source) == 0);
         return cachedRows=ids;
     }
@@ -1140,21 +1141,21 @@ final class Studio {
         g.edge(dx - 11, dy - 11, 22, 22, 11, 0.7f, 0x44ffffff);
 
         left("随身听导出", 40, y + 36, 19, true, Theme.TEXT_PRIMARY, w - 164);
-        left(items.isEmpty() ? "连接 OTG 播放器后选择目录" : "已就绪 " + items.size() + " 首标准 MP3", 40, y + 68, 13, false, Theme.TEXT_SECONDARY, w - 164);
-        left("同名跳过  ·  兼容设备可断点续传", 40, y + 104, 11.5f, false, Theme.TEXT_TERTIARY, w - 164);
+        left(items.isEmpty() ? "连接 OTG 播放器后选择目录" : "已就绪 " + items.size() + " 首本地音频", 40, y + 68, 13, false, Theme.TEXT_SECONDARY, w - 164);
+        left("同名文件先校验 · 支持断点续传", 40, y + 104, 11.5f, false, Theme.TEXT_TERTIARY, w - 164);
         y += 164;
 
         // 2-up 快捷操作栏（取代单调单列）
         float bw = (w - 50) / 2f;
         bentoTile(20, y, bw, 98, MUSIC, "继续添加", "本地音频 · 可多选", 0x22ffffff, "audio", true);
-        bentoTile(30 + bw, y, bw, 98, PLUS, "歌单下载转码", "导出标准 MP3", 0x1cffffff, "playlist", false);
+        bentoTile(30 + bw, y, bw, 98, PLUS, "下载歌单", "本地转换与复制", 0x1cffffff, "exportPlaylist", false);
         y += 114;
         if (!items.isEmpty()) {
             left("可传输曲目", 24, y + 12, 12.5f, true, Theme.TEXT_SECONDARY, w - 130);
             right(selected.size() == items.size() ? "取消全选" : "全选", w - 24, y + 12, 12.5f, true, acc, 76);
             hit(w - 98, y - 6, 84, 34, "selectAll", "全选");
             y += 30;
-            button(20, y, w - 40, "选择目标文件夹  ·  " + selected.size() + " 首", "transfer", !selected.isEmpty());
+            button(20, y, w - 40, "导出设置  ·  " + selected.size() + " 首", "transfer", !selected.isEmpty());
             y += 58;
             for(int i=Math.max(0,(int)((upper-y)/66));i<items.size()&&y+i*66<lower;i++)
                 row(items.get(i),y+i*66,"select",true,i<items.size()-1);
@@ -1229,6 +1230,10 @@ final class Studio {
         if(extPlaylist){
             right(fusion.selecting?"完成":"多选",w-73,y+46,14,true,accent(),59);
             hit(w-135,y+23,70,46,"selectMode",fusion.selecting?"退出多选":"多选融合");
+        }
+        if (downloads) {
+            right("下载歌单",w-74,y+46,14,true,accent(),82);
+            hit(w-160,y+21,94,48,"exportPlaylist","下载歌单");
         }
         if (custom) {
             right("＋ 本地", w - 68, y + 46, 13.5f, true, accent(), 72);
@@ -1377,7 +1382,7 @@ final class Studio {
                 float unit=(w-40)/3;
                 String[] labels={"刷新","存为快照","下载歌单"};
                 String[] actions={"refreshTracks","saveRemote","extDownload"};
-                for(int i=0;i<(rp.platform==OnlineTrack.Platform.QQ?2:3);i++){
+                for(int i=0;i<3;i++){
                     center(labels[i],20+unit*(i+.5f),y+19,13,true,accent(),unit-6);
                     hit(20+unit*i,y,unit,40,actions[i],labels[i]);
                 }
@@ -1524,7 +1529,7 @@ final class Studio {
         float base = y - scrollOffset;
         if (list.isEmpty()) {
             center("暂无下载任务", w / 2, base + 48, 15, true, Theme.TEXT_SECONDARY, w - 44);
-            center("前往「资料库 → ＋ → 歌单下载」添加任务", w / 2, base + 78, 12, false, Theme.TEXT_TERTIARY, w - 44);
+            center("点右上角「下载歌单」导出本地音频", w / 2, base + 78, 12, false, Theme.TEXT_TERTIARY, w - 44);
         } else {
             int acc = accent();
             float actionW = 66f;
