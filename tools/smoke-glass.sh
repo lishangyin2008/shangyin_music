@@ -6,7 +6,7 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=studio.flow.music
 version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
 apk="downloads/Flow-$version.apk"
-if [[ "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
+if [[ "${GITHUB_REF_NAME:-}" == "feat/v014-shelf-preview" || "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
     source tools/preview-version.sh
     pkg=$preview_package
     bash tools/build.sh
@@ -76,3 +76,19 @@ capture held
 adb shell 'input motionevent MOVE 188 1640; input motionevent UP 142 1640'
 capture released
 java -Djava.awt.headless=true -cp out/verify CheckGlass out/glass
+
+if [[ "$pkg" == studio.flow.music.preview014 ]]; then
+    adb shell input tap 412 1640
+    capture shelf
+    adb shell input tap 330 224
+    capture playlists
+    adb shell input tap 604 224
+    capture tape
+    adb shell input tap 652 113
+    capture search
+    adb shell input keyevent 4
+    sleep 1
+    adb shell input tap 746 113
+    capture searchReturn
+    adb shell pidof "$pkg"
+fi

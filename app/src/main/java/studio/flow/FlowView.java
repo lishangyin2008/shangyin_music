@@ -241,6 +241,8 @@ final class FlowView extends View {
         }
         if("records".equals(ui.sheet)||ui.tab==Navigation.SHELF){
             active|=ui.collection.stepDrawer(dt,ui.sound.reduceMotion);
+            if(ui.sound.reduceMotion)ui.shelf.underline.snap(ui.shelf.category);
+            else active|=ui.shelf.underline.step(dt);
             active|=ui.shelf.cdRack.stepDrawer(dt,ui.sound.reduceMotion);
         }
         active|=lyrics.step(dt,ui.playerFx)|knob.step(dt,ui.playerFx);

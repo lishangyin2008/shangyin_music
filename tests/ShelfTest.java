@@ -1,0 +1,61 @@
+package studio.flow;
+
+import static studio.flow.FlowTest.check;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+
+final class ShelfTest {
+    private static boolean has(Studio u,String key){
+        return u.hits.stream().anyMatch(t->key.equals(t.key));
+    }
+    static void run(){
+        Preview brush=new Preview(new BufferedImage(490,1100,1).createGraphics());
+        try{
+            for(int[] size:new int[][]{{350,650},{360,800},{384,854},{412,892},{448,998}}){
+                int w=size[0],h=size[1];
+                Studio u=new Studio(new Library());
+                u.tab=Navigation.SHELF;
+                u.draw(brush,w,h,26,34);
+                check(has(u,"saveAlbum")&&!has(u,"sleeve:0"),"empty shelf");
+                Preview.sampleLibrary(u);
+                for(int i=0;i<20;i++)u.lib.createPlaylist("歌单"+i);
+                u.draw(brush,w,h,26,34);
+                check(u.hits.stream().filter(t->t.key.equals("sleeve:0")).count()==1,"only cover opens record");
+                check(has(u,"focusAlbum:1"),"adjacent cover only focuses");
+                check(u.at(w-86,56).equals("search"),"search anchor");
+                u.collection.rack.snap(2);
+                u.shelf.setMode(u,1);
+                u.draw(brush,w,h,26,34);
+                check(has(u,"shelfPick:2")&&has(u,"shelfCenter:1"),"spine selection retained");
+                u.shelf.change(u,1);
+                u.draw(brush,w,h,26,34);
+                check(u.shelf.mode()==0&&u.shelf.count(u)==20,"independent CD mode");
+                u.shelf.setMode(u,2);
+                u.draw(brush,w,h,26,34);
+                u.scroll=u.maxScroll;
+                u.draw(brush,w,h,26,34);
+                check(has(u,"shelfPick:19"),"final CD in grid reachable");
+                float pos=u.scroll;
+                u.navigation.go(u,Navigation.SEARCH);
+                u.recentQueries.add("演示");
+                u.draw(brush,w,h,26,34);
+                check(has(u,"recentQuery:0")&&has(u,"forgetQueries")&&!has(u,"row:0"),"search landing");
+                u.navigation.back(u);
+                check(u.tab==Navigation.SHELF&&u.scroll==pos&&u.shelf.mode()==2,"search return restores grid");
+                u.shelf.change(u,0);
+                check(u.shelf.mode()==1,"album mode retained");
+                u.shelf.change(u,2);
+                u.draw(brush,w,h,26,34);
+                check(!has(u,"shelfMode")&&!has(u,"shelfFilter")&&u.shelf.daily.size()==4,"tape uses library");
+                ArrayList<Integer> day=new ArrayList<>(u.shelf.daily);
+                u.draw(brush,w,h,26,34);
+                check(day.equals(u.shelf.daily),"daily order stable");
+                u.navigation.go(u,Navigation.MINE);
+                u.draw(brush,w,h,26,34);
+                check(has(u,"devices")&&has(u,"queue")&&has(u,"import"),"utility routes retained");
+                u.navigation.go(u,Navigation.DEVICES);u.navigation.back(u);
+                check(u.tab==Navigation.MINE,"device return");
+            }
+        }finally{brush.g.dispose();}
+    }
+}

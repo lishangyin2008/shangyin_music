@@ -16,12 +16,13 @@ final class ShelfPage {
     private static final String[] FILTERS={"全部歌单","自建","收藏","网易云","QQ 音乐"};
     private static final String[] SORT={"收藏专辑","按歌手","按专辑名"};
     int category,filter,sort;
+    final Spring underline=Spring.fromResponse(0,.29f,.84f,.002f);
     final int[] modes={0,0};
     private final int[] selection={0,0};
     private final float[] offsets=new float[3];
     final CollectionView cdRack=new CollectionView();
     final ArrayList<Integer> daily=new ArrayList<>();
-    private long day=Long.MIN_VALUE,revision=-1;
+    private long day=Long.MIN_VALUE,revision=-1,nextDateCheck;
     private int count;
     private final int[] groups=new int[6];
     private int group,index;
@@ -33,6 +34,7 @@ final class ShelfPage {
         if(category==next)return;
         offsets[category]=u.scroll;
         category=next;u.scroll=offsets[next];
+        if(u.sound.reduceMotion)underline.snap(next);else underline.setTarget(next);
     }
     void select(Studio u,int pos){
         selection[category]=pos;
@@ -123,9 +125,10 @@ final class ShelfPage {
             boolean active=i==category;
             mediaIcon(u.g,i,x+11,y,active?GOLD:MUTED);
             u.left(SECTIONS[i],x+29,y,w<360?14:16,active,active?INK:MUTED,span-29);
-            if(active)u.g.fill(x+1,y+20,30,2.5f,1.25f,GOLD);
+
             u.hit(x-4,y-23,span,48,"section:"+i,SECTIONS[i]);
         }
+        u.g.fill(21+(w-40)*.30f*underline.value,y+20,30,2.5f,1.25f,GOLD);
         y+=52;
         if(category==2){tape(u,y);return;}
         if(category==1)refresh(u);
@@ -223,12 +226,21 @@ final class ShelfPage {
         u.hit(x,top,width,h,(pos==selected?"shelfPick:":"shelfCenter:")+pos,name(u,pos));
     }
     private void tape(Studio u,float y){
-        long today=LocalDate.now().toEpochDay();
+        long now=System.currentTimeMillis(),today=day;
+        if(now>=nextDateCheck||nextDateCheck-now>30000){
+            today=LocalDate.now().toEpochDay();nextDateCheck=now+30000;
+        }
         if(day!=today||revision!=u.lib.revision){
             day=today;revision=u.lib.revision;daily.clear();
-            for(int i=0;i<u.lib.songs.size();i++)if(u.lib.songs.get(i).playable())daily.add(i);
-            Collections.shuffle(daily,new Random(day));
-            if(daily.size()>15)daily.subList(15,daily.size()).clear();
+            // Reservoir sampling bounds memory even for a large imported library.
+            Random random=new Random(day);
+            int seen=0;
+            for(int i=0;i<u.lib.songs.size();i++){
+                if(!u.lib.songs.get(i).playable())continue;
+                if(++seen<=15)daily.add(i);
+                else {int slot=random.nextInt(seen);if(slot<15)daily.set(slot,i);}
+            }
+            Collections.shuffle(daily,random);
         }
         float w=u.w-60,h=w*.60f;
         u.maxScroll=Math.max(0,y+h+100+daily.size()*66-u.mini+24);

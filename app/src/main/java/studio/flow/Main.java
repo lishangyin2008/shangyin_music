@@ -61,6 +61,8 @@ public final class Main extends Activity {
         public void onServiceConnected(ComponentName n,IBinder binder){
             media=((Playback.Local)binder).host();lib=media.lib;
             ui=new Studio(lib);ui.sound=media.rack.profile;
+            try{ui.versionLabel=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+            catch(PackageManager.NameNotFoundException ignored){}
             ui.playlistPlatform=Math.max(0,Math.min(3,media.rack.sp.getInt("playlistPlatform",0)));
             ui.foldedPlaylists=media.rack.sp.getInt("foldedPlaylists",0)&63;
             for(int i=0;i<2;i++)ui.shelf.modes[i]=Math.max(0,Math.min(2,media.rack.sp.getInt("shelf.mode."+i,0)));
@@ -962,7 +964,7 @@ public final class Main extends Activity {
                 break;
             case "full":ui.player=true;break;
             case "back":handleBack();break;
-            case "all":ui.tab=2;ui.filter=0;ui.scroll=0;break;
+            case "all":ui.navigation.go(ui,Navigation.MINE);ui.filter=0;ui.scroll=0;break;
             case "input":input();break;
             case "accounts":showSheet("");dialogs.accountsPrompt();break;
             case "settings":syncPrefsToUi();showSheet("settings");break;
@@ -1142,7 +1144,7 @@ public final class Main extends Activity {
                 notice("新增勾选 "+sum.added+" 首"+(sum.skippedNoId>0?" · 跳过缺ID "+sum.skippedNoId:""));break;
             }
             case "syncLocal":syncLocalPlaylist();break;
-            case "moreLists":showSheet("");ui.tab=2;ui.filter=2;ui.scroll=0;break;
+            case "moreLists":showSheet("");ui.navigation.go(ui,Navigation.MINE);ui.filter=2;ui.scroll=0;break;
             case "reviewMix":reviewMix();break;
             case "clearMix":ui.fusion.clear();break;
             case "bookmark":{

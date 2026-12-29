@@ -106,7 +106,7 @@ final class CollectionView {
         u.g.save();u.g.clip(0,u.upper,u.w,Math.max(1,u.lower-u.upper),0);
         y-=Math.min(u.sheetMax,u.sheetScroll);
         if(name.equals("calendar"))calendar(u,y);
-        else if(name.equals("records"))records(u,y);
+        else if(name.equals("records"))records(u,y,385);
         else options(u,y);
         u.g.restore();u.upper=0;u.lower=u.h;
     }
@@ -175,7 +175,10 @@ final class CollectionView {
     }
     private float pull(){return Spring.clamp(drawer.value,0,1);}
     private float extra(){return (16+Math.max(1,tracks.size())*48)*pull();}
-    private float side(Studio u){if(u.tab==Navigation.SHELF)return Math.min(262,Math.min(u.w*.56f,Math.max(150,(u.mini-u.top-174)*.53f)));return Math.min(262,Math.min(u.w*.56f,Math.max(150,(u.h-u.sheetY-80)*.415f)));}
+    private float side(Studio u){
+        float available=u.tab==Navigation.SHELF?(u.mini-u.top-174)*.53f:(u.h-u.sheetY-80)*.415f;
+        return Math.min(262,Math.min(u.w*.56f,Math.max(150,available)));
+    }
     final Spring rack=Spring.fromResponse(0,.36f,1,.002f);
     private boolean browsing;
     private float rackStart,step;
@@ -238,24 +241,25 @@ final class CollectionView {
     }
     void classic(Studio u,float y){
         float bottom=u.mini-8;
-        float height=u.sleeves.isEmpty()?400:side(u)+Spring.lerp(u.sleeves.size()>1?253f:184f,224f,pull())+extra();
+        float height=u.sleeves.isEmpty()?Math.min(385,Math.max(234,bottom-y)):side(u)+Spring.lerp(u.sleeves.size()>1?253f:184f,224f,pull())+extra();
         u.maxScroll=Math.max(0,y+height-bottom);
         u.scroll=Math.min(u.maxScroll,u.scroll);
         u.upper=y-8;u.lower=bottom;
         u.g.save();u.g.clip(0,u.upper,u.w,Math.max(1,bottom-u.upper),0);
-        records(u,y-u.scroll+u.overscrollY);
+        records(u,y-u.scroll+u.overscrollY,height);
         u.g.restore();u.upper=0;u.lower=u.mini;
     }
-    private void records(Studio u,float y){
+    private void records(Studio u,float y,float height){
         float w=u.w;
         u.left("已收藏  /  "+u.sleeves.size()+" 张",24,y+11,12,true,TEXT_SECONDARY,w/2);
         boolean has=u.albums.contains(key(u.lib.now()));
         if(!u.sleeves.isEmpty())u.right(has?"当前专辑已收藏":"＋ 收藏当前专辑",w-24,y+11,13,true,u.accent(),148);
         if(!has&&!u.sleeves.isEmpty())u.hit(w-172,y-8,160,42,"saveAlbum","收藏当前专辑");
         if(u.sleeves.isEmpty()){
-            vinyl(u,w/2,y+152,79,u.lib.now().art);
-            u.center("第一张，留给正在听的歌",w/2,y+278,18,true,TEXT_PRIMARY,w-44);
-            u.button(32,y+311,w-64,"收藏当前专辑","saveAlbum",true);return;
+            float radius=Math.min(79,(height-146)/2);
+            vinyl(u,w/2,y+height*.40f,radius,u.lib.now().art);
+            u.center("第一张，留给正在听的歌",w/2,y+height-107,18,true,TEXT_PRIMARY,w-44);
+            u.button(32,y+height-74,w-64,"收藏当前专辑","saveAlbum",true);return;
         }
         int count=u.sleeves.size();
         if(!browsing&&(rack.target>=count||rack.target<0))rack.snap(Spring.clamp(rack.target,0,count-1));
