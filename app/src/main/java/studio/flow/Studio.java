@@ -916,7 +916,7 @@ final class Studio {
         // 统一收藏空间：我的专辑 + 听歌日历收敛至此，去掉顶部与设置页重复入口
         float tileGap=10f,tw=(w-40-tileGap)/2f;
         quickTile(20,y,tw,54,STAR,"我的专辑 · "+albums.size()+" 张",accent(),"records");
-        quickTile(20+tw+tileGap,y,tw,54,HOME,"听歌日历 · "+collection.today(this),Theme.SUCCESS,"calendar");
+        quickTile(20+tw+tileGap,y,tw,54,CALENDAR,"听歌日历 · "+collection.today(this),Theme.SUCCESS,"calendar");
         y+=66;
         float cell=(w-40)/4;
         for(int i=0;i<PLATFORMS.length;i++){
