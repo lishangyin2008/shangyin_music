@@ -212,8 +212,11 @@ final class ShelfPage {
         g.fill(x,top,width,h,1,Spring.withAlpha(0xff091221,f*(dense?.72f:.3f)));
         if(dense&&f>.8f){
             String s=name(u,pos);
-            for(int i=0;i<Math.min(8,s.length())&&i*15<h-26;i++)
-                u.center(s.substring(i,i+1),x+width/2,top+17+i*15,11,false,INK,width-3);
+            for(int i=0,k=0;i<8&&k<s.length()&&i*15<h-26;i++){
+                int end=s.offsetByCodePoints(k,1);
+                u.center(s.substring(k,end),x+width/2,top+17+i*15,11,false,INK,width-3);
+                k=end;
+            }
         }
         g.restore();
         g.edgeDiag(x,top,width,h,2,1,0x70ffffff,0x12ffffff);

@@ -250,8 +250,8 @@ final class CollectionView {
         float w=u.w;
         u.left("已收藏  /  "+u.sleeves.size()+" 张",24,y+11,12,true,TEXT_SECONDARY,w/2);
         boolean has=u.albums.contains(key(u.lib.now()));
-        u.right(has?"当前专辑已收藏":"＋ 收藏当前专辑",w-24,y+11,13,true,u.accent(),148);
-        if(!has)u.hit(w-172,y-8,160,42,"saveAlbum","收藏当前专辑");
+        if(!u.sleeves.isEmpty())u.right(has?"当前专辑已收藏":"＋ 收藏当前专辑",w-24,y+11,13,true,u.accent(),148);
+        if(!has&&!u.sleeves.isEmpty())u.hit(w-172,y-8,160,42,"saveAlbum","收藏当前专辑");
         if(u.sleeves.isEmpty()){
             vinyl(u,w/2,y+152,79,u.lib.now().art);
             u.center("第一张，留给正在听的歌",w/2,y+278,18,true,TEXT_PRIMARY,w-44);

@@ -40,6 +40,7 @@ final class Studio {
 
     final ArrayList<Hit> hits = new ArrayList<>();
     final Navigation navigation=new Navigation();
+    final ArrayList<String> recentQueries=new ArrayList<>();
     final ShelfPage shelf=new ShelfPage();
     int navSlot(){return navigation.slot(tab);}
     int tab, index, filter, position, length, source;
@@ -990,14 +991,30 @@ final class Studio {
             }
             y += 50;
             if(query.trim().isEmpty()){
-                maxScroll=0;
-                if(!lib.history.isEmpty()){
-                    left("最近播放",22,y+8,16,true,Theme.TEXT_PRIMARY,w-44);
-                    for(int i=0;i<Math.min(5,lib.history.size())&&y+94+i*66<=mini;i++)
-                        row(lib.history.get(i),y+28+i*66,"history",false,false);
-                }else if(y+72<mini){
+                int rows=(recentQueries.size()+1)/2, recent=Math.min(5,lib.history.size());
+                maxScroll=Math.max(0,y+(rows==0?0:42+rows*46)+(recent==0?0:30+recent*66)-mini+20);
+                upper=y-14;g.save();g.clip(0,upper,w,Math.max(1,mini-upper),0);
+                float pos=y+8-Math.min(scroll,maxScroll)+overscrollY;
+                if(rows>0){
+                    left("搜索历史",22,pos,16,true,Theme.TEXT_PRIMARY,w-110);
+                    right("清空",w-22,pos,13,false,Theme.TEXT_SECONDARY,64);
+                    hit(w-84,pos-22,76,44,"forgetQueries","清空搜索历史");
+                    float width=(w-52)/2;
+                    for(int i=0;i<recentQueries.size();i++){
+                        float x=22+(i%2)*(width+8),t=pos+24+(i/2)*46;
+                        g.fill(x,t,width,36,18,0x12ffffff);
+                        left(recentQueries.get(i),x+14,t+18,13,false,Theme.TEXT_SECONDARY,width-28);
+                        hit(x,t-2,width,42,"recentQuery:"+i,recentQueries.get(i));
+                    }
+                    pos+=42+rows*46;
+                }
+                if(recent>0){
+                    left("最近播放",22,pos,16,true,Theme.TEXT_PRIMARY,w-44);
+                    for(int i=0;i<recent;i++)row(lib.history.get(i),pos+22+i*66,"history",false,false);
+                }else if(rows==0&&y+72<mini){
                     center("输入歌名或歌手开始搜索",w/2,y+50,14,false,Theme.TEXT_SECONDARY,w-44);
                 }
+                g.restore();upper=0;
                 return;
             }
             String st = onlineStatus.isEmpty() ? "同步检索网易云与 QQ 音乐（歌曲 + 歌手，离线可用）" : onlineStatus;
@@ -1045,7 +1062,7 @@ final class Studio {
             }
             if (localIds.isEmpty() && online.isEmpty() && artists.isEmpty()) {
                 center("没有找到相关歌曲或歌手", w / 2, y + 64, 17, true, Theme.TEXT_PRIMARY, w - 50);
-                center("输入歌名或歌手名，同时搜索网易云与 QQ 音乐", w / 2, y + 98, 13, false, Theme.TEXT_TERTIARY, w - 35);
+                center(source==Library.LOCAL?"试试其他关键词或切换音源":"输入歌名或歌手名，同时搜索网易云与 QQ 音乐", w / 2, y + 98, 13, false, Theme.TEXT_TERTIARY, w - 35);
             }
             g.restore(); upper = 0;
             return;

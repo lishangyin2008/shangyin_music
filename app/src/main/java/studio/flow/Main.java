@@ -64,6 +64,10 @@ public final class Main extends Activity {
             ui.playlistPlatform=Math.max(0,Math.min(3,media.rack.sp.getInt("playlistPlatform",0)));
             ui.foldedPlaylists=media.rack.sp.getInt("foldedPlaylists",0)&63;
             for(int i=0;i<2;i++)ui.shelf.modes[i]=Math.max(0,Math.min(2,media.rack.sp.getInt("shelf.mode."+i,0)));
+            for(int i=0;i<6;i++){
+                String term=media.rack.sp.getString("search.recent."+i,"");
+                if(!term.isEmpty())ui.recentQueries.add(term);
+            }
             MotionEditor.load(ui,media.rack.sp);
             ui.folderId=media.rack.sp.getString("quickFolder","");
             BookmarkStore.load(media.rack.sp,ui.bookmarks);
@@ -403,8 +407,7 @@ public final class Main extends Activity {
         searchGen.incrementAndGet();
         if(ui!=null){ui.onlineResults.clear();ui.artistResults.clear();}
         if(ui==null||ui.source==Library.LOCAL||ui.query.trim().isEmpty()||media==null||media.offline()){
-            searchGen.incrementAndGet();
-            if(ui!=null){ui.onlineResults.clear();ui.artistResults.clear();ui.onlineStatus="";}
+            if(ui!=null)ui.onlineStatus=ui.source==Library.LOCAL?"仅搜索本地音乐":"离线搜索";
             if(canvas!=null)canvas.invalidate();
             return;
         }
@@ -471,6 +474,21 @@ public final class Main extends Activity {
             });
         }));
     }
+    private void saveQueries(){
+        SharedPreferences.Editor e=media.rack.sp.edit();
+        for(int i=0;i<6;i++){
+            if(i<ui.recentQueries.size())e.putString("search.recent."+i,ui.recentQueries.get(i));
+            else e.remove("search.recent."+i);
+        }
+        e.apply();
+    }
+    private void rememberQuery(){
+        String term=ui.query.trim();
+        if(term.isEmpty())return;
+        ui.recentQueries.remove(term);ui.recentQueries.add(0,term);
+        if(ui.recentQueries.size()>6)ui.recentQueries.remove(6);
+        saveQueries();
+    }
     private void input(){
         if(field!=null){field.requestFocus();keyboard(true);return;}
         field=new EditText(this);field.setSingleLine();field.setHint("同时搜索本地、网易云与 QQ 音乐");
@@ -492,7 +510,7 @@ public final class Main extends Activity {
         });
         field.setOnEditorActionListener((v,action,e)->{
             main.removeCallbacks(searchDebounce);
-            runOnlineSearch();
+            rememberQuery();runOnlineSearch();
             endInput();
             return true;
         });
@@ -840,7 +858,12 @@ public final class Main extends Activity {
                 else Collections.rotate(ui.feed,-3);
                 break;
             case "records":
-                rebuildRecords();ui.shelf.change(ui,0);ui.navigation.go(ui,Navigation.SHELF);showSheet("");break;
+                rebuildRecords();ui.navigation.go(ui,Navigation.SHELF);ui.shelf.change(ui,0);showSheet("");break;
+            case "forgetQueries":ui.recentQueries.clear();saveQueries();ui.scroll=0;break;
+            case "recentQuery":
+                if(value>=0&&value<ui.recentQueries.size()){
+                    ui.query=ui.recentQueries.get(value);ui.scroll=0;rememberQuery();scheduleOnlineSearch();
+                }break;
             case "search":ui.navigation.go(ui,Navigation.SEARCH);input();break;
             case "devices":ui.navigation.go(ui,Navigation.DEVICES);break;
             case "shelfMode":case "shelfTools":case "shelfFilter":showSheet(key);break;
@@ -848,7 +871,7 @@ public final class Main extends Activity {
             case "shelfGroup":
                 if(ui.shelf.category==0){ui.shelf.sort=value;rebuildRecords();}
                 else ui.shelf.filter=value;
-                ui.shelf.rack(ui).rack.snap(0);ui.scroll=0;showSheet("");break;
+                ui.shelf.select(ui,0);ui.scroll=0;showSheet("");break;
             case "shelfView":
                 ui.shelf.setMode(ui,value);
                 sp.edit().putInt("shelf.mode."+ui.shelf.category,value).apply();showSheet("");break;
@@ -868,7 +891,11 @@ public final class Main extends Activity {
                 sp.edit().putStringSet("albums",new HashSet<>(ui.albums)).apply();
                 rebuildRecords();
                 if(ui.tab==Navigation.SHELF&&!ui.player){
-                    ui.shelf.change(ui,0);ui.shelf.select(ui,Math.max(0,ui.sleeves.indexOf(lib.current)));
+                    ui.shelf.change(ui,0);
+                    for(int i=0;i<ui.sleeves.size();i++)
+                        if(CollectionView.key(lib.songs.get(ui.sleeves.get(i))).equals(CollectionView.key(lib.now()))){
+                            ui.shelf.select(ui,i);break;
+                        }
                     ui.scroll=0;showSheet("");
                 }else showSheet("records");
                 break;
@@ -1261,7 +1288,7 @@ public final class Main extends Activity {
             case "plRow":
                 Playlist cp=lib.findPlaylist(ui.activePlaylistId);
                 openQueue(value,cp==null?ui.browseItems():cp.songIds);break;
-            case "moreonline":case "online":onlineActionPrompt(value,key.startsWith("more"));break;
+            case "moreonline":case "online":if(ui.tab==Navigation.SEARCH)rememberQuery();onlineActionPrompt(value,key.startsWith("more"));break;
             case "playlist":showSheet("");dialogs.playlistPrompt();break;
             case "cancelDownload":DownloadService.requestCancel(this);notice("正在取消任务…");break;
             case "clear":clearSearch();break;
@@ -1284,7 +1311,7 @@ public final class Main extends Activity {
                 if(key.equals("deck"))ui.player=true;
                 break;
             case "queued":media.play(value);showSheet("");break;
-            case "row":openQueue(value,ui.browseItems());break;
+            case "row":if(ui.tab==Navigation.SEARCH)rememberQuery();openQueue(value,ui.browseItems());break;
             case "history":openQueue(value,lib.history);break;
             case "tile":openQueue(value,Arrays.asList(0,1,2,3));break;
             case "mix":
