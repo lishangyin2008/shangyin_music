@@ -1536,22 +1536,22 @@ public final class Main extends Activity {
         }
         if(code==4){
             if(one==null||pendingCopies.isEmpty())return;
-            ArrayList<Files.Copy> batch=new ArrayList<>();
-            for(int i:pendingCopies)if(i>=0&&i<lib.songs.size()&&lib.songs.get(i).exportable()!=null)
-                batch.add(new Files.Copy(lib.songs.get(i),batch.size()+1));
+            ExportPlan plan=new ExportPlan();
+            plan.addLocal(lib,pendingCopies);
             pendingCopies.clear();
-            new android.app.AlertDialog.Builder(this).setTitle("复制 "+batch.size()+" 首 MP3？")
-                .setMessage("请确认目标是播放器的音乐文件夹。已有同名文件会跳过，请保持连接。")
-                .setNegativeButton("取消",null).setPositiveButton("开始复制",(d,w)->{
-                    transferring=true;notice("正在复制，请保持连接");
-                    Files.worker.execute(()->{
-                        String message;
-                        try{message=Files.export(getApplicationContext(),one,batch);}
-                        catch(Exception e){message="无法写入，请检查设备与文件夹权限";}
-                        final String done=message;
-                        main.post(()->{transferring=false;if(!isDestroyed())notice(done);});
-                    });
-                }).show();return;
+            ExportBatch job=new ExportBatch(plan.batch(),"mp3",320);
+            transferring=true;
+            Files.worker.execute(()->{
+                job.run(new DeviceExport(getApplicationContext(),one));
+                main.post(()->{
+                    transferring=false;
+                    if(isDestroyed())return;
+                    ui.selected.clear();
+                    ui.scroll=0;
+                    notice(job.snapshot().summary());
+                });
+            });
+            return;
         }
         ArrayList<Uri> uris=collectUris(intent);
         if(uris.isEmpty())return;

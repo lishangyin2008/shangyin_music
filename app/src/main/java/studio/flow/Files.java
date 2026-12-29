@@ -93,18 +93,6 @@ final class Files {
             return Library.parse(new String(buffer.toByteArray(),StandardCharsets.UTF_8),origin);
         }
     }
-    static final class Copy {
-        final String file,uri;
-        Copy(Song s,int n){
-            String base=(s.artist.isEmpty()?"":s.artist+" - ")+s.name;
-            base=base.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]","_").trim();
-            if(base.length()>63)base=base.substring(0,63);
-            file=String.format(Locale.ROOT,"%04d %s.mp3",n,base);uri=s.exportable().uri;
-        }
-    }
-    static String export(Context app,Uri tree,List<Copy> copies)throws Exception{
-        return new DeviceExport(app,tree).write(copies);
-    }
     /** A user-picked document tree; writes are streamed and verified against the source size. */
     static final class Tree {
         final ContentResolver cr;
