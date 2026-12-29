@@ -68,6 +68,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -1047,7 +1048,7 @@ fun MiniVinylDisc(state: AppState, songIndex: Int, sizeDp: Float, spin: Boolean)
                 )
             }
             // 各向异性弧形高光带（不越界）
-            androidx.compose.ui.graphics.drawscope.rotate(degrees = 32f) {
+            rotate(degrees = 32f) {
                 drawArc(
                     color = Color(0x22FFFFFF),
                     startAngle = -20f,
