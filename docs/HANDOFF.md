@@ -1,5 +1,13 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · 唱片架 P1 验收与续接（独立预览，未发布）
+
+- 分支 `feat/android-p0-1229-history-export`，从 `4c4cac1` 起含 [定位](https://github.com/lishangyin2008/shangyin_music/commit/a5c833c3110014ec5b37f2dc6360269ef7b35b76)、[组内查找](https://github.com/lishangyin2008/shangyin_music/commit/f8d2f194c6be867390ec0040381d2dfe18a97265)、[模拟器入口](https://github.com/lishangyin2008/shangyin_music/commit/ee36941db919c623bb576e5941954b8cae1fef34)、[CD 盒层次](https://github.com/lishangyin2008/shangyin_music/commit/2b4004211c2bbadec78b8013355e7b462e4dd96f)、[每日抽样](https://github.com/lishangyin2008/shangyin_music/commit/fe52b9cc64d6cf012149543b3cd00dee33bec2bd) 与 [今天听点啥](https://github.com/lishangyin2008/shangyin_music/commit/6a962d1a998b6fe9c8b7b3f8c4d83e3f3a529ee9)。此提交仅更新交接。
+- [6a962d1 的 Actions](https://github.com/lishangyin2008/shangyin_music/actions/runs/52626235841) 三项最终成功。构建通过 1471 项断言、定位与每日列表等专项测试，保留 P0 与前两项 P1 回归。Android 15 预览实测 151 个合成歌单的分组定位、拖动、检索、打开返回、三模式与露出侧脊，验证每日曲目去重、换组、返回、本地播放和队列隔离。全程使用合成记录与项目内置示例，无真实账号或用户媒体。
+- Android 9 预览随机历史、重启和底栏通过。第一次运行在旧正式包的定点点击第二首后未读到预期曲名，保留原有断言，[仅复跑失败任务](https://github.com/lishangyin2008/shangyin_music/actions/runs/52626235841/job/162855723906) 通过，确认历史升级保留收藏及第二首播放。未据此认定真实设备问题已排除。
+- 可并排安装 `studio.flow.music.preview01432`，本地 `0.14.3-p1-preview2` APK 的 SHA-256 为 `1f82622d9bb7243d5641e65f4ceeb8ec28e9a19e9c0eb39dee8407a324581caf`。只在已有歌单曲目上选取匹配的本地文件，平台仅有歌单摘要或无本地音频时不自动取歌。真机高刷、真实平台授权、超大歌单首次进入耗时尚待实机复核。
+- main、正式 README 与 APK 保持原样。历史升级只验证到原 0.14.3，未验证新正式包的原签名、递增版本码、覆盖升级与数据保留，也无安全签发环境和独占发布确认。未开始新版本开发。
+
 ## 2026-12-30 · P1 今天听点啥 ② 页面与临时播放队列
 
 - [fe52b9c 抽样模块的 Actions](https://github.com/lishangyin2008/shangyin_music/actions/runs/52625390379) 三项已通过。唱片架第三项改为“今天听点啥”，取消磁带，显示设备本地日期、最多四张实际封面、播放全部、换一组及原歌单来源。无匹配时引导查看歌单，不从全库凑数。首页推荐保持原有逻辑。
