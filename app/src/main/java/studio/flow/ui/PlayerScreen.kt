@@ -10,6 +10,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,19 +45,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.BookmarkAdded
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -60,23 +60,20 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -96,7 +93,6 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import studio.flow.provider.OnlineTrack
 
-/** 全屏沉浸式播放页：支持 封面 / 独立黑胶唱片 / 歌词 三模式自由切换。 */
 @Composable
 fun PlayerScreen(
     state: AppState,
@@ -107,22 +103,29 @@ fun PlayerScreen(
     var dragDown by remember { mutableFloatStateOf(0f) }
     var scrubTargetMs by remember { mutableStateOf<Int?>(null) }
     var zenActive by remember { mutableStateOf(false) }
-    var lastTouchAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
-
-    // 歌词模式静止后自动进入全屏沉浸歌词（按用户设定 lyricDelayMs，默认 2.2s–4s）
-    LaunchedEffect(state.playerMode, lastTouchAt, state.lyricDelayMs, state.isPlaying) {
+    var interaction by remember { mutableLongStateOf(0L) }
+    var touching by remember { mutableStateOf(false) }
+    val lyrics = state.playerMode == 2
+    val touchWake = {
+        interaction += 1
         zenActive = false
-        if (state.playerMode == 2 && state.lyricDelayMs > 0 && state.isPlaying) {
-            delay(state.lyricDelayMs.toLong().coerceAtLeast(1800L))
+    }
+    val toggleLyrics = {
+        touchWake()
+        scrubTargetMs = null
+        state.playerMode = if (state.playerMode == 2) state.artworkMode else 2
+    }
+    val canFocus = lyrics && state.isPlaying && state.lyricsSheet.lines.isNotEmpty() &&
+        state.lyricDelayMs > 0 && !menuOpen && !state.anyOverlayOpen() && !touching && scrubTargetMs == null
+    LaunchedEffect(canFocus, interaction, state.lyricDelayMs, state.currentSongIndex) {
+        zenActive = false
+        if (canFocus) {
+            delay(state.lyricDelayMs.toLong())
             zenActive = true
         }
     }
-
-    val chromeAlpha by animateFloatAsState(
-        targetValue = if (zenActive && state.playerMode == 2) 0.14f else 1f,
-        animationSpec = tween(420),
-        label = "zenAlpha",
-    )
+    val focused = zenActive && canFocus
+    val fadeMs = if (state.reduceMotion) 0 else 280
 
     val offsetY by animateFloatAsState(
         targetValue = dragDown,
@@ -130,27 +133,28 @@ fun PlayerScreen(
         label = "playerDragY",
     )
 
-    val touchWake = {
-        lastTouchAt = System.currentTimeMillis()
-        zenActive = false
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer { translationY = offsetY }
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { touchWake() })
+            .pointerInput(focused) {
+                // Observe real touches even when a nested control consumes the gesture.
+                try {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        if (!focused) touching = true
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                        } while (event.changes.any { it.pressed })
+                        touching = false
+                    }
+                } finally { touching = false }
             }
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onVerticalDrag = { _, delta ->
-                        if (dragDown > 0f || delta > 0f) {
-                            dragDown = (dragDown + delta).coerceAtLeast(0f)
-                        }
-                    },
+            .pointerInput(lyrics) {
+                if (!lyrics) detectVerticalDragGestures(
+                    onVerticalDrag = { _, delta -> dragDown = (dragDown + delta).coerceAtLeast(0f) },
                     onDragEnd = {
-                        if (dragDown > 180f) onDismiss()
+                        if (dragDown > 88.dp.toPx()) onDismiss()
                         dragDown = 0f
                     },
                     onDragCancel = { dragDown = 0f },
@@ -167,53 +171,18 @@ fun PlayerScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 22.dp, vertical = 10.dp),
         ) {
-            // 顶部栏：下拉收起 + 三模式切换（封面 / 唱片 / 歌词）+ 菜单
-            Row(
-                modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = chromeAlpha },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GlassSurface(
-                    shape = CircleShape,
-                    alphaTop = 0.24f,
-                    alphaBot = 0.14f,
-                    modifier = Modifier.size(38.dp).springClickable(state.reduceMotion, onDismiss),
-                ) {
-                    Icon(
-                        Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "收起播放页",
-                        tint = TextPrimary,
-                        modifier = Modifier.align(Alignment.Center).size(24.dp),
-                    )
+            AnimatedVisibility(!focused, enter = fadeIn(tween(fadeMs)) + androidx.compose.animation.expandVertically(tween(fadeMs)),
+                exit = fadeOut(tween(fadeMs)) + androidx.compose.animation.shrinkVertically(tween(fadeMs))) {
+              Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).springClickable(state.reduceMotion, onDismiss), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, "收起播放页", tint = TextPrimary)
                 }
-                Spacer(Modifier.width(10.dp))
-                SegmentedPill(
-                    options = listOf("封面", "唱片", "歌词"),
-                    selectedIndex = state.playerMode,
-                    accent = state.accentColor(),
-                    reduceMotion = state.reduceMotion,
-                    onSelect = {
-                        touchWake()
-                        state.playerMode = it
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(10.dp))
+                Text(if (lyrics) "歌词" else "正在播放", color = TextSecondary, fontSize = 14.sp,
+                    textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 Box {
-                    GlassSurface(
-                        shape = CircleShape,
-                        alphaTop = 0.24f,
-                        alphaBot = 0.14f,
-                        modifier = Modifier.size(38.dp).springClickable(state.reduceMotion) {
-                            touchWake()
-                            menuOpen = true
-                        },
-                    ) {
-                        Icon(
-                            Icons.Rounded.MoreHoriz,
-                            contentDescription = "播放选项",
-                            tint = TextPrimary,
-                            modifier = Modifier.align(Alignment.Center).size(20.dp),
-                        )
+                    Box(Modifier.size(48.dp).springClickable(state.reduceMotion) { menuOpen = true },
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.MoreHoriz, "播放选项", tint = TextPrimary)
                     }
                     DropdownMenu(
                         expanded = menuOpen,
@@ -221,12 +190,20 @@ fun PlayerScreen(
                         modifier = Modifier.background(Color(0xFF1A1C24)),
                     ) {
                         DropdownMenuItem(
+                            text = { Text(if (state.artworkMode == 0) "显示黑胶唱片" else "显示专辑封面", color = TextPrimary) },
+                            onClick = {
+                                menuOpen = false
+                                state.artworkMode = 1 - state.artworkMode
+                                state.playerMode = state.artworkMode
+                            },
+                        )
+                        DropdownMenuItem(
                             text = { Text("切换音质（${QualityPlan.NAMES.getOrElse(state.preferredTier) { "HD" }}）", color = TextPrimary) },
                             onClick = { menuOpen = false; state.showQuality = true },
                         )
                         DropdownMenuItem(
                             text = { Text(if (state.currentCached) "已离线缓存" else "下载缓存本曲", color = TextPrimary) },
-                            enabled = !state.currentLocal && !state.currentCaching,
+                            enabled = !state.currentLocal && !state.currentCaching && !state.currentCached,
                             onClick = { menuOpen = false; actions.onCacheCurrent() },
                         )
                         DropdownMenuItem(
@@ -238,7 +215,7 @@ fun PlayerScreen(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text(if (state.currentAlbumSaved) "已摆上唱片架" else "收藏专辑到唱片架", color = TextPrimary) },
+                            text = { Text(if (state.currentAlbumSaved) "从唱片架移除专辑" else "收藏专辑到唱片架", color = TextPrimary) },
                             onClick = { menuOpen = false; actions.onToggleSaveAlbum() },
                         )
                         DropdownMenuItem(
@@ -253,7 +230,20 @@ fun PlayerScreen(
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            }
+            if (lyrics && !focused) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CoverArtImage(state, state.currentSongIndex, cornerRadius = 8.dp,
+                        modifier = Modifier.size(48.dp).semantics { contentDescription = "返回封面" }
+                            .springClickable(state.reduceMotion, toggleLyrics))
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(state.currentTitle, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(state.currentArtist, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    LikeButton(state, actions)
+                }
+            }
 
             // 中部主舞台：封面 / 独立黑胶唱片 / 歌词
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -266,22 +256,23 @@ fun PlayerScreen(
                     label = "playerStage",
                 ) { mode ->
                     when (mode) {
-                        1 -> TurntableStage(state = state, actions = actions)
+                        1 -> TurntableStage(state, toggleLyrics)
                         2 -> LyricsStage(
                             state = state,
                             actions = actions,
                             onWake = touchWake,
                             onScrubPreview = { scrubTargetMs = it },
                         )
-                        else -> CoverHeroStage(state = state, actions = actions)
+                        else -> CoverHeroStage(state, toggleLyrics)
                     }
                 }
             }
 
             // 歌曲信息（在歌词沉浸模式下轻柔淡出）
-            AnimatedVisibility(visible = !(zenActive && state.playerMode == 2)) {
+            AnimatedVisibility(!focused, enter = fadeIn(tween(fadeMs)) + androidx.compose.animation.expandVertically(tween(fadeMs)),
+                exit = fadeOut(tween(fadeMs)) + androidx.compose.animation.shrinkVertically(tween(fadeMs))) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
+                    if (!lyrics) Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -314,55 +305,13 @@ fun PlayerScreen(
                                     .padding(vertical = 2.dp),
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(Color(0x1CFFFFFF))
-                                .springClickable(state.reduceMotion) {
-                                    touchWake()
-                                    actions.onToggleLike(state.currentSongIndex)
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (state.currentLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = "喜欢",
-                                tint = if (state.currentLiked) Color(Theme.CORAL) else TextPrimary,
-                                modifier = Modifier.size(22.dp),
-                            )
+                        Box(Modifier.size(48.dp).semantics { contentDescription = "显示歌词" }
+                            .springClickable(state.reduceMotion, toggleLyrics), contentAlignment = Alignment.Center) {
+                            Text("词", color = TextSecondary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         }
+                        LikeButton(state, actions)
                     }
-
-                    // 真实音源与音质标签（点击切换音质）
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        GlassSurface(
-                            shape = CircleShape,
-                            alphaTop = 0.22f,
-                            alphaBot = 0.14f,
-                            modifier = Modifier.springClickable(state.reduceMotion) {
-                                touchWake()
-                                state.showQuality = true
-                            },
-                        ) {
-                            Text(
-                                text = buildString {
-                                    append(state.sourceLabel)
-                                    if (state.isBuffering) append(" · 缓冲中…")
-                                    else if (state.qualityDetails.isNotBlank()) append(" · ").append(state.qualityDetails.substringBefore("·").trim())
-                                },
-                                color = TextSecondary,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                            )
-                        }
-                    }
-
+                    if (state.isBuffering) Text("缓冲中…", fontSize = 12.sp, color = TextSecondary)
                     // 进度条（歌词手动滑动时叠加淡淡的虚影目标指示条！）
                     PlayerProgressBar(
                         state = state,
@@ -404,9 +353,6 @@ fun PlayerScreen(
                         Box(
                             modifier = Modifier
                                 .size(68.dp)
-                                .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f))
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.94f))
                                 .springClickable(state.reduceMotion) {
                                     touchWake(); actions.onTogglePlay()
                                 },
@@ -415,8 +361,8 @@ fun PlayerScreen(
                             Icon(
                                 imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = if (state.isPlaying) "暂停" else "播放",
-                                tint = Color(0xFF0A0B0F),
-                                modifier = Modifier.size(36.dp),
+                                tint = TextPrimary,
+                                modifier = Modifier.size(54.dp),
                             )
                         }
                         Box(
@@ -437,42 +383,34 @@ fun PlayerScreen(
                         }
                     }
 
-                    // 底部快捷工具行
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PlayerUtilityIcon(Icons.Rounded.Equalizer, "听感") { touchWake(); state.showSound = true }
-                        PlayerUtilityIcon(
-                            if (state.currentCached) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
-                            if (state.currentCached) "已缓存" else "缓存",
-                        ) {
-                            touchWake()
-                            if (!state.currentLocal && !state.currentCaching) actions.onCacheCurrent()
-                        }
-                        PlayerUtilityIcon(
-                            if (state.currentAlbumSaved) Icons.Rounded.BookmarkAdded else Icons.Rounded.BookmarkAdd,
-                            "唱片架",
-                        ) { touchWake(); actions.onToggleSaveAlbum() }
-                        PlayerUtilityIcon(Icons.Rounded.PlaylistAdd, "歌单") {
-                            touchWake()
-                            state.pendingPickSongIdx = state.currentSongIndex
-                            state.showPickPlaylist = true
-                        }
-                        PlayerUtilityIcon(Icons.Rounded.Lyrics, "歌词") {
-                            touchWake()
-                            state.playerMode = if (state.playerMode == 2) 0 else 2
-                        }
-                    }
+                }
+            }
+            if (focused) {
+                Canvas(Modifier.fillMaxWidth().height(2.dp)) {
+                    val progress = (state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    drawRect(Color(0x30FFFFFF))
+                    drawRect(state.accentColor(), size = size.copy(width = size.width * progress))
                 }
             }
         }
+        // A first tap wakes controls without seeking, including taps over a lyric.
+        if (focused) Box(Modifier.fillMaxSize().clickable(
+            interactionSource = remember { MutableInteractionSource() }, indication = null,
+            onClickLabel = "显示播放控制", onClick = touchWake))
     }
 }
 
 @Composable
-private fun CoverHeroStage(state: AppState, actions: AppActions) {
+private fun LikeButton(state: AppState, actions: AppActions) {
+    Box(Modifier.size(48.dp).springClickable(state.reduceMotion) { actions.onToggleLike(state.currentSongIndex) },
+        contentAlignment = Alignment.Center) {
+        Icon(if (state.currentLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            if (state.currentLiked) "取消喜欢" else "喜欢", tint = if (state.currentLiked) Color(Theme.CORAL) else TextPrimary)
+    }
+}
+
+@Composable
+private fun CoverHeroStage(state: AppState, toggleLyrics: () -> Unit) {
     val coverScale by animateFloatAsState(
         targetValue = if (state.isPlaying || state.reduceMotion) 1f else 0.92f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
@@ -490,7 +428,7 @@ private fun CoverHeroStage(state: AppState, actions: AppActions) {
                 }
                 .clip(RoundedCornerShape(24.dp))
                 .border(0.9.dp, Color(0x40FFFFFF), RoundedCornerShape(24.dp))
-                .clickable { actions.onTogglePlay() },
+                .semantics { contentDescription = "显示歌词" }.springClickable(state.reduceMotion, toggleLyrics),
         ) {
             CoverArtImage(
                 state = state,
@@ -505,7 +443,7 @@ private fun CoverHeroStage(state: AppState, actions: AppActions) {
 
 /** 独立黑胶唱片机页面：同心密纹黑胶盘 + 双侧各向异性光带 + 中心封面圆标 + 金属唱臂联动旋转。 */
 @Composable
-private fun TurntableStage(state: AppState, actions: AppActions) {
+private fun TurntableStage(state: AppState, toggleLyrics: () -> Unit) {
     var discAngle by remember { mutableFloatStateOf(0f) }
     val playing = state.isPlaying && !state.reduceMotion
 
@@ -533,7 +471,7 @@ private fun TurntableStage(state: AppState, actions: AppActions) {
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = { actions.onTogglePlay() },
+                onClick = toggleLyrics,
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -661,9 +599,19 @@ private fun LyricsStage(
     val sheet = state.lyricsSheet
     val lines = sheet.lines
     val listState = rememberLazyListState()
+    val dragging by listState.interactionSource.collectIsDraggedAsState()
+    var userScrolling by remember(sheet) { mutableStateOf(false) }
+    DisposableEffect(sheet) { onDispose { onScrubPreview(null) } }
+    LaunchedEffect(dragging, listState.isScrollInProgress, sheet) {
+        if (dragging) userScrolling = true
+        else if (userScrolling && !listState.isScrollInProgress) {
+            delay(1200)
+            userScrolling = false
+        }
+    }
     val pos = (state.positionMs + state.lyricOffsetMs).coerceAtLeast(0)
     val activeIdx = remember(sheet, pos) { sheet.indexAt(pos).coerceAtLeast(0) }
-    val userScrolling by remember { derivedStateOf { listState.isScrollInProgress } }
+
 
     val fontSizeSp = when (state.lyricFontStep) {
         0 -> 19f
@@ -673,9 +621,11 @@ private fun LyricsStage(
     }
 
     // 仅在非手动拖动时平滑跟随当前行
-    LaunchedEffect(activeIdx, userScrolling) {
+    LaunchedEffect(sheet, activeIdx, userScrolling, state.reduceMotion) {
         if (!userScrolling && lines.isNotEmpty() && activeIdx in lines.indices) {
-            listState.animateScrollToItem(index = (activeIdx - 2).coerceAtLeast(0))
+            val target = (activeIdx - 2).coerceAtLeast(0)
+            if (state.reduceMotion) listState.scrollToItem(target)
+            else listState.animateScrollToItem(target)
         }
     }
 
@@ -687,10 +637,10 @@ private fun LyricsStage(
             info.visibleItemsInfo.minByOrNull { ((it.offset + it.size / 2) - centerY).let { d -> kotlin.math.abs(d) } }?.index
         }
     }
-    LaunchedEffect(userScrolling, previewLineIdx) {
+    LaunchedEffect(sheet, userScrolling, previewLineIdx, state.lyricOffsetMs) {
         if (userScrolling && previewLineIdx != null && previewLineIdx in lines.indices) {
             onWake()
-            onScrubPreview(lines[previewLineIdx!!].timeMs)
+            onScrubPreview((lines[previewLineIdx!!].timeMs - state.lyricOffsetMs).coerceAtLeast(0))
         } else if (!userScrolling) {
             onScrubPreview(null)
         }
@@ -735,6 +685,7 @@ private fun LyricsStage(
                         .clip(RoundedCornerShape(14.dp))
                         .clickable {
                             onWake()
+                            userScrolling = false
                             onScrubPreview(null)
                             actions.onSeek((line.timeMs - state.lyricOffsetMs).coerceAtLeast(0))
                         }
@@ -779,7 +730,7 @@ private fun LyricsStage(
 
         // 手动滚动歌词时的淡淡时间指示线与时间胶囊
         if (userScrolling && previewLineIdx != null && previewLineIdx in lines.indices) {
-            val targetMs = lines[previewLineIdx!!].timeMs
+            val targetMs = (lines[previewLineIdx!!].timeMs - state.lyricOffsetMs).coerceAtLeast(0)
             Row(
                 modifier = Modifier.align(Alignment.Center).fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -902,24 +853,5 @@ private fun PlayerProgressBar(
                 fontWeight = FontWeight.Medium,
             )
         }
-    }
-}
-
-@Composable
-private fun PlayerUtilityIcon(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, label, tint = TextSecondary, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.height(2.dp))
-        Text(label, color = TextTertiary, fontSize = 10.sp)
     }
 }

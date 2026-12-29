@@ -33,6 +33,7 @@ class AppState {
     // 导航与页面状态：底部仅 3 个核心页（首页 / 专辑架 / 资料库），搜索收进顶部图标
     var selectedTab by mutableIntStateOf(0) // 0=首页, 1=专辑架, 2=资料库
     var playerExpanded by mutableStateOf(false)
+    var artworkMode by mutableIntStateOf(0)
     var playerMode by mutableIntStateOf(0) // 0=封面, 1=独立黑胶唱片, 2=歌词
     var libraryFilter by mutableIntStateOf(0) // 0=全部,1=喜欢,2=歌单,3=本地,4=离线,5=设备导出
     var libraryQuery by mutableStateOf("")
@@ -216,6 +217,7 @@ class AppState {
             showImportHub -> { showImportHub = false; true }
             showSettings -> { showSettings = false; true }
             showSearch -> { showSearch = false; true }
+            playerExpanded && playerMode == 2 -> { playerMode = artworkMode; true }
             playerExpanded -> { playerExpanded = false; true }
             selectedTab != 0 -> { selectedTab = 0; true }
             else -> false
