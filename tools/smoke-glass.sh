@@ -11,7 +11,7 @@ mkdir -p out/glass
 adb shell wm size 824x1784
 adb shell wm density 320
 adb shell input keyevent 82
-adb shell am force-stop com.google.android.googlesdksetup
+adb shell am force-stop com.google.android.googlesdksetup || true
 adb install "$apk"
 adb logcat -c
 adb shell am start -W -n "$pkg/studio.flow.Main"
@@ -21,16 +21,24 @@ capture(){
     test -s "out/glass/$1.png"
     adb shell pidof "$pkg"
 }
-for attempt in {1..12}; do
-    focus=$(adb shell dumpsys window windows | grep -m1 'mCurrentFocus=' || true)
-    if [[ "$focus" == *googlesdksetup* ]]; then
-        adb shell am force-stop com.google.android.googlesdksetup
-        adb shell am start -W -n "$pkg/studio.flow.Main"
+focused=0
+for attempt in {1..25}; do
+    focus=$(adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' | tr '\n' ' ' || true)
+    echo "attempt=$attempt focus=$focus" | tee -a out/glass/focus.txt
+    if [[ "$focus" == *"$pkg"* && "$focus" != *googlesdksetup* && "$focus" != *Application*Not*Responding* ]]; then
+        focused=1
+        break
     fi
-    if [[ "$focus" == *"$pkg"* ]]; then break; fi
+    if [[ "$focus" == *googlesdksetup* ]]; then
+        adb shell am force-stop com.google.android.googlesdksetup || true
+    fi
+    adb shell input keyevent 82 || true
+    adb shell am start -W -n "$pkg/studio.flow.Main" >/dev/null || true
     sleep 2
 done
-adb shell dumpsys window | grep 'mCurrentFocus=' | grep -F "$pkg"
+adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' | tee -a out/glass/focus.txt
+adb shell pidof "$pkg"
+test "$focused" = 1
 sleep 3
 capture home
 # Compose 3-tab dock @ 824x1784 (320dpi, 1dp=2px): 首页 / 专辑架 / 资料库
