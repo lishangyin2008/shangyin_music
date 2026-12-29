@@ -1,6 +1,6 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
-## [下载 0.14.0 预览版 · 独立安装](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/dev/android-014/downloads/ShangyinMusic-0.14.0-preview1.apk) · [文件页](downloads/ShangyinMusic-0.14.0-preview1.apk)
+## [下载 0.14.2 预览版 · 独立安装](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/dev/android-014/downloads/ShangyinMusic-0.14.2-preview1.apk) · [文件页](downloads/ShangyinMusic-0.14.2-preview1.apk)
 <!-- flow-apk:start -->
 ## [下载安卓安装包 · Flow-0.13.1.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.13.1.apk)
 
@@ -8,15 +8,19 @@ Android 9 及以上　·　8.4 MiB　·　正式签名版　·　[打开文件�
 <!-- SHA-256 440bb0137a8e47b45b1a99694f3f4cf2d4194e7f11c050be19cc1a8d8dc79f9e -->
 <!-- flow-apk:end -->
 
-### 0.14.0-preview1 · 唱片架体验版
+### 0.14.2-preview1 · 导航与设置体验版
 
-[查看九张界面预览](docs/ui/Shelf-014.jpg) · [Android 15 首次使用截图](docs/ui/Shelf-014-Android15.jpg) · [开发与测试记录](docs/HANDOFF.md)
+[设置目录和五个二级页](docs/ui/Settings-0142.jpg) · [测试记录](docs/HANDOFF.md) · [云端构建](https://github.com/lishangyin2008/shangyin_music/actions/runs/52523344957)
 
-**保留原应用，直接安装「ShangyinMusic 预览」。** 预览版 8.4 MiB，Android 9 起，独立存储，原版歌单、账号和设置不会自动带入。临时签名只用于试用，后续预览包可能无法覆盖安装。
+**保留原应用，安装「ShangyinMusic 预览」。** Android 9 起，8.4 MiB，包名 `studio.flow.music.preview0142`。本包使用临时签名，和正式版、0.14.0 预览版分开存储。不会自动带入账号、歌单和设置。若有两个预览图标，可在设置底部的「备份与关于」查看版本号。
 
-打开「唱片架」，点「收藏当前专辑」，再点中央封面抽出黑胶。点右侧「经典」切换陈列或平面。歌单以 CD 盒展示，需先创建或同步歌单。每日磁带从曲库随机选曲。搜索在右上角，设备和下载归入「我的」。
+- 首页或「我的」点右上角人形图标进入设置。在「播放体验」调节音质、歌词和音效。在「文件与设备」可直接选择默认下载音质和格式。
+- 「我的」各分类独立记住浏览位置，搜索列表避开键盘，下载完成保留当前页面。
+- 唱片架保留经典模式。点中央封面抽出黑胶，点右侧视图切换陈列或平面。每日磁带仍从曲库随机选曲。
 
-SHA-256 `ffd3fb69dfee323e13086fc110317b7d5276b367f42722a6a2af614ebfc6b84f`
+SHA-256 `6681e8f33f2b676d12f0b4a9208dbe1fe72f266cfb079aee9d7af7371b90c385`
+
+[上一版 0.14.0-preview1](downloads/ShangyinMusic-0.14.0-preview1.apk) · [唱片架初版预览](docs/ui/Shelf-014.jpg)
 
 ### 正式版安装说明
 

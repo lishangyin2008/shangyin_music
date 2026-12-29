@@ -1,5 +1,10 @@
 # 商隐音乐同步记录
 
+## 0.14.2-preview1 · 交付
+
+- 分支 `dev/android-014`，源码 `8487e62`。[独立安装包](downloads/ShangyinMusic-0.14.2-preview1.apk)，版本码 30，8,832,352 字节。SHA-256 `6681e8f33f2b676d12f0b4a9208dbe1fe72f266cfb079aee9d7af7371b90c385`。
+- [交接、复核路径和待办](docs/HANDOFF.md) · [构建](https://github.com/lishangyin2008/shangyin_music/actions/runs/52523344957)。原正式版及历史预览文件均保留。
+
 ## 0.14.2 · 设置与唱片架检查点
 
 已接续 0f81ba8。全屏五分类目录与二级页，修复默认下载偏好错误打开歌单链接的问题，清空历史前确认，CD 盒细节和陈列抬升过渡。独立包名 preview0142 避免与前一版临时签名冲突。由 feat/v0142-settings-preview 验证后上传。
