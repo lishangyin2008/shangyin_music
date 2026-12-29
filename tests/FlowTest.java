@@ -78,16 +78,16 @@ public final class FlowTest {
         Preview.screen(ui,w,h,1);
         String play=ui.at(ui.coverW-24,ui.deckY+ui.coverH-46);
         check(play.equals("deckPlay"),"deck play button");
-        // 0.5.0 极简顶栏：首页无冗余 ＋ 号，仅保留队列与设置中心
+        // 0.5.0 极简顶栏：首页无冗余 ＋ 号，保留搜索与设置中心
         check(ui.at(w-38,56).equals("settings"),"home top settings");
-        check(ui.at(w-82,56).equals("queue"),"home top queue");
+        check(ui.at(w-86,56).equals("search"),"home search");
         for(Studio.Hit t:ui.hits)check(!t.key.equals("custom")&&!t.key.equals("import"),"home has no redundant plus button");
         float bottom=ui.nav,player=ui.mini;
         for(int i=0;i<4;i++){
             ui.index=i;ui.drag=i%2==0?-.7f:.3f;
             Preview.screen(ui,w,h,1);
             check(ui.nav==bottom&&ui.mini==player&&db.current==0,"stationary dock");
-            for(int j=0;j<4;j++)check(ui.at(22+(j+.5f)*(w-44)/4,ui.nav+24).equals("tab:"+j),"tab");
+            for(int j=0;j<3;j++)check(ui.at(22+(j+.5f)*(w-44)/3,ui.nav+24).equals("tab:"+j),"tab");
         }
         ui.drag=0;
         for(String sheet:Arrays.asList("custom","import","queue","quality","settings","downloads")){
@@ -109,7 +109,7 @@ public final class FlowTest {
         check(ui.at(110,26+90).equals("input"),"search");
         // 资料库保留全站唯一统一 ＋ 入口，打开 2×2 Bento 面板
         ui.player=false;ui.tab=2;Preview.screen(ui,w,h,1);
-        check(ui.at(w-82,56).equals("import"),"library top unified plus");
+        check(ui.at(w-134,56).equals("import"),"library top unified plus");
         ui.sheet="import";Preview.screen(ui,w,h,1);
         HashSet<String> impKeys=new HashSet<>();
         for(Studio.Hit t:ui.hits){
@@ -131,8 +131,8 @@ public final class FlowTest {
             check(ui.nav==h-bottom-70,"dock offset");
             check(ui.at(w/2,top-1).isEmpty(),"system status area");
             check(ui.at(w/2,h-bottom+1).isEmpty(),"system navigation area");
-            for(int i=0;i<4;i++)
-                check(ui.at(22+(i+.5f)*(w-44)/4,ui.nav+24).equals("tab:"+i),"safe tab");
+            for(int i=0;i<3;i++)
+                check(ui.at(22+(i+.5f)*(w-44)/3,ui.nav+24).equals("tab:"+i),"safe tab");
             ui.player=true;ui.draw(brush,w,h,top,bottom);
             float seg=(w-60)/4f;
             check(ui.at(30+seg*3.5f,ui.nav+30).equals("queue"),"player respects navigation inset");

@@ -6,11 +6,11 @@ import static studio.flow.FlowTest.check;
 final class InteractionTest {
     static void run()throws Exception{
         for(int w:new int[]{350,360,384,412,448}){
-            for(int i=0;i<4;i++){
-                float finger=22+(w-44)*(i+.5f)/4;
-                check(Studio.tabAt(finger,w)==i,"finger maps to slot");
+            for(int i=0;i<3;i++){
+                float finger=22+(w-44)*(i+.5f)/3;
+                check(Math.abs(Studio.tabAt(finger,w)-i)<.001f,"finger maps to slot");
             }
-            check(Studio.tabAt(-20,w)==0&&Studio.tabAt(w+20,w)==3,"bounds");
+            check(Studio.tabAt(-20,w)==0&&Studio.tabAt(w+20,w)==2,"bounds");
         }
         check(Studio.expand(.2f,-91,0),"slow upward pull");
         check(!Studio.expand(.8f,91,0),"slow downward pull");

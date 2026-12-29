@@ -100,7 +100,7 @@ final class CollectionView {
     }
     void draw(Studio u,String name,float y,float foot){
         update(u);
-        float height=name.equals("calendar")?523:name.equals("records")?(u.sleeves.isEmpty()?400:side(u)+224+Math.max(u.sleeves.size()>1?81:12,extra())):615;
+        float height=name.equals("calendar")?523:name.equals("records")?(u.sleeves.isEmpty()?400:side(u)+Spring.lerp(u.sleeves.size()>1?253f:184f,224f,pull())+extra()):615;
         u.upper=y-8;u.lower=u.h-foot-12;
         u.sheetMax=Math.max(0,y+height-u.lower);
         u.g.save();u.g.clip(0,u.upper,u.w,Math.max(1,u.lower-u.upper),0);
@@ -175,20 +175,21 @@ final class CollectionView {
     }
     private float pull(){return Spring.clamp(drawer.value,0,1);}
     private float extra(){return (16+Math.max(1,tracks.size())*48)*pull();}
-    private float side(Studio u){return Math.min(262,Math.min(u.w*.56f,Math.max(150,(u.h-u.sheetY-80)*.415f)));}
+    private float side(Studio u){if(u.tab==Navigation.SHELF)return Math.min(262,Math.min(u.w*.56f,Math.max(150,(u.mini-u.top-174)*.53f)));return Math.min(262,Math.min(u.w*.56f,Math.max(150,(u.h-u.sheetY-80)*.415f)));}
     final Spring rack=Spring.fromResponse(0,.36f,1,.002f);
     private boolean browsing;
     private float rackStart,step;
     private int limit;
     void focus(Studio u,int at){
         if(at<0||at>=u.sleeves.size())return;
-        closeDrawer();u.sheetScroll=0;
+        closeDrawer();u.sheetScroll=0;if(u.tab==Navigation.SHELF)u.scroll=0;
         rack.settleCard(at,0);
         if(u.sound.reduceMotion)rack.snap(at);
     }
-    void beginBrowse(Studio u){
-        closeDrawer();u.sheetScroll=0;browsing=true;
-        limit=u.sleeves.size()-1;rackStart=rack.value;step=Math.max(90,u.w*.38f);
+    void beginBrowse(Studio u){beginBrowse(u,u.sleeves.size());}
+    void beginBrowse(Studio u,int count){
+        closeDrawer();u.sheetScroll=0;if(u.tab==Navigation.SHELF)u.scroll=0;browsing=true;
+        limit=count-1;rackStart=rack.value;step=Math.max(90,u.w*.38f);
     }
     void browse(float dx){
         float n=rackStart-dx/step;
@@ -235,6 +236,16 @@ final class CollectionView {
         drawer.setTarget(1);
         if(u.sound.reduceMotion)drawer.snap(1);
     }
+    void classic(Studio u,float y){
+        float bottom=u.mini-8;
+        float height=u.sleeves.isEmpty()?400:side(u)+Spring.lerp(u.sleeves.size()>1?253f:184f,224f,pull())+extra();
+        u.maxScroll=Math.max(0,y+height-bottom);
+        u.scroll=Math.min(u.maxScroll,u.scroll);
+        u.upper=y-8;u.lower=bottom;
+        u.g.save();u.g.clip(0,u.upper,u.w,Math.max(1,bottom-u.upper),0);
+        records(u,y-u.scroll+u.overscrollY);
+        u.g.restore();u.upper=0;u.lower=u.mini;
+    }
     private void records(Studio u,float y){
         float w=u.w;
         u.left("已收藏  /  "+u.sleeves.size()+" 张",24,y+11,12,true,TEXT_SECONDARY,w/2);
@@ -277,11 +288,9 @@ final class CollectionView {
             u.button(22,controls,w*.39f,"收回唱片","sleeve:"+id,false);
             if(!tracks.isEmpty())u.button(w*.39f+32,controls,w*.61f-54,"播放全部 · "+tracks.size(),"album:"+id,true);
         }else{
-            u.button(22,controls,w-44,"抽出黑胶","sleeve:"+id,false);
-            u.center(count>1?"左右滑动浏览专辑，点封套抽出唱片":"向右轻拖封套，抽出唱片",w/2,controls+69,12,false,TEXT_TERTIARY,w-44);
-        }
-        if(amount<=.5f){
-            if(count>1&&controls+98<u.lower){
+            u.center(count>1?"左右滑动浏览专辑，点封面抽出唱片":"点封面抽出唱片",w/2,controls+16,12,false,TEXT_TERTIARY,w-44);
+            float stripTop=controls+42;
+            if(count>1&&stripTop<u.lower){
                 int visible=Math.min(count,(int)((w-40)/48));
                 int start=Math.min(count-visible,Math.max(0,center-visible/2));
                 float x=(w-visible*48)/2;
@@ -291,9 +300,9 @@ final class CollectionView {
                     if(item.art<0&&u.coverHook!=null)u.coverHook.needSong(cover);
                     float left=x+j*48,active=Spring.clamp(1-Math.abs(rack.value-n),0,1);
                     float size=33+6*active;
-                    g.art(item.art,left+24-size/2,controls+119-size/2,size,size,6);
-                    if(active>0)g.edge(left+3,controls+98,42,42,8,1.2f,Spring.withAlpha(u.accent(),active));
-                    u.hit(left,controls+95,48,48,"focusAlbum:"+n,"定位 "+item.album);
+                    g.art(item.art,left+24-size/2,stripTop+24-size/2,size,size,6);
+                    if(active>0)g.edge(left+3,stripTop+3,42,42,8,1.2f,Spring.withAlpha(u.accent(),active));
+                    u.hit(left,stripTop,48,48,"focusAlbum:"+n,"定位 "+item.album);
                 }
             }
             return;

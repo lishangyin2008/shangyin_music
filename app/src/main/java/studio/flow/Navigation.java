@@ -5,51 +5,55 @@ import static studio.flow.Icons.*;
 /** Shared dimensions for drawing, hit testing and drag interpolation. */
 final class Navigation {
     static final float INSET=22;
-    static final int COUNT=4;
+    static final int COUNT=3;
     static float barTop(float h,float foot){return h-foot-70;}
     static float miniTop(float nav){return nav-71;}
     static float span(float w){return Math.max(1,w-2*INSET)/COUNT;}
     static float tabAt(float x,float width){
-        return Spring.clamp((x-INSET)/span(width)-.5f,0,3);
+        return Spring.clamp((x-INSET)/span(width)-.5f,0,COUNT-1);
     }
-    static void header(Studio u,String name, boolean main) {
-        float y = u.top + 30;
-        int acc = u.accent();
-        if (main) {
-            u.wave(20, y, acc);
-            u.left(Studio.BRAND, 48, y, 20.5f, true, Theme.TEXT_PRIMARY, u.w - 160);
-        } else {
-            u.left(name, 22, y, 28, true, Theme.TEXT_PRIMARY, u.w - 140);
+    // Existing search, library and device route ids are used by import and playlist flows.
+    static final int HOME_PAGE=0, SEARCH=1, MINE=2, DEVICES=3, SHELF=4;
+    private final float[] positions=new float[5];
+    private int previous=HOME_PAGE;
+    int slot(int page){
+        if(page==SEARCH)page=previous;
+        return page==HOME_PAGE?0:page==SHELF?1:2;
+    }
+    void go(Studio u,int page){
+        if(page==u.tab)return;
+        positions[u.tab]=Math.max(0,u.scroll);
+        if(page==SEARCH)previous=u.tab;
+        u.tab=page;
+        u.scroll=page==SEARCH?0:positions[page];
+        u.overscrollY=0;
+    }
+    void back(Studio u){
+        go(u,u.tab==SEARCH?previous:u.tab==DEVICES?MINE:HOME_PAGE);
+    }
+    static void header(Studio u,String name,boolean main){
+        float y=u.top+30;
+        if(main){
+            u.wave(20,y,u.accent());
+            u.left(Studio.BRAND,48,y,20.5f,true,Theme.TEXT_PRIMARY,u.w-174);
+        }else u.left(name,22,y,28,true,Theme.TEXT_PRIMARY,u.w-174);
+        if(u.tab==SEARCH||u.tab==DEVICES){
+            action(u,u.w-38,y,X,"back","返回");
+            return;
         }
-
-        // 右侧最边：统一的账号 / 设置中心入口（全部 4 页一致）
-        float sx = u.w - 38;
-        float ss = u.pressFactor("settings");
-        u.g.save(); u.g.scale(ss, ss, sx, y);
-        u.round(sx, y, 36);
-        u.icon(USER, sx, y, 17, 1.75f, u.accountActive ? acc : Theme.TEXT_PRIMARY);
-        if (u.accountActive) u.g.fill(sx + 10, y - 12, 6.5f, 6.5f, 3.25f, Theme.SUCCESS);
+        action(u,u.w-86,y,FIND,"search","搜索音乐");
+        if(u.tab==SHELF)action(u,u.w-38,y,MORE,"shelfTools","唱片架选项");
+        else {
+            action(u,u.w-38,y,USER,"settings","设置与账号");
+            if(u.accountActive)u.g.fill(u.w-28,y-12,6,6,3,Theme.SUCCESS);
+        }
+        if(u.tab==MINE)action(u,u.w-134,y,PLUS,"import","添加与导入");
+    }
+    private static void action(Studio u,float x,float y,String path,String key,String label){
+        float s=u.pressFactor(key);
+        u.g.save();u.g.scale(s,s,x,y);
+        u.icon(path,x,y,22,1.85f,Theme.TEXT_PRIMARY);
         u.g.restore();
-        u.hit(sx - 22, y - 24, 44, 48, "settings", "设置与账号");
-
-        // 首页：队列按钮；资料库：统一 ＋ 按钮（去掉第 3 个拥挤圆钮，唱片架和日历收敛到资料库与首页）
-        if (main) {
-            float qx = u.w - 82;
-            float qs = u.pressFactor("queue");
-            u.g.save(); u.g.scale(qs, qs, qx, y);
-            u.round(qx, y, 36);
-            u.icon(LIST, qx, y, 17, 1.8f, Theme.TEXT_PRIMARY);
-            u.g.restore();
-            u.hit(qx - 22, y - 24, 44, 48, "queue", "播放队列");
-        } else if (u.tab == 2) {
-            float px = u.w - 82;
-            float ps = u.pressFactor("import");
-            u.g.save(); u.g.scale(ps, ps, px, y);
-            u.round(px, y, 36);
-            u.icon(PLUS, px, y, 18, 2.0f, Theme.TEXT_PRIMARY);
-            u.g.restore();
-            u.hit(px - 22, y - 24, 44, 48, "import", "添加与导入");
-        }
+        u.hit(x-24,y-24,48,48,key,label);
     }
-
 }

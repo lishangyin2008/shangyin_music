@@ -63,6 +63,7 @@ public final class Main extends Activity {
             ui=new Studio(lib);ui.sound=media.rack.profile;
             ui.playlistPlatform=Math.max(0,Math.min(3,media.rack.sp.getInt("playlistPlatform",0)));
             ui.foldedPlaylists=media.rack.sp.getInt("foldedPlaylists",0)&63;
+            for(int i=0;i<2;i++)ui.shelf.modes[i]=Math.max(0,Math.min(2,media.rack.sp.getInt("shelf.mode."+i,0)));
             MotionEditor.load(ui,media.rack.sp);
             ui.folderId=media.rack.sp.getString("quickFolder","");
             BookmarkStore.load(media.rack.sp,ui.bookmarks);
@@ -376,8 +377,10 @@ public final class Main extends Activity {
         if(field!=null)endInput();
         else if(!ui.sheet.isEmpty())showSheet("");
         else if(ui.player)ui.player=false;
-        else if(ui.tab==1&&!ui.query.isEmpty()){clearSearch();}
-        else if(ui.tab!=0){ui.tab=0;ui.scroll=0;}
+        else if(ui.tab!=0){
+            if(ui.tab==Navigation.SEARCH)clearSearch();
+            ui.navigation.back(ui);
+        }
         else{finish();return;}
         if(canvas!=null)canvas.syncTargets();
     }
@@ -397,7 +400,9 @@ public final class Main extends Activity {
     }
     private void scheduleOnlineSearch(){
         main.removeCallbacks(searchDebounce);
-        if(ui==null||ui.query.trim().isEmpty()||media==null||media.offline()){
+        searchGen.incrementAndGet();
+        if(ui!=null){ui.onlineResults.clear();ui.artistResults.clear();}
+        if(ui==null||ui.source==Library.LOCAL||ui.query.trim().isEmpty()||media==null||media.offline()){
             searchGen.incrementAndGet();
             if(ui!=null){ui.onlineResults.clear();ui.artistResults.clear();ui.onlineStatus="";}
             if(canvas!=null)canvas.invalidate();
@@ -410,7 +415,7 @@ public final class Main extends Activity {
         if(media==null||media.offline())return;
         if(ui==null||isDestroyed())return;
         final String q=ui.query.trim();
-        if(q.isEmpty())return;
+        if(q.isEmpty()||ui.source==Library.LOCAL)return;
         final int gen=searchGen.incrementAndGet();
         AuthManager am=AuthManager.get(this);
         final String nCookie=am.cookie(OnlineTrack.Platform.NETEASE);
@@ -611,6 +616,7 @@ public final class Main extends Activity {
         for(int i=0;i<lib.songs.size()&&!saved.isEmpty();i++){
             if(saved.remove(CollectionView.key(lib.songs.get(i))))ui.sleeves.add(i);
         }
+        ui.shelf.sortAlbums(ui);
     }
     private void askUsb(){
         if(media.usb.enabled){media.usb.enable(false);return;}
@@ -833,11 +839,39 @@ public final class Main extends Activity {
                 if(ui.feed.size()<=3)loadExternalPlaylists(true);
                 else Collections.rotate(ui.feed,-3);
                 break;
-            case "records":rebuildRecords();showSheet("records");break;
+            case "records":
+                rebuildRecords();ui.shelf.change(ui,0);ui.navigation.go(ui,Navigation.SHELF);showSheet("");break;
+            case "search":ui.navigation.go(ui,Navigation.SEARCH);input();break;
+            case "devices":ui.navigation.go(ui,Navigation.DEVICES);break;
+            case "shelfMode":case "shelfTools":case "shelfFilter":showSheet(key);break;
+            case "section":ui.shelf.change(ui,value);break;
+            case "shelfGroup":
+                if(ui.shelf.category==0){ui.shelf.sort=value;rebuildRecords();}
+                else ui.shelf.filter=value;
+                ui.shelf.rack(ui).rack.snap(0);ui.scroll=0;showSheet("");break;
+            case "shelfView":
+                ui.shelf.setMode(ui,value);
+                sp.edit().putInt("shelf.mode."+ui.shelf.category,value).apply();showSheet("");break;
+            case "shelfCenter":ui.shelf.rack(ui).focus(ui,value);break;
+            case "shelfPick":{
+                if(value<0||value>=ui.shelf.count(ui))break;
+                ui.shelf.select(ui,value);
+                if(ui.shelf.category==0){
+                    ui.collection.closeDrawer();ui.collection.openSleeve(ui,ui.sleeves.get(value));
+                    showSheet("records");
+                }else act(ui.shelf.action(ui,value));
+                break;
+            }
+            case "dailySong":openQueue(value,ui.shelf.daily);break;
             case "saveAlbum":
                 ui.albums.add(CollectionView.key(lib.now()));
                 sp.edit().putStringSet("albums",new HashSet<>(ui.albums)).apply();
-                rebuildRecords();showSheet("records");break;
+                rebuildRecords();
+                if(ui.tab==Navigation.SHELF&&!ui.player){
+                    ui.shelf.change(ui,0);ui.shelf.select(ui,Math.max(0,ui.sleeves.indexOf(lib.current)));
+                    ui.scroll=0;showSheet("");
+                }else showSheet("records");
+                break;
             case "unAlbum":
                 if(value>=0&&value<lib.songs.size()){
                     ui.albums.remove(CollectionView.key(lib.songs.get(value)));
@@ -892,7 +926,13 @@ public final class Main extends Activity {
                     }).create());break;
             }
             case "dismiss": ui.pendingPickSongIdx=-1;showSheet("");break;
-            case "tab": ui.pendingPickSongIdx=-1;ui.tab=value;ui.scroll=0;break;
+            case "tab":
+                ui.pendingPickSongIdx=-1;
+                if(ui.tab==Navigation.SEARCH)clearSearch();
+                if(value==1&&ui.tab!=Navigation.SEARCH&&ui.tab!=Navigation.SHELF)rebuildRecords();
+                ui.navigation.go(ui,value==1?Navigation.SHELF:value);
+                if(value==1&&ui.sleeves.isEmpty()&&!ui.albums.isEmpty())rebuildRecords();
+                break;
             case "full":ui.player=true;break;
             case "back":handleBack();break;
             case "all":ui.tab=2;ui.filter=0;ui.scroll=0;break;
@@ -1232,7 +1272,7 @@ public final class Main extends Activity {
             case "mode":
                 lib.mode=(lib.mode+1)%3;media.store();if(media.ready&&!media.switching){media.handoff.cancel();media.handoff.preload();}
                 notice(new String[]{"列表循环","单曲循环","随机播放"}[lib.mode]);break;
-            case "source":ui.source=value;ui.scroll=0;break;
+            case "source":ui.source=value;ui.scroll=0;scheduleOnlineSearch();break;
             case "filter":if(value==4)rebuildOffline();ui.filter=value;ui.scroll=0;break;
             case "card":
                 if(value>=0&&value<lib.deck.size())canvas.jumpCard(value);break;

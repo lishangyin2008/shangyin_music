@@ -1,0 +1,298 @@
+package studio.flow;
+
+import java.util.*;
+import java.time.LocalDate;
+import studio.flow.Library.Song;
+import studio.flow.Library.Playlist;
+import studio.flow.provider.RemotePlaylist;
+import static studio.flow.Theme.*;
+import static studio.flow.Icons.*;
+
+/** Browsing state for the top-level shelf. CollectionView owns the original LP mechanics. */
+final class ShelfPage {
+    private static final int GOLD=0xffd8c5a6, INK=0xfff4f0e9, MUTED=0xff94a4bb;
+    private static final String[] SECTIONS={"专辑","歌单","每日推荐"};
+    static final String[] MODES={"经典","陈列","平面"};
+    private static final String[] FILTERS={"全部歌单","自建","收藏","网易云","QQ 音乐"};
+    private static final String[] SORT={"收藏专辑","按歌手","按专辑名"};
+    int category,filter,sort;
+    final int[] modes={0,0};
+    private final int[] selection={0,0};
+    private final float[] offsets=new float[3];
+    final CollectionView cdRack=new CollectionView();
+    final ArrayList<Integer> daily=new ArrayList<>();
+    private long day=Long.MIN_VALUE,revision=-1;
+    private int count;
+    private final int[] groups=new int[6];
+    private int group,index;
+    CollectionView rack(Studio u){return category==1?cdRack:u.collection;}
+    int mode(){return category==2?-1:modes[category];}
+    int count(Studio u){return category==0?u.sleeves.size():count;}
+    boolean onRack(Studio u){return u.tab==Navigation.SHELF&&category!=2&&mode()!=2;}
+    void change(Studio u,int next){
+        if(category==next)return;
+        offsets[category]=u.scroll;
+        category=next;u.scroll=offsets[next];
+    }
+    void select(Studio u,int pos){
+        selection[category]=pos;
+        rack(u).rack.snap(pos);
+    }
+    void setMode(Studio u,int next){
+        if(category==2)return;
+        CollectionView r=rack(u);
+        if(mode()!=2)selection[category]=Math.max(0,Math.round(r.rack.target));
+        r.closeDrawer();
+        modes[category]=next;
+        r.rack.snap(selection[category]);
+        u.scroll=next==2?(selection[category]/columns(u))*stride(u):0;
+    }
+    void sortAlbums(Studio u){
+        if(sort==0)return;
+        u.sleeves.sort(Comparator.comparing(i->{
+            Song s=u.lib.songs.get(i);
+            return sort==1?s.artist:s.album;
+        }));
+    }
+    private static int columns(Studio u){return Math.max(2,Math.min(5,(int)((u.w-28)/102)));}
+    private static float stride(Studio u){return (u.w-28)/columns(u)+30;}
+    private void refresh(Studio u){
+        count=0;
+        for(int i=0;i<6;i++){
+            boolean include=filter==0||filter==1&&(i==0||i==1||i==3)||filter==2&&(i==2||i==4||i==5)
+                ||filter==3&&(i==1||i==2)||filter==4&&(i==3||i==4);
+            groups[i]=include?u.groupCount(i):0;
+            count+=groups[i];
+        }
+    }
+    private void locate(int pos){
+        index=pos;group=0;
+        while(group<5&&index>=groups[group])index-=groups[group++];
+    }
+    private String name(Studio u,int pos){
+        if(category==0){
+            Song s=u.lib.songs.get(u.sleeves.get(pos));return s.album.isEmpty()?s.name:s.album;
+        }
+        locate(pos);
+        return group==0?u.lib.playlists.get(index).name:u.groupLists(group).get(index).name;
+    }
+    String action(Studio u,int pos){
+        if(category==0)return "sleeve:"+u.sleeves.get(pos);
+        locate(pos);
+        return group==0?"pl:"+u.lib.playlists.get(index).id:"extPl:"+Studio.GROUP_KEYS[group]+":"+index;
+    }
+    private void art(Studio u,int pos,float x,float y,float a){
+        Brush g=u.g;int id=-1;String url="";
+        if(category==0)id=u.sleeves.get(pos);
+        else{
+            locate(pos);
+            if(group==0){
+                Playlist p=u.lib.playlists.get(index);
+                if(!p.songIds.isEmpty())id=p.songIds.get(0);
+            }else url=u.groupLists(group).get(index).coverUrl;
+        }
+        if(id>=0&&id<u.lib.songs.size()){
+            Song s=u.lib.songs.get(id);
+            if(s.art<0&&u.coverHook!=null)u.coverHook.needSong(id);
+            g.art(s.art,x,y,a,a,4);
+        }else g.remoteArt(url,x,y,a,a,4,0xff404d66,0xff192130,MUSIC);
+        if(category==1){
+            g.gradientDiag(x,y,a,a,4,0x35ffffff,0x05000000);
+            g.fill(x,y,a*.066f,a,2,0x88090e16);
+            g.fill(x+a*.066f,y,1,a,0,0x6affffff);
+            g.edgeDiag(x,y,a,a,4,1,0xaaffffff,0x3cffffff);
+        }
+    }
+    private void mediaIcon(Brush g,int i,float x,float y,int c){
+        if(i==2){
+            g.edge(x-10,y-7,20,14,3,1.5f,c);
+            g.edge(x-6,y-3,12,5,2.5f,1,c);
+            for(int j:new int[]{-4,4})g.fill(x+j-1.4f,y-2,2.8f,2.8f,1.4f,c);
+            g.fill(x-5,y+4,10,1,0,c);
+        }else{
+            g.edge(x-9,y-9,18,18,9,1.4f,c);
+            if(i==0)g.edge(x-6,y-6,12,12,6,1,c);
+            g.edge(x-2.6f,y-2.6f,5.2f,5.2f,2.6f,1.5f,c);
+        }
+    }
+    void draw(Studio u){
+        u.header("唱片架",false);
+        float y=u.top+85,w=u.w;
+        for(int i=0;i<3;i++){
+            float x=20+(w-40)*i*.30f,span=(w-40)*(i==2?.4f:.30f);
+            boolean active=i==category;
+            mediaIcon(u.g,i,x+11,y,active?GOLD:MUTED);
+            u.left(SECTIONS[i],x+29,y,w<360?14:16,active,active?INK:MUTED,span-29);
+            if(active)u.g.fill(x+1,y+20,30,2.5f,1.25f,GOLD);
+            u.hit(x-4,y-23,span,48,"section:"+i,SECTIONS[i]);
+        }
+        y+=52;
+        if(category==2){tape(u,y);return;}
+        if(category==1)refresh(u);
+        int n=count(u);
+        String label=category==0?SORT[sort]:FILTERS[filter];
+        u.left(label,22,y,13,false,MUTED,w/2-40);
+        u.icon(DOWN,92,y,14,1.6f,MUTED);
+        u.hit(16,y-23,w/2-16,46,"shelfFilter",label);
+        u.right(MODES[mode()],w-46,y,13,false,MUTED,68);
+        miniature(u.g,mode(),w-39,y-9,18,MUTED);
+        u.hit(w-110,y-23,98,46,"shelfMode","切换展示模式");
+        y+=33;
+        if(category==0&&mode()==0){u.collection.classic(u,y);return;}
+        if(n==0){
+            u.maxScroll=u.scroll=0;
+            float mid=y+Math.max(42,(u.mini-y)*.4f);
+            u.center(category==0?"还没有收藏专辑":"这个分组还没有歌单",w/2,mid,17,true,INK,w-40);
+            u.button(42,mid+32,w-84,category==0?"收藏当前专辑":"管理歌单",category==0?"saveAlbum":"moreLists",false);
+            return;
+        }
+        u.upper=y-6;u.lower=u.mini-8;
+        u.g.save();u.g.clip(0,u.upper,w,Math.max(1,u.lower-u.upper),0);
+        if(mode()==2)grid(u,n,y);
+        else display(u,n,y);
+        u.g.restore();u.upper=0;u.lower=u.mini;
+    }
+    private void grid(Studio u,int n,float y){
+        int cols=columns(u);float cell=(u.w-28)/cols,a=cell-12,step=stride(u);
+        u.maxScroll=Math.max(0,y+((n+cols-1)/cols)*step-u.lower+10);
+        u.scroll=Math.min(u.maxScroll,u.scroll);
+        float start=y-u.scroll+u.overscrollY;
+        for(int i=(int)(u.scroll/step)*cols;i<n;i++){
+            float x=20+(i%cols)*cell,t=start+(i/cols)*step;
+            if(t>=u.lower)break;
+            art(u,i,x,t,a);
+            String label=name(u,i);
+            u.left(label,x,t+a+17,12,false,i==selection[category]?GOLD:INK,a);
+            u.hit(x,t,a,a+30,"shelfPick:"+i,label);
+        }
+    }
+    private void display(Studio u,int n,float y){
+        CollectionView r=rack(u);
+        if(r.rack.target>=n)r.rack.snap(n-1);
+        float at=r.rack.value,w=u.w;
+        int selected=Math.max(0,Math.min(n-1,Math.round(at)));
+        boolean dense=mode()==1;
+        float a=Math.min(w*(dense?.42f:.57f),238),rise=dense?48:22;
+        u.maxScroll=Math.max(0,y+a+rise+149-u.lower);
+        u.scroll=Math.min(u.maxScroll,u.scroll);
+        y+=30-u.scroll+u.overscrollY;
+        float base=y+rise+a;
+        Brush g=u.g;
+        g.glow(w/2,base-a*.46f,w*.70f,0x333d577a);
+        g.gradient(10,base+3,w-20,10,3,0x28ffffff,0x00182531);
+        for(int distance=dense?12:3;distance>=0;distance--){
+            int left=selected-distance,right=selected+distance;
+            if(left>=0)box(u,left,at,a,base,rise,dense,selected);
+            if(right<n&&left!=right)box(u,right,at,a,base,rise,dense,selected);
+        }
+        u.center(name(u,selected),w/2,base+42,20,true,INK,w-42);
+        String detail;
+        if(category==0)detail=u.lib.songs.get(u.sleeves.get(selected)).artist;
+        else{
+            locate(selected);
+            if(group==0)detail="自建 · "+u.lib.playlists.get(index).songIds.size()+" 首";
+            else{
+                RemotePlaylist p=u.groupLists(group).get(index);
+                detail=p.platform.label+(p.trackCount>0?" · "+p.trackCount+" 首":"");
+            }
+        }
+        u.center(detail,w/2,base+70,13,false,MUTED,w-44);
+        u.center((selected+1)+" / "+n,w/2,base+102,12,false,GOLD,w-44);
+    }
+    private void box(Studio u,int pos,float at,float a,float base,float rise,boolean dense,int selected){
+        float d=pos-at,f=Math.min(1,Math.abs(d)),spine=dense?24:a*.45f;
+        float x=u.w/2+Spring.clamp(d,-1,1)*(a/2+spine/2+5)+(d-Spring.clamp(d,-1,1))*(spine+3);
+        float width=Spring.lerp(a,spine,f),h=a*(1-.12f*f),top=base-h-rise*(1-f);
+        x-=width/2;
+        if(x>=u.w||x+width<0)return;
+        Brush g=u.g;
+        g.fill(x-2,top-2,width+4,h+5,3,0xff283341);
+        g.save();g.clip(x,top,width,h,2);
+        art(u,pos,x+(width-h)/2,top,h);
+        g.fill(x,top,width,h,1,Spring.withAlpha(0xff091221,f*(dense?.72f:.3f)));
+        if(dense&&f>.8f){
+            String s=name(u,pos);
+            for(int i=0;i<Math.min(8,s.length())&&i*15<h-26;i++)
+                u.center(s.substring(i,i+1),x+width/2,top+17+i*15,11,false,INK,width-3);
+        }
+        g.restore();
+        g.edgeDiag(x,top,width,h,2,1,0x70ffffff,0x12ffffff);
+        u.hit(x,top,width,h,(pos==selected?"shelfPick:":"shelfCenter:")+pos,name(u,pos));
+    }
+    private void tape(Studio u,float y){
+        long today=LocalDate.now().toEpochDay();
+        if(day!=today||revision!=u.lib.revision){
+            day=today;revision=u.lib.revision;daily.clear();
+            for(int i=0;i<u.lib.songs.size();i++)if(u.lib.songs.get(i).playable())daily.add(i);
+            Collections.shuffle(daily,new Random(day));
+            if(daily.size()>15)daily.subList(15,daily.size()).clear();
+        }
+        float w=u.w-60,h=w*.60f;
+        u.maxScroll=Math.max(0,y+h+100+daily.size()*66-u.mini+24);
+        u.scroll=Math.min(u.scroll,u.maxScroll);
+        u.upper=y-14;
+        Brush g=u.g;g.save();g.clip(0,u.upper,u.w,Math.max(1,u.mini-u.upper),0);
+        y-=u.scroll-u.overscrollY;
+        if(y+h>u.upper){
+            g.gradientDiag(30,y,w,h,12,0xff424d5b,0xff17202d);
+            g.edgeDiag(30,y,w,h,12,1,0x88ffffff,0x28ffffff);
+            g.gradient(42,y+12,w-24,h*.66f,6,0xffefe2ca,0xffcfaf86);
+            u.left("每日推荐",54,y+32,16,true,0xff263143,w-120);
+            u.right("SIDE A",u.w-54,y+32,11,true,0xff263143,70);
+            g.fill(42,y+h*.55f,w-24,5,0,0xff9d5548);
+            g.fill(42,y+h*.55f+7,w-24,4,0,0xff925b47);
+            g.fill(30+w*.17f,y+h*.34f,w*.66f,h*.30f,h*.15f,0xff151e28);
+            for(float k:new float[]{.27f,.73f}){
+                float cx=30+w*k,cy=y+h*.49f;
+                g.edge(cx-14,cy-14,28,28,14,3,INK);
+                for(int i=0;i<6;i++){g.save();g.rotate(i*60,cx,cy);g.fill(cx-2,cy-12,4,5,1,INK);g.restore();}
+            }
+            g.edge(30+w*.22f,y+h*.81f,w*.56f,h*.15f,7,1,0x55ffffff);
+            for(float k:new float[]{.3f,.7f})g.fill(30+w*k-4,y+h*.885f-4,8,8,4,0xff0e1219);
+        }
+        y+=h+32;
+        u.left("今日随机选曲 · "+daily.size()+" 首",22,y,14,true,INK,w-90);
+        if(!daily.isEmpty()){
+            u.right("播放全部",u.w-22,y,14,true,GOLD,92);
+            u.hit(u.w-116,y-22,104,44,"dailySong:"+daily.get(0),"播放全部");
+        }
+        y+=28;
+        for(int id:daily){if(y>=u.mini)break;u.row(id,y,"dailySong",false);y+=66;}
+        g.restore();u.upper=0;
+    }
+    boolean isPanel(String name){return name.equals("shelfTools")||name.equals("shelfMode")||name.equals("shelfFilter");}
+    String title(String name){return name.equals("shelfMode")?"展示模式":name.equals("shelfFilter")?(category==0?"专辑排序":"歌单分组"):"唱片架";}
+    float panelHeight(String name){return name.equals("shelfMode")?218:name.equals("shelfFilter")&&category==1?354:258;}
+    private void miniature(Brush g,int m,float x,float y,float size,int c){
+        float a=size/18;
+        if(m==0){
+            g.edge(x+4*a,y+4*a,10*a,10*a,a,a,c);
+            for(int k=0;k<2;k++)g.fill(x+k*16*a,y+6*a,2*a,6*a,a,c);
+        }else if(m==1){
+            for(int k=0;k<5;k++)g.fill(x+1+a*k*3.5f,y+(k==2?1:5)*a,2*a,(k==2?15:11)*a,a/2,c);
+        }else for(int k=0;k<4;k++)g.fill(x+(k%2)*9*a,y+(k/2)*9*a,7*a,7*a,a,c);
+    }
+    void panel(Studio u,String name,float y,float foot){
+        u.sheetMax=0;
+        if(name.equals("shelfMode")){
+            float cell=(u.w-36)/3;
+            for(int i=0;i<3;i++){
+                float x=18+i*cell;
+                boolean active=i==mode();
+                u.g.fill(x+4,y,cell-8,98,16,active?0x33d8c5a6:0x0fffffff);
+                miniature(u.g,i,x+cell/2-20,y+14,40,active?GOLD:MUTED);
+                if(active)u.icon(CHECK,x+cell-20,y+16,13,2,GOLD);
+                u.center(MODES[i],x+cell/2,y+75,14,active,active?GOLD:INK,cell);
+                u.hit(x+4,y,cell-8,98,"shelfView:"+i,MODES[i]);
+            }
+            return;
+        }
+        boolean tools=name.equals("shelfTools");
+        String[] names=tools?new String[]{"收藏当前专辑","管理歌单","播放队列"}:category==0?SORT:FILTERS;
+        String[] keys={"saveAlbum","moreLists","queue"};
+        for(int i=0;i<names.length;i++){
+            boolean selected=!tools&&(category==0?sort:filter)==i;
+            u.settingsRow(20,y+i*50,u.w-40,names[i],selected?"已选":"",tools?keys[i]:"shelfGroup:"+i,i<names.length-1,tools);
+        }
+    }
+}

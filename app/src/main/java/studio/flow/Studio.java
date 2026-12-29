@@ -24,7 +24,7 @@ final class Studio {
     static final int WHITE = Theme.TEXT_PRIMARY, SECOND = Theme.TEXT_SECONDARY,
         BLUE = 0xffe4e9f2, ROSE = Theme.DANGER, GREEN = Theme.SUCCESS;
     static final String BRAND = "ShangyinMusic";
-    static final String[] TABS = {"首页", "搜索", "资料库", "设备"};
+    static final String[] TABS = {"首页", "唱片架", "我的"};
     static final int[] SKY = Theme.AMBIENT;
     static final int[] GLOW = Theme.COVER_GLOW;
     static int artIndex(Song s) { return s.art < 0 ? Math.abs(s.name.hashCode() % 4) : s.art; }
@@ -39,6 +39,9 @@ final class Studio {
     }
 
     final ArrayList<Hit> hits = new ArrayList<>();
+    final Navigation navigation=new Navigation();
+    final ShelfPage shelf=new ShelfPage();
+    int navSlot(){return navigation.slot(tab);}
     int tab, index, filter, position, length, source;
     boolean playing, player, editing, accountActive;
     boolean neteaseBound, qqBound, extLoading, extTracksLoading, extRetry;
@@ -115,8 +118,8 @@ final class Studio {
         if(t>0)icon(PAUSE,x,y,size,0,Spring.withAlpha(Theme.TEXT_PRIMARY,t));
         if(turn>.01f)g.restore();
     }
-    private static final String[] NAV_ICONS={HOME,FIND,LIB,DEVICE};
-    private static final String[] NAV_KEYS={"tab:0","tab:1","tab:2","tab:3"};
+    private static final String[] NAV_ICONS={HOME,LIB,USER};
+    private static final String[] NAV_KEYS={"tab:0","tab:1","tab:2"};
     private static final String[] MINI_LABELS={"喜欢","播放或暂停","下一首"};
     static float tabAt(float x,float width){return Navigation.tabAt(x,width);}
     static boolean expand(float progress,float dy,float vy){
@@ -144,7 +147,7 @@ final class Studio {
     float resolvedPlayer() { return Spring.clamp(rawPlayer(), 0f, 1.06f); }
     float resolvedSheet() { return sheetOpen < 0f ? (sheet.isEmpty() ? 0f : 1f) : Spring.clamp(sheetOpen, 0f, 1.06f); }
     String activeSheet() { return !sheet.isEmpty() ? sheet : renderSheet; }
-    float resolvedTabPill() { return tabPill <= -.5f ? tab : Spring.clamp(tabPill, -0.2f, 3.2f); }
+    float resolvedTabPill() { return tabPill <= -.5f ? navSlot() : Spring.clamp(tabPill, -0.2f, 2.2f); }
     float resolvedFilterPill() { return filterPill < 0f ? filter : Spring.clamp(filterPill, -0.2f, 4.2f); }
     float resolvedCoverBreath() { return coverBreath < 0f ? (playing ? 1f : 0.94f) : Spring.clamp(coverBreath, 0.84f, 1.06f); }
     float resolvedToastAlpha() { return toastAlpha < 0f ? (status.isEmpty() ? 0f : 1f) : Spring.clamp(toastAlpha, 0f, 1f); }
@@ -255,7 +258,7 @@ final class Studio {
         nav = Navigation.barTop(h,foot); mini = Navigation.miniTop(nav);
         int n = lib.deck.size();
         int tone = artIndex(lib.now());
-        int bgTop = tab == 0 ? blendedSky(tone) : Theme.BG_VOID;
+        int bgTop = tab == 0 ? blendedSky(tone) : tab==Navigation.SHELF?0xff111927:Theme.BG_VOID;
         int bgGlow = blendedGlow(tone);
 
         surface=homeFx;
@@ -286,6 +289,7 @@ final class Studio {
             lower=mini;
             if (tab == 0) home();
             else if (tab == 3) devices();
+            else if(tab==Navigation.SHELF)shelf.draw(this);
             else browse();
             g.restore();
             lower=h;
@@ -552,7 +556,7 @@ final class Studio {
         float speed=sound.reduceMotion?0:Spring.clamp(tabStretch,-14,14);
         float lift=sound.reduceMotion?0:Spring.clamp(tabLift,0,1);
         float stretch=Math.abs(speed)*1.5f;
-        float px=Navigation.INSET+span*Spring.clamp(pillPos,0,3);
+        float px=Navigation.INSET+span*Spring.clamp(pillPos,0,Navigation.COUNT-1);
         float l=Math.max(17,px-4*lift-stretch*.5f-speed*.38f);
         float r=Math.min(w-17,px+span+4*lift+stretch*.5f-speed*.38f);
         float py=nav+5-3*lift+stretch*.06f,ph=52+4*lift-stretch*.12f;
@@ -561,7 +565,7 @@ final class Studio {
         g.glow((l+r)/2+speed*2,py-5,span*.66f,Spring.withAlpha(0xffffffff,.14f+.26f*lift));
         g.restore();
         liquidCapsule(l,py,r-l,ph,ph/2);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < Navigation.COUNT; i++) {
             float x = Navigation.INSET + span * (i + .5f);
             float activeAmt = Math.max(0f, 1f - Math.abs(pillPos - i));
             int c = Spring.lerpColor(Theme.TEXT_TERTIARY, activeAmt > 0.5f ? acc : Theme.TEXT_PRIMARY, activeAmt);
@@ -851,8 +855,8 @@ final class Studio {
     private static final int[] GROUP_ORDER={5,0,1,2,3,4};
     private static final String[] PLATFORMS={"全部","本机","网易云","QQ 音乐"};
     private static final String[] GROUPS={"本机 · 自建","网易云 · 我创建","网易云 · 我收藏","QQ 音乐 · 我创建","QQ 音乐 · 我收藏","本机 · 收藏的歌单"};
-    private static final String[] GROUP_KEYS={"","nc","ns","qq","qs","saved"};
-    private List<RemotePlaylist> groupLists(int group){
+    static final String[] GROUP_KEYS={"","nc","ns","qq","qs","saved"};
+    List<RemotePlaylist> groupLists(int group){
         switch(group){
             case 1:return neteaseCreated;
             case 2:return neteaseSubscribed;
@@ -862,7 +866,7 @@ final class Studio {
         }
     }
     private boolean bound(int group){return group==0||group==5||(group<=2?neteaseBound:qqBound);}
-    private int groupCount(int group){
+    int groupCount(int group){
         if(group==0)return lib.playlists.size();
         return bound(group)?groupLists(group).size():0;
     }
@@ -965,7 +969,7 @@ final class Studio {
     }
 
     void browse() {
-        header(TABS[tab], false);
+        header(tab==1?"搜索":"我的", false);
         float y = top + 68;
         if (tab == 1) {
             glass(20, y, w - 40, 46, 23, 0x20ffffff, 0x12ffffff, false);
@@ -985,6 +989,17 @@ final class Studio {
                 hit(x, y - 2, step, 38, "source:" + masks[i], labels[i]);
             }
             y += 50;
+            if(query.trim().isEmpty()){
+                maxScroll=0;
+                if(!lib.history.isEmpty()){
+                    left("最近播放",22,y+8,16,true,Theme.TEXT_PRIMARY,w-44);
+                    for(int i=0;i<Math.min(5,lib.history.size())&&y+94+i*66<=mini;i++)
+                        row(lib.history.get(i),y+28+i*66,"history",false,false);
+                }else if(y+72<mini){
+                    center("输入歌名或歌手开始搜索",w/2,y+50,14,false,Theme.TEXT_SECONDARY,w-44);
+                }
+                return;
+            }
             String st = onlineStatus.isEmpty() ? "同步检索网易云与 QQ 音乐（歌曲 + 歌手，离线可用）" : onlineStatus;
             left(st, 22, y, 11.5f, false, Theme.TEXT_TERTIARY, w - 44);
             y += 18;
@@ -1036,6 +1051,17 @@ final class Studio {
             return;
         }
 
+        String[] actions={"queue","downloads","devices","calendar"};
+        String[] symbols={LIST,DOWN,DEVICE,CALENDAR};
+        String[] names={"播放队列","下载管理","设备","听歌日历"};
+        float cell=(w-40)/4;
+        for(int i=0;i<4;i++){
+            float x=20+i*cell;
+            icon(symbols[i],x+cell/2,y+14,20,1.8f,Theme.TEXT_PRIMARY);
+            center(names[i],x+cell/2,y+40,12,false,Theme.TEXT_SECONDARY,cell-2);
+            hit(x,y-4,cell,56,actions[i],names[i]);
+        }
+        y+=66;
         // 资料库：全部 / 喜欢 / 歌单 / 本地
         String[] f = {"全部", "喜欢", "歌单", "本地", "离线"};
         float unit = (w - 40) / f.length;
@@ -1130,7 +1156,8 @@ final class Studio {
 
         float foot = h - nav - 70;
         float wanted;
-        if(collection.handles(name))wanted=h-top-44;
+        if(shelf.isPanel(name))wanted=shelf.panelHeight(name);
+        else if(collection.handles(name))wanted=h-top-44;
         else if (name.equals("sound")) wanted = 760;
         else if (quality) wanted = 514;
         else if (onlineAction) wanted = 456;
@@ -1155,7 +1182,7 @@ final class Studio {
         glass(0, y, w, h - y + 40, 28,frosted?0x66182132:0xde141721,frosted?0x9e0a0f1b:0xee0e1019,true);
         g.edgeDiag(.6f,y+.6f,w-1.2f,h-y+36,28,1.1f,0x68ffffff,0x0cffffff);
         g.fill(w / 2 - 18, y + 10, 36, 4, 2, 0x48ffffff);
-        String title = collection.handles(name)?collection.title(name):custom ? "更换首页卡片"
+        String title = shelf.isPanel(name)?shelf.title(name):collection.handles(name)?collection.title(name):custom ? "更换首页卡片"
             : queue ? "播放队列"
             : name.equals("sound") ? "听感与输出" : quality ? "音质与菜单"
             : artist ? (activeArtist == null || activeArtist.name.isEmpty() ? "歌手主页" : activeArtist.name)
@@ -1179,7 +1206,8 @@ final class Studio {
         hit(w - 64, y + 22, 52, 48, "dismiss", "关闭");
         y += 80;
 
-        if(collection.handles(name))collection.draw(this,name,y,foot);
+        if(shelf.isPanel(name))shelf.panel(this,name,y,foot);
+        else if(collection.handles(name))collection.draw(this,name,y,foot);
         else if(name.equals("sound"))audio.draw(this,y,foot);
         else if (onlineAction && pendingOnlineTrack != null) {
             OnlineTrack ot = pendingOnlineTrack;
