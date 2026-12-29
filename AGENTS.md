@@ -6,7 +6,12 @@
 - 纯文档等不影响安装包的改动沿用已验证的包和链接。不要提交签名密钥或带临时令牌的下载地址。
 - 暂存后运行 `python3 tools/readme_apk.py --staged`。推送后从 GitHub 读回 README 和 APK，核对链接、版本和文件内容。
 
-## Android 与 Windows 分工
+## 当前 Android 协作范围
+
+- Windows 暂停开发。原有 Windows 分工保留到恢复时。Gemini Antigravity 本轮从 `feat/gemini-android-098` 向 `dev/android-098` 提交 Android 下载队列界面和测试。具体边界见 [阶段交接](docs/ANDROID_STAGE.md)。
+- Codex 负责其余 Android 模块、集成审查和正式签发。协作分支不更新版本、正式安装包或 README 下载区。未经明确安排，不把 `pc/gemini` 合入 Android。
+
+## Windows 恢复后沿用的分工
 
 - Codex 维护 Android、安卓测试和安卓发布，向 PC 端提供交互、设计和数据格式参考。PC 客户端由 Gemini 负责，Codex 不修改 `desktop/`。
 - Gemini 的工作分支为 `pc/gemini`，接手前阅读 [GEMINI.md](https://github.com/lishangyin2008/shangyin_music/blob/pc/gemini/GEMINI.md)。PC 开发保持 Android 源码、安装包、签名配置和 README 顶部下载区不变。
