@@ -899,7 +899,7 @@ public final class Main extends Activity {
             case "shelfFirst":ui.shelf.jump(ui,0);break;
             case "shelfLast":ui.shelf.jump(ui,ui.shelf.count(ui)-1);break;
             case "shelfCenter":
-                if(ui.shelf.category==1)ui.shelf.jump(ui,value);
+                if(ui.shelf.category==1)ui.shelf.center(ui,value);
                 else ui.shelf.rack(ui).focus(ui,value);
                 break;
             case "shelfPick":{

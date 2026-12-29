@@ -167,6 +167,45 @@ public final class ProfileProbe extends Instrumentation {
             if(i==10)expectPosition(a,0);
         }
         expectPosition(a,Math.round((n-1)*.5f));
+        locateByName(a);
+        tap(a,"shelfPick:137");
+        waitFor(()->"playlistView".equals(get(get(a,"ui"),"sheet"))
+            &&(float)get(get(a,"ui"),"sheetOpen")>.995f,"explicit open");
+        tap(a,"dismiss");
+        waitFor(()->(float)get(get(a,"ui"),"sheetOpen")<.01f,"return from playlist");
+        expectPosition(a,137);
+        for(int mode:new int[]{1,2,0}){
+            tap(a,"shelfMode");
+            waitFor(()->(float)get(get(a,"ui"),"sheetOpen")>.995f,"mode selector");
+            tap(a,"shelfView:"+mode);
+            waitFor(()->(float)get(get(a,"ui"),"sheetOpen")<.01f,"mode selected");
+            expectPosition(a,137);
+            if(mode==2)continue;
+            int[] point=ui(()->{
+                View canvas=(View)get(a,"canvas");
+                int[] origin=new int[2];canvas.getLocationOnScreen(origin);
+                float scale=(float)get(canvas,"scale");
+                for(Object hit:(java.util.List<?>)get(get(a,"ui"),"hits"))
+                    if("shelfPick:137".equals(get(hit,"key"))){
+                        origin[0]+=Math.round(scale*((float)get(hit,"x")+(float)get(hit,"w")+13));
+                        origin[1]+=Math.round(scale*((float)get(hit,"y")+(float)get(hit,"h")*.75f));
+                        return origin;
+                    }
+                throw new AssertionError("missing center");
+            });
+            long down=SystemClock.uptimeMillis();
+            for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+                MotionEvent e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,point[0],point[1],0);
+                try{sendPointerSync(e);}finally{e.recycle();}
+                SystemClock.sleep(80);
+            }
+            expectPosition(a,138);
+            SystemClock.sleep(650);
+            tap(a,"shelfSeek");expectPosition(a,Math.round((n-1)*.5f));
+            if(mode==1)locateByName(a);
+        }
+    }
+    private void locateByName(Activity a)throws Exception{
         tap(a,"shelfFind");
         waitFor(()->visible("定位歌单")!=null,"locator dialog");
         android.widget.ListView list=ui(()->{
@@ -177,12 +216,6 @@ public final class ProfileProbe extends Instrumentation {
         waitFor(()->list.getCount()==1&&list.getHeight()>0&&list.getChildCount()==1,"single visible match");
         ui(()->list.performItemClick(list.getChildAt(0),0,list.getItemIdAtPosition(0)));
         waitFor(()->visible("定位歌单")==null,"close finder");
-        expectPosition(a,137);
-        tap(a,"shelfPick:137");
-        waitFor(()->"playlistView".equals(get(get(a,"ui"),"sheet"))
-            &&(float)get(get(a,"ui"),"sheetOpen")>.995f,"explicit open");
-        tap(a,"dismiss");
-        waitFor(()->(float)get(get(a,"ui"),"sheetOpen")<.01f,"return from playlist");
         expectPosition(a,137);
     }
     @Override public void onStart(){
@@ -196,7 +229,7 @@ public final class ProfileProbe extends Instrumentation {
             waitFor(()->get(a,"canvas")!=null,"binding");
             if(p1&&"shelf".equals(phase)){
                 shelf(a);
-                out.putString("shelf","151 fixtures, group, endpoints, drag, name, open and return");
+                out.putString("shelf","151 fixtures, group, endpoints, drag, name, open, return, three layouts and exposed spines");
                 out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);return;
             }
             // Photo selection returns to the profile sheet, which covers the tabs.

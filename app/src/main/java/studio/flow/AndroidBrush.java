@@ -235,12 +235,20 @@ final class AndroidBrush extends Brush {
     }
     private final Matrix jacketTransform=new Matrix();
     private final float[] square=new float[8],quad=new float[8];
+    @Override void projectCase(float x,float y,float w,float h,float left,float right){
+        projectFace(x,y,w,h,left,right,w);
+    }
     @Override void jacket(int id,float x,float y,float w,float h,float left,float right){
-        square[2]=square[4]=square[5]=square[7]=h;
+        cv.save();
+        if(projectFace(x,y,w,h,left,right,h))jacketFace(id,h);
+        cv.restore();
+    }
+    private boolean projectFace(float x,float y,float w,float h,float left,float right,float sourceWidth){
+        square[2]=square[4]=sourceWidth;square[5]=square[7]=h;
         quad[0]=quad[6]=x;quad[2]=quad[4]=x+w;
         quad[1]=y+left;quad[3]=y+right;quad[5]=y+h-right;quad[7]=y+h-left;
-        if(!jacketTransform.setPolyToPoly(square,0,quad,0,4))return;
-        cv.save();cv.concat(jacketTransform);jacketFace(id,h);cv.restore();
+        if(!jacketTransform.setPolyToPoly(square,0,quad,0,4)){cv.translate(x,y);return false;}
+        cv.concat(jacketTransform);return true;
     }
     void art(int id,float x,float y,float w,float h,float r){
         BitmapShader image=shader;

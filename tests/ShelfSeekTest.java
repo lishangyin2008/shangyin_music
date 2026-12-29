@@ -4,6 +4,20 @@ import java.awt.image.BufferedImage;
 import java.util.Collections;
 
 public final class ShelfSeekTest {
+    private static Studio.Hit target(Studio u,String key){
+        return u.hits.stream().filter(t->key.equals(t.key)).findFirst().orElseThrow();
+    }
+    private static void geometry(Studio u,int mode){
+        Studio.Hit front=target(u,"shelfPick:75");
+        Studio.Hit side=target(u,mode==2?"shelfPick:76":"shelfCenter:76");
+        if(mode==2){assert side.x>=front.x+front.w||side.y>=front.y+front.h;return;}
+        assert side.x<front.x+front.w-10&&side.x+side.w>front.x+front.w+12;
+        assert side.y>front.y+20;
+        float mid=side.y+side.h/2;
+        assert u.at(front.x+front.w-5,mid).equals(front.key);
+        assert u.at(front.x+front.w+10,mid).equals(side.key);
+        assert u.at(front.x-10,mid).equals("shelfCenter:74");
+    }
     public static void main(String[] args){
         Preview.covers=new BufferedImage(128,128,1);
         Preview brush=new Preview(new BufferedImage(490,1100,1).createGraphics());
@@ -40,6 +54,7 @@ public final class ShelfSeekTest {
                         s.scrub(u,78+(w-156)*pos/150f);s.release(u,false);
                         u.draw(brush,w,h,26,34);
                         assert u.hits.stream().anyMatch(t->t.key.equals("shelfPick:"+pos));
+                        if(pos==75)geometry(u,mode);
                         assert s.action(u,pos).equals("pl:"+u.lib.playlists.get(pos).id);
                         float scroll=u.scroll;u.navigation.go(u,Navigation.SEARCH);u.navigation.back(u);
                         u.draw(brush,w,h,26,34);

@@ -128,6 +128,11 @@ final class ShelfPage {
         int pos=preview;preview=-1;
         if(!cancel&&count==dragCount)jump(u,pos);
     }
+    void center(Studio u,int pos){
+        if(category!=1||pos<0||pos>=count)return;
+        if(u.sound.reduceMotion){jump(u,pos);return;}
+        u.scroll=0;selection[1]=pos;cdRack.rack.settleCard(pos,0);
+    }
     void jump(Studio u,int pos){
         if(category!=1||u.tab!=Navigation.SHELF||pos<0||pos>=count||!u.sheet.isEmpty())return;
         select(u,pos);
@@ -264,7 +269,7 @@ final class ShelfPage {
         float at=r.rack.value,w=u.w;
         int selected=Math.max(0,Math.min(n-1,Math.round(at)));
         boolean dense=mode()==1;
-        float a=Math.min(w*(dense?.42f:.57f),238),rise=dense?48:22;
+        float a=Math.min(w*(dense?.42f:.57f),238),rise=category==1?(dense?48:31):(dense?48:22);
         u.maxScroll=Math.max(0,y+a+rise+(category==1&&n>1?117:149)-u.lower);
         u.scroll=Math.min(u.maxScroll,u.scroll);
         y+=30-u.scroll+u.overscrollY;
@@ -291,7 +296,62 @@ final class ShelfPage {
         u.center(detail,w/2,base+70,13,false,MUTED,w-44);
         if(category==0||n==1)u.center((selected+1)+" / "+n,w/2,base+102,12,false,GOLD,w-44);
     }
+    // Draw far to near. The exposed part of each case is smaller than its projected width.
+    private void cdCase(Studio u,int pos,float at,float a,float base,float rise,boolean dense,int selected){
+        float d=pos-at,z=Math.abs(d),turn=Math.min(1,z),depth=Math.min(3,Math.max(0,z-1));
+        float lift=1-turn*turn*(3-2*turn);
+        float side=dense?58:a*.58f,step=dense?30:a*.225f;
+        float offset=turn*(a*.5f+step-side*.5f)+Math.max(0,z-1)*step;
+        float w=Spring.lerp(a,side,turn),h=a*(1-.07f*turn-.05f*depth);
+        float x=u.w/2+Math.copySign(offset,d)-w/2;
+        if(x>u.w+10||x+w< -10)return;
+        float y=base-h-rise*lift-4*depth;
+        float taper=h*turn*(dense?.043f:.065f),lip=6+3*turn;
+        boolean left=d<0;
+        Brush g=u.g;
+        // Recessed clear plastic rear shell, contact shadow and front face.
+        g.fill(x-6,y+8,w+12,h+6,7,0x40000000);
+        g.fill(x-3,y+5,w+6,h+6,5,0x66000000);
+        g.save();
+        g.projectCase(x,y,w,h,left?taper:0,left?0:taper);
+        float back=left?lip*(2*lift-1):lip;
+        g.gradientDiag(back,-2,w,h+8,4,0xff788597,0xff202634);
+        g.edgeDiag(back,-2,w,h+8,4,1,0xa7dbe6f4,0x8a718099);
+        g.fill(Math.min(0,back),h+1,w+lip,3,1,0xff151b28);
+        float edge=back<0?back:w;
+        g.gradientDiag(edge,0,Math.abs(back),h+3,2,0xff687682,0xff171d29);
+        g.fill(edge+lip*.45f,2,1,h-2,0,0x80dbeafa);
+        g.fill(-2,-2,w+4,h+4,3,0xff202634);
+        g.save();g.clip(0,0,w,h,2);
+        // Request only a thumbnail for receding faces, never a large hidden cover.
+        float artSize=turn>.85f?Math.min(h,112):h;
+        g.save();g.scale(w/artSize,h/artSize,0,0);
+        art(u,pos,0,0,artSize);g.restore();
+        g.fill(0,0,w,h,0,Spring.withAlpha(0xff061124,turn*(dense?.51f:.23f)+.065f*depth));
+        float strip=Math.min(12,w*.18f);
+        float hinge=left?0:(w-strip)*(1-lift);
+        g.fill(hinge,0,strip,h,1,0x85070c14);
+        g.fill(hinge+2,2,1,h-4,0,0x80d4dae2);
+        g.fill(hinge+strip-2,2,1,h-4,0,0x65f9ffff);
+        g.gradientDiag(0,0,w,h,2,0x21ffffff,0x02000000);
+        if(dense&&turn>.9f){
+            float cx=left?step*.43f:w-step*.43f;
+            g.fill(cx-10,4,20,h-8,2,0x880c101a);
+            String title=name(u,pos);
+            for(int i=0,k=0;i<8&&k<title.length()&&i*15<h-24;i++){
+                int end=title.offsetByCodePoints(k,1);
+                u.center(title.substring(k,end),cx,17+i*15,11,false,INK,18);
+                k=end;
+            }
+        }
+        g.restore();
+        g.edgeDiag(0,0,w,h,2,1.2f,0xafffffff,0x5fadbbca);
+        g.restore();
+        // Later hits own the overlapping area, just as the front case owns the pixels.
+        u.hit(x,y+taper,w,h-2*taper,(pos==selected?"shelfPick:":"shelfCenter:")+pos,name(u,pos));
+    }
     private void box(Studio u,int pos,float at,float a,float base,float rise,boolean dense,int selected){
+        if(category==1){cdCase(u,pos,at,a,base,rise,dense,selected);return;}
         float d=pos-at,f=Math.min(1,Math.abs(d)),spine=dense?24:a*.45f;
         float x=u.w/2+Spring.clamp(d,-1,1)*(a/2+spine/2+5)+(d-Spring.clamp(d,-1,1))*(spine+3);
         float lift=1-f*f*(3-2*f);
@@ -308,13 +368,6 @@ final class ShelfPage {
         g.save();g.clip(x,top,width,h,2);
         art(u,pos,x+(width-h)/2,top,h);
         g.fill(x,top,width,h,1,Spring.withAlpha(0xff091221,f*(dense?.72f:.3f)));
-        if(category==1){
-            float strip=Math.min(width*.12f,12);
-            g.fill(x,top,strip,h,0,0x810e1622);
-            g.fill(x+strip,top,1,h,0,0x70ffffff);
-            g.gradientDiag(x,top,width,h,2,0x35ffffff,0x00ffffff);
-            g.fill(x+1,top+2,width-2,1,0,0x56ffffff);
-        }
         if(dense&&f>.8f){
             String s=name(u,pos);
             for(int i=0,k=0;i<8&&k<s.length()&&i*15<h-26;i++){

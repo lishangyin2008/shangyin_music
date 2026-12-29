@@ -14,6 +14,11 @@ abstract class Brush {
     abstract void gradient(float x,float y,float w,float h,float r,int top,int bottom);
     abstract void gradientDiag(float x,float y,float w,float h,float r,int topLeft,int bottomRight);
     abstract void edgeDiag(float x,float y,float w,float h,float r,float thick,int topLeft,int bottomRight);
+    // The headless renderer approximates the projected face by its mean height.
+    void projectCase(float x,float y,float w,float h,float left,float right){
+        translate(x,y+(left+right)/2);
+        scale(1,1-(left+right)/h,0,0);
+    }
     // Left and right inset describe the tapered vertical edges of a jacket.
     void jacket(int art,float x,float y,float w,float h,float left,float right){
         // The desktop proof approximates the projection with thin vertical strips.
