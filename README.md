@@ -1,5 +1,6 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
+## [下载最新界面预览版 · ShangyinMusic-UI-Preview.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/feat/v131-quiet-ui/downloads/ShangyinMusic-UI-Preview.apk) · 68.2 MiB · 独立安装
 <!-- flow-apk:start -->
 ## [下载安卓安装包 · Flow-0.13.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.13.0.apk)
 
