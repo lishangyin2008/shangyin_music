@@ -134,6 +134,41 @@ final class ShelfPage {
         u.scroll=mode()==2?(pos/columns(u))*stride(u):0;
         u.overscrollY=0;
     }
+    // Keep only a snapshot of local metadata. A refresh can reorder the list while the dialog is open.
+    static final class Match {
+        final int group;
+        final String id,label;
+        Match(int group,String id,String label){this.group=group;this.id=id;this.label=label;}
+        @Override public String toString(){return label;}
+    }
+    private String playlistId(Studio u){
+        if(group==0)return u.lib.playlists.get(index).id;
+        RemotePlaylist p=u.groupLists(group).get(index);
+        return p.platform.name()+":"+p.id;
+    }
+    List<Match> find(Studio u,String text){
+        List<Match> results=new ArrayList<>();
+        if(category!=1)return results;
+        refresh(u);
+        String query=text.trim().toLowerCase(Locale.ROOT);
+        for(int i=0;i<count;i++){
+            String title=name(u,i);
+            if(title.toLowerCase(Locale.ROOT).contains(query))
+                results.add(new Match(group,playlistId(u),(i+1)+"  ·  "+title));
+        }
+        return results;
+    }
+    boolean focusMatch(Studio u,Match match){
+        if(category!=1||u.tab!=Navigation.SHELF||!u.sheet.isEmpty())return false;
+        refresh(u);
+        for(int i=0;i<count;i++){
+            locate(i);
+            if(group==match.group&&playlistId(u).equals(match.id)){
+                jump(u,i);return true;
+            }
+        }
+        return false;
+    }
     private void locator(Studio u,float y){
         float w=u.w;
         if(preview>=count||dragCount!=count)preview=-1;
@@ -176,7 +211,12 @@ final class ShelfPage {
         String label=category==0?SORT[sort]:FILTERS[filter];
         u.left(label,22,y,13,false,MUTED,w/2-40);
         u.icon(DOWN,92,y,14,1.6f,MUTED);
-        u.hit(16,y-23,w/2-16,46,"shelfFilter",label);
+        u.hit(16,y-23,category==1?104:w/2-16,46,"shelfFilter",label);
+        if(category==1&&n>0){
+            u.icon(FIND,w/2-31,y,16,1.7f,GOLD);
+            u.left("查找",w/2-16,y,13,false,GOLD,48);
+            u.hit(w/2-44,y-23,88,46,"shelfFind","按名称定位当前分组歌单");
+        }
         u.right(MODES[mode()],w-46,y,13,false,MUTED,68);
         miniature(u.g,mode(),w-39,y-9,18,MUTED);
         u.hit(w-110,y-23,98,46,"shelfMode","切换展示模式");
@@ -189,7 +229,15 @@ final class ShelfPage {
             u.button(42,mid+32,w-84,category==0?"收藏当前专辑":"管理歌单",category==0?"saveAlbum":"moreLists",false);
             return;
         }
-        if(category==1&&n>1){locator(u,y);y+=54;}
+        if(category==1&&n>1){
+            if(mode()==2){
+                int cols=columns(u);
+                float step=stride(u),row=(selection[1]/cols)*step-u.scroll;
+                if(selection[1]>=n||row+step<=0||row>=u.mini-y-62)
+                    selection[1]=Math.max(0,Math.min(n-1,(int)Math.ceil(u.scroll/step)*cols));
+            }
+            locator(u,y);y+=54;
+        }
         u.upper=y-6;u.lower=u.mini-8;
         u.g.save();u.g.clip(0,u.upper,w,Math.max(1,u.paintEnd()-u.upper),0);
         if(mode()==2)grid(u,n,y);

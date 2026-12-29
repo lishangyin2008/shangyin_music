@@ -895,9 +895,13 @@ public final class Main extends Activity {
             case "shelfView":
                 ui.shelf.setMode(ui,value);
                 sp.edit().putInt("shelf.mode."+ui.shelf.category,value).apply();showSheet("");break;
+            case "shelfFind":dialogs.findShelfPlaylist();break;
             case "shelfFirst":ui.shelf.jump(ui,0);break;
             case "shelfLast":ui.shelf.jump(ui,ui.shelf.count(ui)-1);break;
-            case "shelfCenter":ui.shelf.rack(ui).focus(ui,value);break;
+            case "shelfCenter":
+                if(ui.shelf.category==1)ui.shelf.jump(ui,value);
+                else ui.shelf.rack(ui).focus(ui,value);
+                break;
             case "shelfPick":{
                 if(value<0||value>=ui.shelf.count(ui))break;
                 ui.shelf.select(ui,value);

@@ -33,6 +33,49 @@ final class MusicDialogs {
         return "";
     }
 
+    void findShelfPlaylist(){
+        Studio u=host.ui;
+        ShelfPage shelf=u.shelf;
+        int pad=Math.round(20*host.getResources().getDisplayMetrics().density);
+        LinearLayout box=new LinearLayout(host);box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad,0,pad,0);
+        EditText input=new EditText(host);
+        input.setSingleLine(true);input.setHint("在当前分组按名称查找");
+        input.setTextColor(Theme.TEXT_PRIMARY);input.setHintTextColor(Theme.TEXT_SECONDARY);
+        box.addView(input);
+        ListView list=new ListView(host);
+        TextView empty=new TextView(host);empty.setText("当前分组没有匹配的歌单");
+        empty.setPadding(0,pad,0,pad);empty.setTextColor(Theme.TEXT_SECONDARY);
+        box.addView(empty);list.setEmptyView(empty);
+        box.addView(list,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1));
+        ArrayAdapter<ShelfPage.Match> adapter=new ArrayAdapter<ShelfPage.Match>(host,android.R.layout.simple_list_item_1){
+            @Override public View getView(int pos,View reused,ViewGroup parent){
+                TextView row=(TextView)super.getView(pos,reused,parent);
+                row.setTextColor(Theme.TEXT_PRIMARY);row.setTextSize(15);row.setMaxLines(2);
+                row.setEllipsize(android.text.TextUtils.TruncateAt.END);return row;
+            }
+        };
+        list.setAdapter(adapter);
+        adapter.addAll(shelf.find(u,""));
+        input.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(android.text.Editable s){
+                adapter.setNotifyOnChange(false);adapter.clear();
+                adapter.addAll(shelf.find(u,s.toString()));adapter.notifyDataSetChanged();
+                list.setSelection(0);
+            }
+        });
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(host)
+            .setTitle("定位歌单").setView(box).setNegativeButton("取消",null).create();
+        list.setOnItemClickListener((parent,row,pos,id)->{
+            if(!shelf.focusMatch(u,adapter.getItem(pos)))host.notice("歌单列表已更新，请重新查找");
+            dialog.dismiss();host.canvas.invalidate();
+        });
+        host.styleGlassDialog(dialog);
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+    }
+
     /** 账号与音源绑定管理弹窗（网易云 / QQ 音乐独立配置 + 验证 + 加密存储开关）。 */
     void accountsPrompt(){accountsPrompt(null);}
     void accountsPrompt(OnlineTrack.Platform only){

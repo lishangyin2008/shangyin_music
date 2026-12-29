@@ -22,6 +22,9 @@ public final class ShelfSeekTest {
                 s.filter=1;
                 u.draw(brush,w,h,26,34);
                 assert s.count(u)==151;
+                assert u.at(w/2f,26+137).equals("shelfFind");
+                assert s.find(u,"不存在").isEmpty();
+                assert s.find(u,"长标题🌙").size()==151;
                 for(int mode=0;mode<3;mode++){
                     s.setMode(u,mode);u.draw(brush,w,h,26,34);
                     float y=26+170+20;
@@ -44,6 +47,20 @@ public final class ShelfSeekTest {
                         assert !u.playing&&!u.player&&u.sheet.isEmpty();
                     }
                 }
+                u.scroll=0;u.draw(brush,w,h,26,34);
+                s.setMode(u,1);assert s.cdRack.rack.target==0;
+                u.qqBound=true;
+                u.qqPlaylists.add(new studio.flow.provider.RemotePlaylist(
+                    studio.flow.provider.OnlineTrack.Platform.QQ,42,"Synth Mix","","",3,false));
+                s.filter=3;assert s.find(u,"mix").isEmpty();
+                s.filter=4;ShelfPage.Match remote=s.find(u,"  sYnTh  ").get(0);
+                assert s.focusMatch(u,remote)&&s.action(u,0).equals("extPl:qq:0");
+                u.qqPlaylists.clear();assert !s.focusMatch(u,remote);
+                s.filter=1;
+                ShelfPage.Match local=s.find(u,"合成 75长").get(0);
+                u.lib.createPlaylist("插入一项");assert s.focusMatch(u,local);
+                assert s.cdRack.rack.target==76&&s.filter==1;
+                assert !u.playing&&!u.player&&u.sheet.isEmpty();
             }
         }finally{brush.g.dispose();}
         System.out.println("PASS 151 playlist locator, empty/single, long titles, three modes, cancel and return");
