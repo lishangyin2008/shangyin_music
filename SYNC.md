@@ -1,5 +1,11 @@
 # 商隐音乐同步记录
 
+## 2026-12-29 · 0.14.0-preview1 独立测试
+
+- 开发分支 `dev/android-014`，构建分支 `feat/v014-shelf-preview`。从 `main@bd675ff` 分出，正式版仍为 0.13.1。导航提取 `b4899de`，唱片架与三栏导航 `309054d`，搜索历史 `454771b`，小屏修复及回归 `2301050`。
+- [构建 52517176490](https://github.com/lishangyin2008/shangyin_music/actions/runs/52517176490) 的 flow-build 产物已核对包名、权限、签名、对齐、资源及 SHA-256。[独立预览包](downloads/ShangyinMusic-0.14.0-preview1.apk) 为 `studio.flow.music.preview014`，版本码 29，8,828,256 字节，SHA-256 `ffd3fb69dfee323e13086fc110317b7d5276b367f42722a6a2af614ebfc6b84f`。
+- [交接与待测项](docs/HANDOFF.md) · [桌面渲染预览](docs/ui/Shelf-014.jpg)。正式版升级测试与独立包分开，预览账号和数据不自动迁移。
+
 ## 2026-12-29 · 0.12.0 正式签名包（合入 0.9.9 / 0.10.0 / 0.10.1 / 0.12.0 与布局精简）
 
 基于 `origin/main`（`156b841`，`0.9.8`），在 `feat/v120-unified` 完成 `0.9.9` 统一曲库、`0.10.0` 液态玻璃 SDF 与布局精简、`0.10.1` 跨平台歌手融合与 TTML 歌词、`0.12.0` RBJ 双二阶 DSP 与 AutoEq 预设，升版至 `0.12.0`（`versionCode 26`）。由云端任务 `52455103912`（`ci/v120-assemble`，`ec3a85e`）通过全部测试并生成 `unsigned.apk`（SHA-256 `45e61bf02222346774cd3bfacb6cd0f9f1ee01d4a1dd39597faaa03f199d9524`），经本机原正式证书（SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`，`CN=ShangyinMusic, O=Shangyin Studio`）使用 `apksigner.jar` 执行 APK Signature Scheme v3 签名发布。
