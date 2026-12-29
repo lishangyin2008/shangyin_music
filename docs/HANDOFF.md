@@ -1,5 +1,10 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · 0.14.5 原证书签名候选（待覆盖升级与合并验收）
+
+- 从 4c7b84e 接续，正式版本号统一为 `0.14.5` / `34`，包名 `studio.flow.music`，仅更新发布配置和版本标记。原证书 SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1` 已本地验签，v3 签名有效；候选 APK `downloads/Flow-0.14.5.apk`，8,914,272 字节，SHA-256 `1c1d3305e2401cf461bf1af84f23955d9bce414759c2bf5361ae7cfd1e368b0c`。编译、APK 校验、README 下载区校验通过。
+- 更新 API 28 升级探针显式经过 0.14.3，再安装 0.14.5，保留原身份、收藏与播放检查。待此候选三项 Actions 通过再合并 main；不得将候选当作已正式发布。未提交任何密钥或口令。真机高刷仍需验证。
+
 ## 2026-12-30 · 搜索与播放页验收（独立预览，未发布）
 
 - 分支 feat/android-p0-1229-history-export，基线 2d86c2b。依次完成 [搜索历史及去重](https://github.com/lishangyin2008/shangyin_music/commit/3a878a805a19940b9e8bed57781ef2154324ff63)、[分类与筛选](https://github.com/lishangyin2008/shangyin_music/commit/a25b9946a0d517fc4e835aed4c551d62349f2296)、[开合与迷你栏回弹](https://github.com/lishangyin2008/shangyin_music/commit/4a8bdf55f3e175257b7704e2ae3f4af560162853)。本提交仅更新交接。

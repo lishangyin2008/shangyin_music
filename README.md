@@ -1,13 +1,21 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.14.3.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.14.3.apk)
+## [下载安卓安装包 · Flow-0.14.5.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.14.5.apk)
 
-Android 9 及以上　·　8.4 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.14.3.apk)
-<!-- SHA-256 8dbfafb8e7ce9ad25028103042a6a18a669adfd2b90ef9f820bedf1dc852f0c7 -->
+Android 9 及以上　·　8.5 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.14.5.apk)
+<!-- SHA-256 1c1d3305e2401cf461bf1af84f23955d9bce414759c2bf5361ae7cfd1e368b0c -->
 <!-- flow-apk:end -->
 
-**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0 或 0.13.1 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 32`）。
+**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0 、0.13.1 或 0.14.3 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 34`）。
+
+### 0.14.5 · 搜索优化、播放器回弹与收藏体验
+
+- 随机播放保留真实历史，上一首回退、下一首沿原轨迹前进。
+- 随身听导出支持常驻添加、目录、格式和音质选择、已有歌单分组及检索、批量选曲、进度、重复跳过及取消重试，仅处理获授权本地音频。
+- 迷你播放栏与导航使用实际后景采样；个人主页整合平台账号管理。唱片架 CD 封套叠放、定位条及组内搜索；「今天听点啥」从已有收藏记录和本地曲库抽样，不修改原歌单。
+- 全局搜索右上角入口、历史去重、建议、分类与来源筛选；播放页开合柔化、收起回弹及过渡热区保护。
+- 原签名、原包名，`versionCode 34`；独立预览回归 1471 项断言及 [搜索](https://github.com/lishangyin2008/shangyin_music/actions/runs/52629813807)、[转场](https://github.com/lishangyin2008/shangyin_music/actions/runs/52630750283) 三项 CI 均通过。真机高刷、实网账号、OTG 等仍需复核。
 
 ### 0.14.3 · 三栏导航、唱片架 D、全屏分级设置与个人主页
 
@@ -68,7 +76,7 @@ Android 9 及以上　·　8.4 MiB　·　正式签名版　·　[打开文件�
 
 <img src="docs/ui/app-icon.png" width="72" align="left" alt="商隐音乐">
 
-**商隐音乐 0.14.3**　把本机歌曲和可用的平台曲目收进同一份收藏。三栏导航、唱片架 D、全屏分级设置与本机个人主页。
+**商隐音乐 0.14.5**　把本机歌曲和可用的平台曲目收进同一份收藏。三栏导航、唱片架 D、全屏分级设置与本机个人主页。
 
 [查看 0.9.0 无声动效演示](docs/ui/motion.mp4)　·　[验收与性能](docs/QA.md)　·　[开发交接](docs/HANDOFF.md)　·　[路线图](docs/PLAN.md)　·　[同步记录](SYNC.md)
 

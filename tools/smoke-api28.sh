@@ -82,7 +82,7 @@ test "$before" = "$(identity)"
 launch
 capture v098
 adb shell am force-stop "$pkg"
-for prior in 0.12.0 0.13.0 0.13.1; do
+for prior in 0.12.0 0.13.0 0.13.1 0.14.3; do
   adb install -r "downloads/Flow-$prior.apk"
   test "$before" = "$(identity)"
   launch
