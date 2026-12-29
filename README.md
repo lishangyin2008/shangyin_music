@@ -4,7 +4,7 @@
 ## [下载安卓安装包 · Flow-0.13.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.13.0.apk)
 
 Android 9 及以上　·　53.6 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.13.0.apk)
-<!-- SHA-256 e276e0d04afff87b7b17c872286b614ae59bcf1df1d8e2e505bdadcadb915444 -->
+<!-- SHA-256 b1ea6ab9b7e05e9cefb6561f8e67d6c01a95be3eac036ccd4cd5ba9b24b4697a -->
 <!-- flow-apk:end -->
 
 **已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8 或 0.12.0 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 27`）。
