@@ -1,5 +1,10 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-29 · P1 唱片架 ① 快捷定位（独立检查点）
+
+- 接续 `4c4cac1`。唱片架 → 歌单，当前分组超过 1 项时显示首尾按钮、名称、序号和定位条。点中间或拖动预览，松手才定位到当前分组的对应项。拖动只读名称与缓存缩略图，未命中用音符，不沿途打开歌单、切歌或发起封面请求。取消或松手垂直离开过远时保持原位。
+- 本地 ShelfSeekTest 通过，151 个合成歌单，空/单项、长标题、三尺寸三模式、首中尾、取消、筛选与搜索返回。SDK 35 预览编译、签名与包名检查通过。未动正式版。下一步是组内名称查找、网格手滚后位置与模拟器复核，CD 层次待后续。
+
 ## 2026-12-29 · P1 两项验收完成（独立预览，未发布）
 
 - `feat/android-p0-1229-history-export` 基于 P0 `8c22abb`，应用改动见 [悬浮栏](https://github.com/lishangyin2008/shangyin_music/commit/009e11f7eabe33a73b24ede9cc65cfeaadb30c8e)、[个人主页](https://github.com/lishangyin2008/shangyin_music/commit/2a099233350c869c66960dc6c8e0fee1698bc723)。测试到 [2ea1aa8](https://github.com/lishangyin2008/shangyin_music/commit/2ea1aa880add9989c06f38ec3677e0006c99a7e1)，[Actions 构建、Android 9、Android 15 全部成功](https://github.com/lishangyin2008/shangyin_music/actions/runs/52578126278)。此条仅更新交接。

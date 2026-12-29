@@ -37,6 +37,10 @@ abstract class Brush {
     }
     abstract void art(int cover,float x,float y,float w,float h,float r);
     /** 可选异步网络封面绘制（未加载完成时回退到柔和渐变与音符占位）。 */
+    void cachedThumb(String url,float x,float y,float a){
+        gradient(x,y,a,a,4,0xff536581,0xff25344c);
+        path(Icons.MUSIC,x+4,y+4,a-8,1.5f,Theme.TEXT_PRIMARY);
+    }
     void remoteArt(String url,float x,float y,float w,float h,float r,int topCol,int botCol,String icon){
         gradient(x,y,w,h,r,topCol,botCol);
         float sz=Math.min(w,h)*.40f;

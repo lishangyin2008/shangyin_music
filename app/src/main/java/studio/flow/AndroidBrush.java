@@ -264,6 +264,11 @@ final class AndroidBrush extends Brush {
         }
         image.setLocalMatrix(matrix);paint(-1,0);p.setShader(image);cv.drawRoundRect(x,y,x+w,y+h,r,r,p);
     }
+    @Override void cachedThumb(String url,float x,float y,float a){
+        Bitmap b=url==null||url.isEmpty()?null:CoverLoader.peek(url);
+        if(b==null)super.cachedThumb(url,x,y,a);
+        else drawBitmap(b,x,y,a,a,4);
+    }
     @Override void remoteArt(String url,float x,float y,float w,float h,float r,int topCol,int botCol,String icon){
         if(url!=null&&!url.isEmpty()){
             boolean big=Math.max(w,h)>=160f;

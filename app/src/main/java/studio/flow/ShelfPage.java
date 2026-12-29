@@ -32,7 +32,7 @@ final class ShelfPage {
     boolean onRack(Studio u){return u.tab==Navigation.SHELF&&category!=2&&mode()!=2;}
     void change(Studio u,int next){
         if(category==next)return;
-        offsets[category]=u.scroll;
+        preview=-1;offsets[category]=u.scroll;
         category=next;u.scroll=offsets[next];
         if(u.sound.reduceMotion)underline.snap(next);else underline.setTarget(next);
     }
@@ -117,6 +117,46 @@ final class ShelfPage {
             g.edge(x-2.6f,y-2.6f,5.2f,5.2f,2.6f,1.5f,c);
         }
     }
+    // While dragging, keep the real rack still. Only a cache-only preview follows the finger.
+    int preview=-1;
+    private int dragCount;
+    void scrub(Studio u,float x){
+        if(preview<0)dragCount=count;
+        preview=Math.round(Spring.clamp((x-78)/Math.max(1,u.w-156),0,1)*Math.max(0,dragCount-1));
+    }
+    void release(Studio u,boolean cancel){
+        int pos=preview;preview=-1;
+        if(!cancel&&count==dragCount)jump(u,pos);
+    }
+    void jump(Studio u,int pos){
+        if(category!=1||u.tab!=Navigation.SHELF||pos<0||pos>=count||!u.sheet.isEmpty())return;
+        select(u,pos);
+        u.scroll=mode()==2?(pos/columns(u))*stride(u):0;
+        u.overscrollY=0;
+    }
+    private void locator(Studio u,float y){
+        float w=u.w;
+        if(preview>=count||dragCount!=count)preview=-1;
+        int pos=preview>=0?preview:Math.max(0,Math.min(count-1,
+            mode()==2?selection[1]:Math.round(cdRack.rack.value)));
+        float x=78+(w-156)*pos/(count-1f);
+        Brush g=u.g;
+        u.center("首",41,y+20,14,true,GOLD,42);
+        u.center("尾",w-41,y+20,14,true,GOLD,42);
+        g.fill(78,y+29,w-156,3,1.5f,0x45ffffff);
+        if(x>78)g.fill(78,y+29,x-78,3,1.5f,GOLD);
+        g.fill(x-6,y+24,12,12,6,INK);
+        u.right((pos+1)+" / "+count,w-76,y+9,11,true,GOLD,78);
+        String title=name(u,pos);
+        if(preview>=0){
+            String url=group==0?"":u.groupLists(group).get(index).coverUrl;
+            g.cachedThumb(url,76,y-1,20);
+        }
+        u.left(title,preview<0?76:101,y+9,12,false,INK,w-(preview<0?231:256));
+        u.hit(18,y-3,46,46,"shelfFirst","首个歌单");
+        u.hit(64,y-3,w-128,46,"shelfSeek","拖动定位歌单");
+        u.hit(w-64,y-3,46,46,"shelfLast","末个歌单");
+    }
     void draw(Studio u){
         u.header("唱片架",false);
         float y=u.top+85,w=u.w;
@@ -149,6 +189,7 @@ final class ShelfPage {
             u.button(42,mid+32,w-84,category==0?"收藏当前专辑":"管理歌单",category==0?"saveAlbum":"moreLists",false);
             return;
         }
+        if(category==1&&n>1){locator(u,y);y+=54;}
         u.upper=y-6;u.lower=u.mini-8;
         u.g.save();u.g.clip(0,u.upper,w,Math.max(1,u.paintEnd()-u.upper),0);
         if(mode()==2)grid(u,n,y);
@@ -176,7 +217,7 @@ final class ShelfPage {
         int selected=Math.max(0,Math.min(n-1,Math.round(at)));
         boolean dense=mode()==1;
         float a=Math.min(w*(dense?.42f:.57f),238),rise=dense?48:22;
-        u.maxScroll=Math.max(0,y+a+rise+149-u.lower);
+        u.maxScroll=Math.max(0,y+a+rise+(category==1&&n>1?117:149)-u.lower);
         u.scroll=Math.min(u.maxScroll,u.scroll);
         y+=30-u.scroll+u.overscrollY;
         float base=y+rise+a;
@@ -200,7 +241,7 @@ final class ShelfPage {
             }
         }
         u.center(detail,w/2,base+70,13,false,MUTED,w-44);
-        u.center((selected+1)+" / "+n,w/2,base+102,12,false,GOLD,w-44);
+        if(category==0||n==1)u.center((selected+1)+" / "+n,w/2,base+102,12,false,GOLD,w-44);
     }
     private void box(Studio u,int pos,float at,float a,float base,float rise,boolean dense,int selected){
         float d=pos-at,f=Math.min(1,Math.abs(d)),spine=dense?24:a*.45f;

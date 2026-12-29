@@ -20,7 +20,7 @@ final class FlowView extends View {
 
     float scale=1,x0,y0,start,head,foot,dragStartPos;
     int gesture,dragStartCard;
-    private static final int TAB_DRAG=10,SLEEVE_DRAG=11,RACK_DRAG=12,FOLDER_DRAG=13;
+    private static final int TAB_DRAG=10,SLEEVE_DRAG=11,RACK_DRAG=12,FOLDER_DRAG=13,SHELF_SEEK=14;
     private int hovered;
     private float lastTabX,dragSpeed;
     private long lastTabTime;
@@ -452,6 +452,7 @@ final class FlowView extends View {
         tabLift.snap(0);tabSpring.snap(ui.navSlot());playerSpring.snap(ui.player?1:0);
         if(gesture==SLEEVE_DRAG)ui.collection.releaseSleeve(0,true);
         if(gesture==RACK_DRAG)dragRack.finishBrowse(0,true);
+        if(gesture==SHELF_SEEK)ui.shelf.release(ui,true);
         touchDown=false;gesture=0;seeking=false;longPressFired=false;
         if(choreographerActive){
             removeCallbacks(ambientTick);
@@ -496,7 +497,9 @@ final class FlowView extends View {
                     tabLift.setTarget(1);
                     lastTabX=x;lastTabTime=event.getEventTime();hovered=ui.navSlot();dragSpeed=0;
                 }
-                if(key.startsWith("moveQueue:")){
+                if("shelfSeek".equals(key)&&!overlay&&!ui.player){
+                    gesture=SHELF_SEEK;ui.shelf.scrub(ui,x);invalidate();
+                }else if(key.startsWith("moveQueue:")){
                     dragRow=Integer.parseInt(key.substring(10));gesture=9;
                     if(ui.hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 }else if(key.startsWith("eq:")||key.equals("balance")||key.equals("crossfade")||key.equals("crossfeed")){
@@ -524,6 +527,9 @@ final class FlowView extends View {
                 return true;
 
             case MotionEvent.ACTION_MOVE:
+                if(gesture==SHELF_SEEK){
+                    ui.shelf.scrub(ui,x);invalidate();return true;
+                }
                 if(longPressFired)return true;
                 if(gesture==0&&(Math.abs(dx)>slopDp||Math.abs(dy)>slopDp)){
                     removeCallbacks(longPressTask);
@@ -665,6 +671,11 @@ final class FlowView extends View {
                     if(!overlay&&(target!=ui.navSlot()||ui.tab==1||ui.tab==3))activity.act("tab:"+target);
                     tabSpring.setTarget(ui.navSlot());
                 }
+                if(finishedGesture==SHELF_SEEK){
+                    if(ui.shelf.preview>=0)ui.shelf.scrub(ui,x);
+                    ui.shelf.release(ui,Math.abs(dy)>64||overlay||ui.player);
+                    invalidate();
+                }
                 if(finishedGesture==RACK_DRAG)dragRack.finishBrowse(vxDp,false);
                 if(finishedGesture==SLEEVE_DRAG)ui.collection.releaseSleeve(vxDp,false);
                 if(finishedGesture==0&&key!=null&&key.equals(ui.at(x,y))){
@@ -712,6 +723,7 @@ final class FlowView extends View {
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
+                if(gesture==SHELF_SEEK)ui.shelf.release(ui,true);
                 folderSlide.setTarget(0);
                 tabLift.setTarget(0);
                 if(gesture==SLEEVE_DRAG)ui.collection.releaseSleeve(0,true);
