@@ -44,7 +44,7 @@ def session(text, package):
     # Scope both title and state to *one* session. No title leaves this parser.
     blocks = re.split(r"(?m)^\s*package=", text)
     for block in blocks[1:]:
-        if block.split(maxsplit=1)[0] != package:
+        if not block.strip() or block.split(maxsplit=1)[0] != package:
             continue
         state = re.search(r"state=PlaybackState\s*\{\s*state=(?:[A-Z_]+\s*\()?([0-9]+)", block)
         meta = re.search(r"(?mi)^\s*metadata[^\n]*?description=(.*)$", block)
@@ -92,7 +92,8 @@ def cpu(text, pid):
     index = None
     for line in text.splitlines():
         line = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", line)
-        parts = line.split()
+        # Some toybox versions highlight the sort key, e.g. S[%CPU].
+        parts = line.replace("[", " ").replace("]", " ").split()
         if "PID" in parts:
             index = next((i for i, name in enumerate(parts) if name in ("%CPU", "CPU%")), None)
         if index is not None and len(parts) > index and parts[0] == pid:
@@ -118,7 +119,6 @@ def sample(pkg, args, tap):
     version = re.search(r"versionName=([0-9.]+(?:-preview)?)\s", info)
     if not version:
         raise RuntimeError("Missing ShangyinMusic test package " + pkg)
-    shell("am", "force-stop", pkg)
     first, skips, starts = [], [], []
     track = None
     for _ in range(args.starts):
@@ -179,7 +179,7 @@ def sample(pkg, args, tap):
         "firstSessionMs": summary(first), "skipSessionMs": summary(skips),
         "firstSamplesMs": first, "skipSamplesMs": skips,
         "firstFailureRate": first.count(None) / args.starts,
-        "skipFailureRate": 1 - summary(skips)["n"] / args.runs,
+        "skipFailureRate": (args.runs - summary(skips)["n"]) / args.runs,
         "burst20": {"finalSessionMs": burst, "requestsObserved": dispatched,
                     "stableFinalTrack": burst_ok},
         "steadyPssKiB": summary(pss_kib), "steadyCpuPctOfCore": summary(usage),
