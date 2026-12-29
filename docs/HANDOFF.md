@@ -1,5 +1,10 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · 0.14.4 搜索 ① 历史与曲目身份（仅开发分支）
+
+- 接续 2d86c2b。沿用最近六条与原偏好键，输入和旧记录按 NFKC、空白及大小写去重，保留最新显示文字。在线行、更多和点按共用一个列表，仅隐藏当前资料库结果已显示的相同平台 ID，不按同名合并，不写入资料库。
+- 本地 SDK 35 独立预览编译与验包、1471 项断言及专项回归通过，含 15000 首合成曲目、中文全角检索、来源与离线、随机历史、合成导出、底栏与唱片架。下一步做分类、建议与请求取消，入口与模拟器待复核。未动 main、正式包与发布版本。
+
 ## 2026-12-30 · 唱片架 P1 验收与续接（独立预览，未发布）
 
 - 分支 `feat/android-p0-1229-history-export`，从 `4c4cac1` 起含 [定位](https://github.com/lishangyin2008/shangyin_music/commit/a5c833c3110014ec5b37f2dc6360269ef7b35b76)、[组内查找](https://github.com/lishangyin2008/shangyin_music/commit/f8d2f194c6be867390ec0040381d2dfe18a97265)、[模拟器入口](https://github.com/lishangyin2008/shangyin_music/commit/ee36941db919c623bb576e5941954b8cae1fef34)、[CD 盒层次](https://github.com/lishangyin2008/shangyin_music/commit/2b4004211c2bbadec78b8013355e7b462e4dd96f)、[每日抽样](https://github.com/lishangyin2008/shangyin_music/commit/fe52b9cc64d6cf012149543b3cd00dee33bec2bd) 与 [今天听点啥](https://github.com/lishangyin2008/shangyin_music/commit/6a962d1a998b6fe9c8b7b3f8c4d83e3f3a529ee9)。此提交仅更新交接。

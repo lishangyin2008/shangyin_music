@@ -797,16 +797,8 @@ final class Studio {
         return cachedRows=ids;
     }
 
-    ArrayList<OnlineTrack> filteredOnline() {
-        ArrayList<OnlineTrack> out = new ArrayList<>();
-        if (tab != 1 || query.trim().isEmpty()) return out;
-        for (OnlineTrack t : onlineResults) {
-            if (source == Library.LOCAL) continue;
-            if (source != 0 && (t.origins & source) == 0) continue;
-            out.add(t);
-        }
-        return out;
-    }
+    final SearchPage searchPage=new SearchPage();
+    ArrayList<OnlineTrack> filteredOnline(){return searchPage.online(this);}
 
     ArrayList<ArtistInfo> filteredArtists() {
         ArrayList<ArtistInfo> out = new ArrayList<>();

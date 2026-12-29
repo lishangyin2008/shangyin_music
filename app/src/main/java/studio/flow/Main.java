@@ -69,10 +69,8 @@ public final class Main extends Activity {
             ui.playlistPlatform=Math.max(0,Math.min(3,media.rack.sp.getInt("playlistPlatform",0)));
             ui.foldedPlaylists=media.rack.sp.getInt("foldedPlaylists",0)&63;
             for(int i=0;i<2;i++)ui.shelf.modes[i]=Math.max(0,Math.min(2,media.rack.sp.getInt("shelf.mode."+i,0)));
-            for(int i=0;i<6;i++){
-                String term=media.rack.sp.getString("search.recent."+i,"");
-                if(!term.isEmpty())ui.recentQueries.add(term);
-            }
+            for(int i=SearchPage.HISTORY_LIMIT-1;i>=0;i--)
+                SearchPage.remember(ui.recentQueries,media.rack.sp.getString("search.recent."+i,""));
             MotionEditor.load(ui,media.rack.sp);
             ui.folderId=media.rack.sp.getString("quickFolder","");
             BookmarkStore.load(media.rack.sp,ui.bookmarks);
@@ -487,17 +485,14 @@ public final class Main extends Activity {
     }
     private void saveQueries(){
         SharedPreferences.Editor e=media.rack.sp.edit();
-        for(int i=0;i<6;i++){
+        for(int i=0;i<SearchPage.HISTORY_LIMIT;i++){
             if(i<ui.recentQueries.size())e.putString("search.recent."+i,ui.recentQueries.get(i));
             else e.remove("search.recent."+i);
         }
         e.apply();
     }
     private void rememberQuery(){
-        String term=ui.query.trim();
-        if(term.isEmpty())return;
-        ui.recentQueries.remove(term);ui.recentQueries.add(0,term);
-        if(ui.recentQueries.size()>6)ui.recentQueries.remove(6);
+        SearchPage.remember(ui.recentQueries,ui.query);
         saveQueries();
     }
     private void input(){
@@ -625,12 +620,7 @@ public final class Main extends Activity {
 
     /** 打开在线歌曲液态玻璃底部操作面板（替代系统灰框对话框）。 */
     void onlineActionPrompt(int idx,boolean menu){
-        ArrayList<OnlineTrack> shown=new ArrayList<>();
-        for(OnlineTrack t:ui.onlineResults){
-            if(ui.source==Library.LOCAL)continue;
-            if(ui.source!=0&&(t.origins&ui.source)==0)continue;
-            shown.add(t);
-        }
+        ArrayList<OnlineTrack> shown=ui.filteredOnline();
         if(idx<0||idx>=shown.size())return;
         chooseTrack(shown.get(idx),null,menu);
     }
