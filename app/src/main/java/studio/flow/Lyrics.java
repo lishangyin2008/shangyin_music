@@ -168,6 +168,10 @@ final class Lyrics {
 
     static Sheet parse(String rawLrc, String rawTransLrc) {
         if (rawLrc == null || rawLrc.trim().isEmpty()) return EMPTY;
+        String probe = rawLrc.trim();
+        if (probe.startsWith("<tt") || (probe.startsWith("<?xml") && probe.contains("<tt"))) {
+            return parseTtml(probe);
+        }
         ArrayList<Line> out = new ArrayList<>();
         ArrayList<String> plain = new ArrayList<>();
         Matcher offset=OFFSET.matcher(rawLrc);
@@ -234,6 +238,117 @@ final class Lyrics {
                 line.trans = trans.lines.get(j).text;
             }
         }
+    }
+
+    private static final Pattern TTML_P = Pattern.compile("(?is)<p\\b([^>]*)>(.*?)</p>");
+    private static final Pattern TTML_SPAN = Pattern.compile("(?is)<span\\b([^>]*)>(.*?)</span>");
+    private static final Pattern TTML_BEGIN = Pattern.compile("(?i)\\bbegin\\s*=\\s*\"([^\"]+)\"");
+    private static final Pattern TTML_ROLE = Pattern.compile("(?i)role\\s*=\\s*\"([^\"]+)\"");
+
+    /** 轻量纯 Java TTML 逐字歌词解析（无外部 XML 实体，防 XXE 与超长输入）。 */
+    static Sheet parseTtml(String xml) {
+        if (xml == null || xml.length() > 512000) return EMPTY;
+        ArrayList<Line> out = new ArrayList<>();
+        Matcher pm = TTML_P.matcher(xml);
+        int budget = 262144;
+        while (pm.find()) {
+            String attrs = pm.group(1);
+            String body = pm.group(2);
+            Matcher bm = TTML_BEGIN.matcher(attrs);
+            int lineStart = bm.find() ? parseTtmlTime(bm.group(1)) : -1;
+            if (lineStart < 0) continue;
+            // 若 <p> 内含 <span ttm:role="x-translation"> 则剥离为翻译
+            StringBuilder text = new StringBuilder();
+            StringBuilder trans = new StringBuilder();
+            ArrayList<Integer> times = new ArrayList<>();
+            ArrayList<Integer> chars = new ArrayList<>();
+            Matcher sm = TTML_SPAN.matcher(body);
+            int pos = 0;
+            boolean hasSpans = false;
+            while (sm.find()) {
+                hasSpans = true;
+                String before = unescapeXml(body.substring(pos, sm.start()));
+                if (!before.isEmpty() && text.length() > 0 && before.trim().isEmpty()) text.append(' ');
+                String sa = sm.group(1);
+                String st = unescapeXml(stripTags(sm.group(2)));
+                Matcher rm = TTML_ROLE.matcher(sa);
+                String role = rm.find() ? rm.group(1) : "";
+                if ("x-translation".equalsIgnoreCase(role)) {
+                    if (trans.length() > 0) trans.append(' ');
+                    trans.append(st.trim());
+                } else if (!"x-roman".equalsIgnoreCase(role) && !st.isEmpty()) {
+                    Matcher sbm = TTML_BEGIN.matcher(sa);
+                    int wt = sbm.find() ? parseTtmlTime(sbm.group(1)) : lineStart;
+                    if (wt >= 0 && (times.isEmpty() || wt > times.get(times.size() - 1))) {
+                        times.add(wt);
+                        chars.add(text.length());
+                    }
+                    text.append(st);
+                }
+                pos = sm.end();
+            }
+            if (!hasSpans) {
+                text.append(unescapeXml(stripTags(body)).trim());
+            } else {
+                String tail = unescapeXml(stripTags(body.substring(pos))).trim();
+                if (!tail.isEmpty()) text.append(tail);
+            }
+            String clean = text.toString().trim();
+            if (clean.isEmpty()) continue;
+            if (out.size() >= 10000 || clean.length() > 4096 || (budget -= clean.length()) < 0) return EMPTY;
+            Line line = new Line(clean, lineStart);
+            if (trans.length() > 0) line.trans = trans.toString().trim();
+            if (!times.isEmpty()) {
+                line.marks = new int[times.size()];
+                line.offsets = new int[times.size()];
+                for (int i = 0; i < times.size(); i++) {
+                    line.marks[i] = times.get(i);
+                    line.offsets[i] = Math.min(clean.length(), chars.get(i));
+                }
+            }
+            out.add(line);
+        }
+        if (out.isEmpty()) return EMPTY;
+        Collections.sort(out);
+        return new Sheet(out, true);
+    }
+
+    private static int parseTtmlTime(String raw) {
+        if (raw == null) return -1;
+        String s = raw.trim();
+        if (s.isEmpty()) return -1;
+        if (s.endsWith("ms")) {
+            try { return (int) Math.max(0, Math.round(Double.parseDouble(s.substring(0, s.length() - 2)))); }
+            catch (NumberFormatException e) { return -1; }
+        }
+        if (s.endsWith("s")) {
+            try { return (int) Math.max(0, Math.round(Double.parseDouble(s.substring(0, s.length() - 1)) * 1000)); }
+            catch (NumberFormatException e) { return -1; }
+        }
+        String[] parts = s.split(":");
+        try {
+            if (parts.length == 3) {
+                return (int) Math.max(0, Math.round((Integer.parseInt(parts[0]) * 3600
+                    + Integer.parseInt(parts[1]) * 60 + Double.parseDouble(parts[2])) * 1000));
+            }
+            if (parts.length == 2) {
+                return (int) Math.max(0, Math.round((Integer.parseInt(parts[0]) * 60
+                    + Double.parseDouble(parts[1])) * 1000));
+            }
+            return (int) Math.max(0, Math.round(Double.parseDouble(s) * 1000));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private static String stripTags(String s) {
+        return s.replaceAll("<[^>]*>", "");
+    }
+
+    private static String unescapeXml(String s) {
+        if (s.indexOf('&') < 0) return s;
+        return s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\"").replace("&apos;", "'");
     }
 
     private static int parseInt(String s) {

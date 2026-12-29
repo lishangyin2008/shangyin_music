@@ -62,18 +62,33 @@ final class AndroidBrush extends Brush {
         }
     }
     private static final class Lens33 {
-        // Pull samples inward towards the rounded core. The narrow rim catches a diagonal light.
+        // True rounded-rect SDF refraction + subtle normal-weighted chromatic dispersion + rim highlight.
+        // Inspired by QWEA0/Liquid-Glass-Android (MIT) and Apple HIG material restraint; keeps "AGSL ready" log.
         private static final String LENS=
             "uniform shader src;uniform float width;"+
+            "float sdRoundBox(float2 p,float2 b,float r){"+
+            "float2 q=abs(p)-b+r;return length(max(q,0.0))+min(max(q.x,q.y),0.0)-r;}"+
             "half4 main(float2 p){"+
-            "float r=p.y<77.0?26.0:31.0;"+
-            "float2 center=float2(clamp(p.x,14.0+r,width-14.0-r),clamp(p.y,p.y<77.0?38.0:114.0,p.y<77.0?46.0:114.0));"+
-            "float2 v=p-center;float d=length(v);float2 n=v/max(d,0.001);"+
-            "float rim=smoothstep(0.32,1.0,d/r);float2 ray=n*rim;"+
-            "float2 uv=p-ray*8.0;half4 c=src.eval(uv);"+
-            "c.r=src.eval(uv-ray*1.1).r;c.b=src.eval(uv+ray*1.1).b;"+
-            "float glint=pow(abs(dot(n,float2(0.6,0.8))),4.0)*smoothstep(0.82,1.0,d/r);"+
-            "return half4(min(c.rgb,half3(0.42))+half3(glint*0.17),1.0);}";
+            "bool top=p.y<77.0;"+
+            "float r=top?26.0:31.0;"+
+            "float2 center=float2(width*0.5,top?42.0:114.0);"+
+            "float2 halfSize=float2(max(20.0,width*0.5-14.0),top?30.0:31.0);"+
+            "float2 rel=p-center;"+
+            "float d=sdRoundBox(rel,halfSize,r);"+
+            "float2 e=float2(1.0,0.0);"+
+            "float2 grad=float2(sdRoundBox(rel+e.xy,halfSize,r)-sdRoundBox(rel-e.xy,halfSize,r),"+
+            "sdRoundBox(rel+e.yx,halfSize,r)-sdRoundBox(rel-e.yx,halfSize,r));"+
+            "float2 n=grad/max(length(grad),0.001);"+
+            "float rim=smoothstep(-16.0,0.0,d);"+
+            "float2 ray=n*rim;"+
+            "float2 uv=p-ray*9.5;"+
+            "half4 c=src.eval(uv);"+
+            "c.r=src.eval(uv-ray*1.25).r;"+
+            "c.b=src.eval(uv+ray*1.25).b;"+
+            "float topLight=pow(max(0.0,dot(n,float2(-0.45,-0.89))),3.0)*smoothstep(-8.0,0.0,d);"+
+            "float botRim=pow(max(0.0,dot(n,float2(0.45,0.89))),4.0)*smoothstep(-6.0,0.0,d);"+
+            "half3 tint=min(c.rgb,half3(0.40));"+
+            "return half4(tint+half3(topLight*0.18+botRim*0.09),1.0);}";
         static RenderEffect create(float w,RenderEffect blur){
             RuntimeShader shader=new RuntimeShader(LENS);
             shader.setFloatUniform("width",w);

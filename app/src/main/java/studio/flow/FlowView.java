@@ -483,7 +483,7 @@ final class FlowView extends View {
                 if(key.startsWith("moveQueue:")){
                     dragRow=Integer.parseInt(key.substring(10));gesture=9;
                     if(ui.hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                }else if(key.startsWith("eq:")||key.equals("balance")||key.equals("crossfade")){
+                }else if(key.startsWith("eq:")||key.equals("balance")||key.equals("crossfade")||key.equals("crossfeed")){
                     gesture=8;
                     ui.audio.drag(ui.sound,key,x,y);invalidate();
                 }else if(key.equals("seek")){

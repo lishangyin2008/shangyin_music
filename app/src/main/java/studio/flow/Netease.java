@@ -125,6 +125,68 @@ final class Netease {
         return out;
     }
 
+    /** 检索网易云歌手（type=100），仅返回公开元数据与头像。 */
+    static List<studio.flow.provider.ArtistInfo> searchArtists(String keyword, int limit, String cookie) throws IOException {
+        if (keyword == null || keyword.trim().isEmpty()) return Collections.emptyList();
+        int cap = Math.max(1, Math.min(12, limit));
+        String encoded = URLEncoder.encode(keyword.trim(), "UTF-8");
+        String safeCookie = PlaylistLink.cookie(cookie);
+        JSONObject root = json(BASE + "/api/cloudsearch/get/web?s=" + encoded
+            + "&type=100&limit=" + cap + "&offset=0", safeCookie);
+        JSONObject result = root.optJSONObject("result");
+        JSONArray artists = result == null ? null : result.optJSONArray("artists");
+        ArrayList<studio.flow.provider.ArtistInfo> out = new ArrayList<>();
+        if (artists == null) return out;
+        for (int i = 0; i < artists.length(); i++) {
+            JSONObject a = artists.optJSONObject(i);
+            if (a == null) continue;
+            long id = a.optLong("id", 0);
+            String name = a.optString("name", "").trim();
+            if (id <= 0 || name.isEmpty()) continue;
+            String pic = a.optString("img1v1Url", a.optString("picUrl", ""));
+            if (pic.startsWith("http://")) pic = "https://" + pic.substring(7);
+            studio.flow.provider.ArtistInfo info = new studio.flow.provider.ArtistInfo(
+                name, pic, id, "", Library.NETEASE);
+            info.neteaseCount = a.optInt("musicSize", 0);
+            out.add(info);
+        }
+        return out;
+    }
+
+    /** 获取网易云歌手介绍与热门曲目（无介绍时回退 /api/artist/desc）。 */
+    static studio.flow.provider.ArtistInfo artistDetail(long artistId, String rawCookie) throws IOException {
+        if (artistId <= 0) throw new IOException("缺少网易云歌手 ID");
+        String safeCookie = PlaylistLink.cookie(rawCookie);
+        JSONObject root = json(BASE + "/api/v1/artist/" + artistId, safeCookie);
+        JSONObject artist = root.optJSONObject("artist");
+        String name = artist == null ? "" : artist.optString("name", "").trim();
+        String pic = artist == null ? "" : artist.optString("img1v1Url", artist.optString("picUrl", ""));
+        if (pic.startsWith("http://")) pic = "https://" + pic.substring(7);
+        String bio = artist == null ? "" : artist.optString("briefDesc", "").trim();
+        studio.flow.provider.ArtistInfo info = new studio.flow.provider.ArtistInfo(
+            name, pic, artistId, "", Library.NETEASE);
+        info.neteaseBio = bio;
+        JSONArray songs = root.optJSONArray("hotSongs");
+        if (songs != null) {
+            for (int i = 0; i < songs.length(); i++) {
+                JSONObject o = songs.optJSONObject(i);
+                Track t = readTrack(o);
+                if (t == null || t.name.isEmpty()) continue;
+                int fee = o.optInt("fee", 0);
+                info.tracks.add(OnlineTrack.netease(t.id, t.name, t.artist, t.album, t.durationMs, t.coverUrl, fee == 1));
+            }
+        }
+        info.neteaseCount = info.tracks.size();
+        if (info.neteaseBio.isEmpty()) {
+            try {
+                JSONObject desc = json(BASE + "/api/artist/desc?id=" + artistId, safeCookie);
+                String brief = desc.optString("briefDesc", "").trim();
+                if (!brief.isEmpty()) info.neteaseBio = brief;
+            } catch (Exception ignored) {}
+        }
+        return info;
+    }
+
     /** 按网易云曲目 ID 补齐真实专辑封面 URL（HTTPS）。 */
     static String fetchTrackCover(long songId, String rawCookie) {
         if (songId <= 0) return "";

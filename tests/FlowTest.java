@@ -431,7 +431,19 @@ public final class FlowTest {
             ui.sheetScroll=0f;
             check(sKeys.contains("accent:0")&&sKeys.contains("accent:1")&&sKeys.contains("accent:2")
                 &&sKeys.contains("accounts")&&sKeys.contains("downloads")&&sKeys.contains("clearCache")
+                &&sKeys.contains("cycleBioPriority")&&sKeys.contains("undoMerge")&&sKeys.contains("audioMotion")
                 &&sKeys.contains("backupExport")&&sKeys.contains("backupImport"),"settings center exposes all sections");
+            ui.activeArtist=new studio.flow.provider.ArtistInfo("周杰伦","",6452L,"0025NhlN2yWrP4",Library.NETEASE|Library.QQ);
+            ui.activeArtist.neteaseBio="网易云歌手简介测试文本";
+            ui.activeArtist.qqBio="QQ 音乐歌手简介测试文本";
+            ui.activeArtist.applyMergedTracks(
+                Collections.singletonList(studio.flow.provider.OnlineTrack.netease(1,"稻香","周杰伦","魔杰座",223000,"",false)),
+                Collections.singletonList(studio.flow.provider.OnlineTrack.qq("Q1","稻香","周杰伦","魔杰座",223400,"",false)));
+            ui.sheet="artist";ui.renderSheet="artist";ui.sheetScroll=0f;
+            ui.draw(brush,412,892,26,14);
+            HashSet<String> aKeys=new HashSet<>();
+            for(Studio.Hit h:ui.hits)aKeys.add(h.key);
+            check(aKeys.contains("artistPlayAll")&&aKeys.contains("artistTrack:0")&&aKeys.contains("cycleBioPriority"),"artist sheet exposes play, track and bio priority");
             ui.sheet="downloads";ui.renderSheet="downloads";
             ui.draw(brush,412,892,26,14);
             HashSet<String> dKeys=new HashSet<>();
@@ -629,10 +641,12 @@ public final class FlowTest {
             ui.draw(b,412,892,26,14);
             check(ui.hits.stream().anyMatch(h->h.key.equals("wakeLyrics")),"fullscreen zen lyrics wakes on tap");
 
-            // 5. 听感面板 5 个开关底部全部可见（无裁切回归）
+            // 5. 听感面板旁路、防削波余量与交叉馈送控件可见（减少动态效果已收归设置页）
             ui.lyricFocus=0f;ui.lyricsOpen=false;ui.sheet="sound";ui.renderSheet="sound";ui.sheetScroll=0f;
             ui.draw(b,412,892,26,14);
-            check(ui.hits.stream().anyMatch(h->h.key.equals("audioMotion")),"reduce motion toggle visible without clipping on 412x892");
+            check(ui.hits.stream().anyMatch(h->h.key.equals("audioBypass"))
+                &&ui.hits.stream().anyMatch(h->h.key.equals("audioHeadroom"))
+                &&ui.hits.stream().anyMatch(h->h.key.equals("crossfeed")),"sound panel exposes bypass, headroom and crossfeed on 412x892");
         }finally{b.g.dispose();}
     }
     static void verifyV082(){

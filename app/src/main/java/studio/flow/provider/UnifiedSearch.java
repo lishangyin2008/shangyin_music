@@ -111,6 +111,71 @@ public final class UnifiedSearch {
         return res;
     }
 
+    /** 并行检索双平台歌手并按规范化名称合并。 */
+    public static List<ArtistInfo> searchArtistsBoth(String keyword, int limit,
+                                                     final ArtistSearchFn neteaseFn,
+                                                     final ArtistSearchFn qqFn) {
+        if (keyword == null || keyword.trim().isEmpty()) return Collections.emptyList();
+        final String q = keyword.trim();
+        Future<List<ArtistInfo>> fN = POOL.submit(() -> neteaseFn.search(q, limit));
+        Future<List<ArtistInfo>> fQ = POOL.submit(() -> qqFn.search(q, limit));
+        List<ArtistInfo> listN = Collections.emptyList();
+        List<ArtistInfo> listQ = Collections.emptyList();
+        try { listN = fN.get(12, TimeUnit.SECONDS); } catch (Exception ignored) {}
+        try { listQ = fQ.get(12, TimeUnit.SECONDS); } catch (Exception ignored) {}
+        return ArtistInfo.mergeArtists(listN, listQ);
+    }
+
+    /** 并行拉取双平台歌手介绍与歌曲，并去重合并为同一曲目列表。 */
+    public static ArtistInfo loadArtistDetailBoth(ArtistInfo seed,
+                                                  final ArtistDetailFn neteaseDetail,
+                                                  final ArtistDetailFn qqDetail) {
+        final ArtistInfo out = seed == null ? new ArtistInfo() : seed.copy();
+        final long neId = out.neteaseId;
+        final String qqMid = out.qqMid;
+        Future<ArtistInfo> fN = neId > 0 ? POOL.submit(() -> neteaseDetail.load(neId, "")) : null;
+        Future<ArtistInfo> fQ = !qqMid.isEmpty() ? POOL.submit(() -> qqDetail.load(0, qqMid)) : null;
+
+        List<OnlineTrack> neSongs = Collections.emptyList();
+        List<OnlineTrack> qqSongs = Collections.emptyList();
+        if (fN != null) {
+            try {
+                ArtistInfo ne = fN.get(12, TimeUnit.SECONDS);
+                if (ne != null) {
+                    if (out.name.isEmpty() && !ne.name.isEmpty()) out.name = ne.name;
+                    if (out.avatarUrl.isEmpty() && !ne.avatarUrl.isEmpty()) out.avatarUrl = ne.avatarUrl;
+                    if (!ne.neteaseBio.isEmpty()) out.neteaseBio = ne.neteaseBio;
+                    neSongs = ne.tracks;
+                }
+            } catch (Exception e) {
+                out.neteaseError = brief(e);
+            }
+        }
+        if (fQ != null) {
+            try {
+                ArtistInfo qq = fQ.get(12, TimeUnit.SECONDS);
+                if (qq != null) {
+                    if (out.name.isEmpty() && !qq.name.isEmpty()) out.name = qq.name;
+                    if (out.avatarUrl.isEmpty() && !qq.avatarUrl.isEmpty()) out.avatarUrl = qq.avatarUrl;
+                    if (!qq.qqBio.isEmpty()) out.qqBio = qq.qqBio;
+                    qqSongs = qq.tracks;
+                }
+            } catch (Exception e) {
+                out.qqError = brief(e);
+            }
+        }
+        out.applyMergedTracks(neSongs, qqSongs);
+        return out;
+    }
+
+    public interface ArtistSearchFn {
+        List<ArtistInfo> search(String keyword, int limit) throws Exception;
+    }
+
+    public interface ArtistDetailFn {
+        ArtistInfo load(long neteaseId, String qqMid) throws Exception;
+    }
+
     private static String brief(Throwable t) {
         Throwable cur = t;
         if (cur instanceof ExecutionException && cur.getCause() != null) cur = cur.getCause();

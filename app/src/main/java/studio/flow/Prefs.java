@@ -18,6 +18,7 @@ final class Prefs {
     boolean hapticsEnabled;
     boolean autoSyncPlaylists;
     volatile int globalSourceOrder; // 0=自动(本地→网易→QQ), 1=网易云优先, 2=QQ优先, 3=仅本地
+    int artistBioPriority; // 0=网易云优先, 1=QQ 音乐优先
     String defaultQualityKey;
     String defaultFormatKey;
     final DownloadQueue downloadQueue = new DownloadQueue();
@@ -28,6 +29,7 @@ final class Prefs {
         hapticsEnabled = sp.getBoolean("haptics", true);
         autoSyncPlaylists = sp.getBoolean("autoSyncPlaylists", true);
         globalSourceOrder = sp.getInt("globalSourceOrder", 0);
+        artistBioPriority = sp.getInt("artistBioPriority", 0);
         defaultQualityKey = sp.getString("defaultQuality", "exhigh");
         defaultFormatKey = sp.getString("defaultFormat", "original");
         NetworkGate.offline(globalSourceOrder==3);
@@ -45,6 +47,7 @@ final class Prefs {
             .putBoolean("haptics", hapticsEnabled)
             .putBoolean("autoSyncPlaylists", autoSyncPlaylists)
             .putInt("globalSourceOrder", globalSourceOrder)
+            .putInt("artistBioPriority", artistBioPriority)
             .putString("defaultQuality", defaultQualityKey)
             .putString("defaultFormat", defaultFormatKey)
             .putString("downloadQueue", queueToJson())
@@ -119,5 +122,9 @@ final class Prefs {
             case 3: return "仅本地离线";
             default: return "本地 → 网易 → QQ";
         }
+    }
+
+    static String artistBioLabel(int priority) {
+        return priority == 1 ? "QQ 音乐优先" : "网易云优先";
     }
 }

@@ -211,7 +211,122 @@ final class Library {
     long revision,queueVersion;
     int resumeMs;
     void mark(int i){dirty.add(i);searchKeys.remove(i);revision++;}
+    static final class MergeRecord {
+        final int targetIdx;
+        final int priorOrigins, priorTime;
+        final long priorNeteaseId;
+        final String priorQqMid, priorCoverUrl, priorAlbum;
+        final int priorFileCount;
+        final Song detachedCopy;
+        MergeRecord(int idx, Song old, Song incoming) {
+            this.targetIdx = idx;
+            this.priorOrigins = old.origins;
+            this.priorTime = old.time;
+            this.priorNeteaseId = old.neteaseId;
+            this.priorQqMid = old.qqMid == null ? "" : old.qqMid;
+            this.priorCoverUrl = old.coverUrl == null ? "" : old.coverUrl;
+            this.priorAlbum = old.album == null ? "" : old.album;
+            this.priorFileCount = old.files.size();
+            Song copy = new Song(incoming.name, incoming.artist, incoming.album, incoming.time, -1, incoming.origins);
+            copy.uid = (incoming.uid == null || incoming.uid.isEmpty()) ? UUID.randomUUID().toString() : incoming.uid;
+            copy.neteaseId = incoming.neteaseId;
+            copy.qqMid = incoming.qqMid == null ? "" : incoming.qqMid;
+            copy.coverUrl = incoming.coverUrl == null ? "" : incoming.coverUrl;
+            copy.liked = incoming.liked;
+            copy.preferredSource = incoming.preferredSource;
+            for (FileRef f : incoming.files) copy.files.add(new FileRef(f.uri, f.codec, f.rate, f.bits, f.kbps));
+            this.detachedCopy = copy;
+        }
+    }
+    static final class PendingMerge {
+        final int existingIdx;
+        final Song candidate;
+        final TrackMatcher.Level level;
+        final String reason;
+        PendingMerge(int existingIdx, Song candidate, TrackMatcher.Level level, String reason) {
+            this.existingIdx = existingIdx;
+            this.candidate = candidate;
+            this.level = level;
+            this.reason = reason == null ? "" : reason;
+        }
+    }
+    final ArrayList<MergeRecord> mergeHistory = new ArrayList<>();
+    final ArrayList<PendingMerge> pendingMerges = new ArrayList<>();
+    private final Map<String,Integer> byUid=new HashMap<>();
+
+    int findByUid(String uid) {
+        if (uid == null || uid.isEmpty()) return -1;
+        indexPending();
+        Integer idx = byUid.get(uid);
+        return idx == null ? -1 : idx;
+    }
+
+    /** 撤销最近一次自动/手动合并，还原为独立曲目并恢复原有平台来源与元数据。 */
+    int undoLastMerge() {
+        if (mergeHistory.isEmpty()) return -1;
+        MergeRecord rec = mergeHistory.remove(mergeHistory.size() - 1);
+        if (rec.targetIdx < 0 || rec.targetIdx >= songs.size()) return -1;
+        Song target = songs.get(rec.targetIdx);
+        // 清理原有 ID 索引后回滚目标条目
+        if (target.neteaseId > 0 && target.neteaseId != rec.priorNeteaseId) byNe.remove(target.neteaseId);
+        if (target.qqMid != null && !target.qqMid.isEmpty() && !target.qqMid.equals(rec.priorQqMid)) byQq.remove(target.qqMid);
+        target.origins = rec.priorOrigins;
+        target.time = rec.priorTime;
+        target.neteaseId = rec.priorNeteaseId;
+        target.qqMid = rec.priorQqMid;
+        target.coverUrl = rec.priorCoverUrl;
+        target.album = rec.priorAlbum;
+        while (target.files.size() > rec.priorFileCount) {
+            FileRef removed = target.files.remove(target.files.size() - 1);
+            byUri.remove(removed.uri);
+        }
+        indexId(rec.targetIdx, target);
+        mark(rec.targetIdx);
+        // 追加还原独立条目
+        Song restored = rec.detachedCopy;
+        if (restored.uid == null || restored.uid.isEmpty()) restored.uid = UUID.randomUUID().toString();
+        int newIdx = songs.size();
+        if (!restored.demo()) restored.art = -1 - newIdx;
+        songs.add(restored);
+        indexId(newIdx, restored);
+        String key = TrackMatcher.coreKey(restored.name);
+        byTitle.computeIfAbsent(key, k -> new ArrayList<>()).add(newIdx);
+        for (FileRef f : restored.files) byUri.put(f.uri, newIdx);
+        indexed = Math.max(indexed, songs.size());
+        mark(newIdx);
+        return newIdx;
+    }
+
+    private void recordMerge(int targetIdx, Song old, Song incoming) {
+        if (mergeHistory.size() >= 32) mergeHistory.remove(0);
+        mergeHistory.add(new MergeRecord(targetIdx, old, incoming));
+    }
+
+    /** 迁移演练副本（不包含 UI 临时引用，供写入前校验与失败回滚）。 */
+    Library copyForMigration() {
+        Library copy = new Library();
+        copy.songs.clear(); copy.deck.clear(); copy.history.clear(); copy.queue.clear(); copy.playlists.clear();
+        for (Song s : songs) {
+            Song sc = new Song(s.name, s.artist, s.album, s.time, s.art, s.origins);
+            sc.uid = s.uid; sc.lyricUri = s.lyricUri; sc.liked = s.liked;
+            sc.neteaseId = s.neteaseId; sc.qqMid = s.qqMid; sc.coverUrl = s.coverUrl;
+            sc.preferredSource = s.preferredSource;
+            for (FileRef f : s.files) sc.files.add(new FileRef(f.uri, f.codec, f.rate, f.bits, f.kbps));
+            copy.songs.add(sc);
+        }
+        copy.deck.addAll(deck); copy.history.addAll(history); copy.queue.addAll(queue);
+        for (Playlist p : playlists) {
+            Playlist pc = new Playlist(p.id, p.name, p.createdAt);
+            pc.songIds.addAll(p.songIds);
+            copy.playlists.add(pc);
+        }
+        copy.current = current; copy.activeFile = activeFile; copy.mode = mode; copy.prefer = prefer;
+        copy.indexed = 0; copy.indexPending();
+        return copy;
+    }
+
     private void indexId(int i,Song song){
+        if(song.uid!=null&&!song.uid.isEmpty())byUid.putIfAbsent(song.uid,i);
         if(song.neteaseId>0)byNe.putIfAbsent(song.neteaseId,i);
         if(song.qqMid!=null&&!song.qqMid.isEmpty())byQq.putIfAbsent(song.qqMid,i);
     }
@@ -238,21 +353,31 @@ final class Library {
         indexPending();
         for(FileRef f:in.files)if(byUri.containsKey(f.uri))return byUri.get(f.uri);
         int found=-1;
+        int likelyIdx=-1;
+        TrackMatcher.Result likelyRes=null;
         TrackMatcher.Candidate incoming=in.asCandidate();
         for(int i:byTitle.getOrDefault(TrackMatcher.coreKey(in.name),Collections.emptyList())){
             Song old=songs.get(i);
             TrackMatcher.Result res=TrackMatcher.match(old.asCandidate(),incoming);
             if(res.isAutoMerge())found=found==-1?i:-2;
+            else if(res.level==TrackMatcher.Level.LIKELY||res.level==TrackMatcher.Level.AMBIGUOUS){
+                if(likelyIdx==-1){likelyIdx=i;likelyRes=res;}
+            }
             else if(!in.playable()&&!old.playable()&&old.time==0&&in.time==0&&
                     TrackMatcher.normText(old.name).equals(TrackMatcher.normText(in.name))&&
                     old.artist.equals(in.artist)&&old.album.equals(in.album)&&old.origins==in.origins)return i;
         }
         if(found<0){
             if(in.uid==null||in.uid.isEmpty())in.uid=UUID.randomUUID().toString();
-            songs.add(in);mark(songs.size()-1);
-            return songs.size()-1;
+            int newIdx=songs.size();
+            songs.add(in);mark(newIdx);
+            if(found==-1&&likelyIdx>=0&&likelyRes!=null&&pendingMerges.size()<64){
+                pendingMerges.add(new PendingMerge(likelyIdx,in,likelyRes.level,likelyRes.reasons.isEmpty()?"":likelyRes.reasons.get(0)));
+            }
+            return newIdx;
         }
         Song old=songs.get(found);
+        recordMerge(found,old,in);
         old.origins|=in.origins;
         if(old.neteaseId<=0&&in.neteaseId>0)old.neteaseId=in.neteaseId;
         if((old.qqMid==null||old.qqMid.isEmpty())&&in.qqMid!=null&&!in.qqMid.isEmpty())old.qqMid=in.qqMid;

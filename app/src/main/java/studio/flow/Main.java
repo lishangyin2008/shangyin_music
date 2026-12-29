@@ -89,6 +89,7 @@ public final class Main extends Activity {
         ui.autoSyncPlaylists=p.autoSyncPlaylists;
         ui.backupStatusText=CatalogDb.get(this).isReadOnly()?"资料库只读":"资料库保存在本机";
         ui.globalSourceOrder=p.globalSourceOrder;
+        ui.artistBioPriority=p.artistBioPriority;
         ui.defaultQualityLabel=DownloadOptions.Quality.fromKey(p.defaultQualityKey).label;
         ui.defaultFormatLabel=DownloadOptions.Format.fromKey(p.defaultFormatKey).label;
         ui.neteaseBadge=am.badge(OnlineTrack.Platform.NETEASE);
@@ -388,16 +389,17 @@ public final class Main extends Activity {
             super.onBackPressed();
         }
     }
+    private final java.util.concurrent.atomic.AtomicInteger artistGen=new java.util.concurrent.atomic.AtomicInteger();
     private void clearSearch(){
         searchGen.incrementAndGet();
         main.removeCallbacks(searchDebounce);
-        ui.query="";ui.scroll=0;ui.onlineResults.clear();ui.onlineStatus="";
+        ui.query="";ui.scroll=0;ui.onlineResults.clear();ui.artistResults.clear();ui.onlineStatus="";
     }
     private void scheduleOnlineSearch(){
         main.removeCallbacks(searchDebounce);
         if(ui==null||ui.query.trim().isEmpty()||media==null||media.offline()){
             searchGen.incrementAndGet();
-            if(ui!=null){ui.onlineResults.clear();ui.onlineStatus="";}
+            if(ui!=null){ui.onlineResults.clear();ui.artistResults.clear();ui.onlineStatus="";}
             if(canvas!=null)canvas.invalidate();
             return;
         }
@@ -413,15 +415,53 @@ public final class Main extends Activity {
         AuthManager am=AuthManager.get(this);
         final String nCookie=am.cookie(OnlineTrack.Platform.NETEASE);
         final String qCookie=am.cookie(OnlineTrack.Platform.QQ);
-        ui.onlineStatus="正在同时搜索网易云与 QQ 音乐…";
+        ui.onlineStatus="正在同时搜索歌曲与歌手…";
         if(canvas!=null)canvas.invalidate();
         search.execute(NetworkGate.scoped(()->{
             UnifiedSearch.Result res=UnifiedSearch.searchBoth(q,15,Netease.provider(),nCookie,QqMusic.provider(),qCookie);
+            List<studio.flow.provider.ArtistInfo> arts=UnifiedSearch.searchArtistsBoth(q,6,
+                (kw,lim)->Netease.searchArtists(kw,lim,nCookie),
+                (kw,lim)->QqMusic.searchArtists(kw,lim,qCookie));
             main.post(()->{
                 if(isDestroyed()||ui==null||gen!=searchGen.get())return;
                 ui.onlineResults.clear();
                 ui.onlineResults.addAll(res.tracks);
-                ui.onlineStatus=res.statusLine();
+                ui.artistResults.clear();
+                ui.artistResults.addAll(arts);
+                ui.onlineStatus=res.statusLine()+(arts.isEmpty()?"":"  ·  歌手 "+arts.size()+" 位");
+                if(canvas!=null)canvas.invalidate();
+            });
+        }));
+    }
+    private void openArtistPage(studio.flow.provider.ArtistInfo seed){
+        if(seed==null){notice("暂无歌手信息");return;}
+        if(media==null||media.offline()){notice("离线模式无法加载在线歌手详情");return;}
+        final int gen=artistGen.incrementAndGet();
+        ui.activeArtist=seed.copy();
+        ui.artistLoading=true;
+        ui.artistBioExpanded=false;
+        ui.sheetScroll=0;
+        showSheet("artist");
+        AuthManager am=AuthManager.get(this);
+        final String nCookie=am.cookie(OnlineTrack.Platform.NETEASE);
+        final String qCookie=am.cookie(OnlineTrack.Platform.QQ);
+        final studio.flow.provider.ArtistInfo seedCopy=seed.copy();
+        search.execute(NetworkGate.scoped(()->{
+            studio.flow.provider.ArtistInfo target=seedCopy;
+            // 若是从单曲卡片跳入且尚未取得双平台 ID，先按歌手名聚合
+            if(target.neteaseId<=0&&target.qqMid.isEmpty()&&!target.name.isEmpty()){
+                List<studio.flow.provider.ArtistInfo> matched=UnifiedSearch.searchArtistsBoth(target.name,4,
+                    (kw,lim)->Netease.searchArtists(kw,lim,nCookie),
+                    (kw,lim)->QqMusic.searchArtists(kw,lim,qCookie));
+                if(!matched.isEmpty())target=matched.get(0);
+            }
+            final studio.flow.provider.ArtistInfo detail=UnifiedSearch.loadArtistDetailBoth(target,
+                (neId,unused)->Netease.artistDetail(neId,nCookie),
+                (unused,qqMid)->QqMusic.artistDetail(qqMid,qCookie));
+            main.post(()->{
+                if(isDestroyed()||ui==null||gen!=artistGen.get())return;
+                ui.activeArtist=detail;
+                ui.artistLoading=false;
                 if(canvas!=null)canvas.invalidate();
             });
         }));
@@ -872,7 +912,50 @@ public final class Main extends Activity {
             case "sound":ui.output=AudioRack.route(media.player);showSheet("sound");break;
             case "preset":case "peak":case "audioLevel":case "audioGap":case "audioFade":case "audioMotion":
             case "audioReset":case "audioSkip":case "audioVinyl":
+            case "audioBypass":case "audioHeadroom":case "clearAutoEq":
                 SoundPanel.apply(ui.sound,key,value);media.soundChanged();break;
+            case "importAutoEq":showSheet("sound");pick(15);break;
+            case "cycleBioPriority":{
+                Prefs p=Prefs.get(this);p.artistBioPriority=(p.artistBioPriority+1)%2;p.save();
+                syncPrefsToUi();notice("歌手介绍优先级："+Prefs.artistBioLabel(p.artistBioPriority));break;
+            }
+            case "toggleArtistBio":ui.artistBioExpanded=!ui.artistBioExpanded;break;
+            case "artist":{
+                ArrayList<studio.flow.provider.ArtistInfo> arts=ui.filteredArtists();
+                if(value>=0&&value<arts.size())openArtistPage(arts.get(value));
+                break;
+            }
+            case "artistTrack":case "moreartistTrack":{
+                if(ui.activeArtist!=null&&value>=0&&value<ui.activeArtist.tracks.size()){
+                    ui.pendingOnlineTrack=ui.activeArtist.tracks.get(value);
+                    if(key.startsWith("more")||!ui.directPlay)showSheet("onlineAction");
+                    else playOnline();
+                }
+                break;
+            }
+            case "quickartistTrack":{
+                if(ui.activeArtist!=null&&value>=0&&value<ui.activeArtist.tracks.size()){
+                    quickSave(ui.activeArtist.tracks.get(value),false);
+                }
+                break;
+            }
+            case "artistPlayAll":{
+                if(ui.activeArtist!=null&&!ui.activeArtist.tracks.isEmpty()){
+                    ArrayList<Integer> ids=new ArrayList<>();
+                    for(OnlineTrack ot:ui.activeArtist.tracks){
+                        int idx=lib.addOnline(ot);
+                        if(idx>=0)ids.add(idx);
+                    }
+                    if(!ids.isEmpty()){media.store();showSheet("");openQueue(ids.get(0),ids);}
+                }
+                break;
+            }
+            case "undoMerge":{
+                int restored=lib.undoLastMerge();
+                if(restored>=0){media.store();notice("已撤销最近一次合并，恢复为独立曲目");}
+                else notice("当前没有可撤销的合并记录");
+                break;
+            }
             case "updates":
                 try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/lishangyin2008/shangyin_music#readme")));}
                 catch(ActivityNotFoundException e){notice("没有可用的浏览器");}break;
@@ -1070,6 +1153,17 @@ public final class Main extends Activity {
                 }
                 break;
             case "oaPlay":playOnline();break;
+            case "oaArtist":
+                if(ui.pendingOnlineTrack!=null){
+                    String rawArtist=ui.pendingOnlineTrack.artist==null?"":ui.pendingOnlineTrack.artist.trim();
+                    String primary=rawArtist.split("[/,、&×]")[0].trim();
+                    if(primary.isEmpty())notice("缺少歌手信息");
+                    else{
+                        studio.flow.provider.ArtistInfo seed=new studio.flow.provider.ArtistInfo(primary,"",0,"",ui.pendingOnlineTrack.origins);
+                        openArtistPage(seed);
+                    }
+                }
+                break;
             case "oaPlaylist":
                 if(ui.pendingOnlineTrack!=null){
                     int sIdx=lib.addOnline(ui.pendingOnlineTrack);
@@ -1227,16 +1321,49 @@ public final class Main extends Activity {
             });
             return;
         }
+        if(code==15){
+            final Uri src=intent.getData();
+            if(src==null)return;
+            final String display=Files.name(getContentResolver(),src);
+            Files.worker.execute(()->{
+                String msg;
+                try(java.io.InputStream in=getContentResolver().openInputStream(src);
+                    java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+                    if(in==null)throw new java.io.IOException("无法读取");
+                    byte[] buf=new byte[4096];int n;
+                    while((n=in.read(buf))>0){out.write(buf,0,n);if(out.size()>65536)throw new java.io.IOException("预设文件过大");}
+                    final String raw=new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8);
+                    final AudioDsp.AutoEqPreset preset=AudioDsp.parseAutoEq(display.replaceFirst("\\.[^.]+$",""),raw);
+                    if(preset.filters.isEmpty())throw new java.io.IOException("未识别到有效的 Filter 配置");
+                    main.post(()->{
+                        if(isDestroyed()||media==null)return;
+                        media.rack.setAutoEqPreset(preset.name,raw);
+                        media.soundChanged();
+                        showSheet("sound");
+                        notice("已导入 AutoEq："+preset.name+"（"+preset.filters.size()+" 段）");
+                    });
+                    return;
+                }catch(Exception e){msg="AutoEq 预设无效，请选择 EqualizerAPO 格式 .txt";}
+                final String fm=msg;
+                main.post(()->{if(!isDestroyed())notice(fm);});
+            });
+            return;
+        }
         if(code==10){
             Uri dst=intent.getData();
             if(dst==null)return;
-            final String json=Backup.exportJson(lib);
+            java.util.HashMap<String,Integer> listenMap=new java.util.HashMap<>();
+            if(media!=null)for(java.util.Map.Entry<Long,Long> e:media.log.data.days.entrySet()){
+                int secs=(int)Math.min(Integer.MAX_VALUE,e.getValue()/1000L);
+                if(secs>0)listenMap.put(String.valueOf(e.getKey()),secs);
+            }
+            final String json=Backup.exportJson(lib,ui.albums,listenMap);
             Files.worker.execute(()->{
                 String msg;
                 try(java.io.OutputStream out=getContentResolver().openOutputStream(dst)){
                     if(out==null)throw new java.io.IOException("无法写入");
                     out.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                    msg="已导出收藏与歌单备份（不含账号凭证）";
+                    msg="已导出备份（含歌单、专辑收藏与听歌时长）";
                 }catch(Exception e){msg="导出失败，请检查目标目录权限";}
                 final String fm=msg;
                 main.post(()->{if(!isDestroyed())notice(fm);});
@@ -1257,7 +1384,23 @@ public final class Main extends Activity {
                     main.post(()->{
                         if(isDestroyed())return;
                         try{
-                            Backup.Summary s=Backup.mergeImport(lib,raw);
+                            java.util.HashMap<String,Integer> listenMap=new java.util.HashMap<>();
+                            java.util.HashSet<String> albumSet=new java.util.HashSet<>(ui.albums);
+                            Backup.Summary s=Backup.mergeImport(lib,raw,albumSet,listenMap);
+                            if(!albumSet.isEmpty()){
+                                ui.albums.clear();ui.albums.addAll(albumSet);
+                                media.rack.sp.edit().putStringSet("albums",new java.util.HashSet<>(albumSet)).apply();
+                            }
+                            if(!listenMap.isEmpty()){
+                                for(java.util.Map.Entry<String,Integer> e:listenMap.entrySet()){
+                                    try{
+                                        long epochDay=Long.parseLong(e.getKey());
+                                        long ms=e.getValue()*1000L;
+                                        Long old=media.log.data.days.get(epochDay);
+                                        if(old==null||ms>old){media.log.data.days.put(epochDay,ms);media.log.data.revision++;}
+                                    }catch(NumberFormatException ignored){}
+                                }
+                            }
                             media.store();canvas.invalidate();
                             notice("已恢复备份："+s.text());
                         }catch(Exception e){notice("备份文件无效或已损坏");}

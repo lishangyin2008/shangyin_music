@@ -134,6 +134,111 @@ final class QqMusic {
         }
     }
 
+    /** 检索 QQ 音乐歌手（search_type=9），仅返回公开元数据与头像。 */
+    static List<studio.flow.provider.ArtistInfo> searchArtists(String keyword, int limit, String cookie) throws IOException {
+        if (keyword == null || keyword.trim().isEmpty()) return Collections.emptyList();
+        int cap = Math.max(1, Math.min(12, limit));
+        String safeCookie = normalizeCookie(cookie);
+        try {
+            String uinStr = extractUin(safeCookie);
+            long uinNum = 0;
+            try { uinNum = Long.parseLong(uinStr); } catch (NumberFormatException ignored) {}
+            JSONObject comm = new JSONObject().put("uin", uinNum).put("format", "json").put("ct", 19).put("cv", 1873);
+            JSONObject param = new JSONObject().put("query", keyword.trim()).put("page_num", 1)
+                .put("num_per_page", cap).put("search_type", 9);
+            JSONObject req = new JSONObject().put("module", "music.search.SearchCgiService")
+                .put("method", "DoSearchForQQMusicDesktop").put("param", param);
+            String body = postJson("https://u.y.qq.com/cgi-bin/musicu.fcg",
+                new JSONObject().put("comm", comm).put("req", req).toString(), safeCookie);
+            JSONObject root = new JSONObject(body);
+            JSONObject b = optObj(optObj(optObj(root, "req"), "data"), "body");
+            JSONArray list = b == null ? null : optObj(b, "singer") == null ? null : optObj(b, "singer").optJSONArray("list");
+            ArrayList<studio.flow.provider.ArtistInfo> out = new ArrayList<>();
+            if (list == null) return out;
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject s = list.optJSONObject(i);
+                if (s == null) continue;
+                String mid = s.optString("singerMID", s.optString("mid", "")).trim();
+                String name = s.optString("singerName", s.optString("name", "")).trim();
+                if (mid.isEmpty() || name.isEmpty()) continue;
+                String pic = s.optString("singerPic", "").trim();
+                if (pic.isEmpty()) pic = "https://y.gtimg.cn/music/photo_new/T001R300x300M000" + mid + ".jpg";
+                else if (pic.startsWith("http://")) pic = "https://" + pic.substring(7);
+                studio.flow.provider.ArtistInfo info = new studio.flow.provider.ArtistInfo(
+                    name, pic, 0, mid, Library.QQ);
+                info.qqCount = s.optInt("songNum", 0);
+                out.add(info);
+            }
+            return out;
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("QQ 音乐歌手检索异常", e);
+        }
+    }
+
+    /** 获取 QQ 音乐歌手介绍与热门曲目（任一子请求缺字段均降级为空，不阻塞曲目列表）。 */
+    static studio.flow.provider.ArtistInfo artistDetail(String singerMid, String rawCookie) throws IOException {
+        if (singerMid == null || singerMid.trim().isEmpty()) throw new IOException("缺少 QQ 歌手 MID");
+        String mid = singerMid.trim();
+        String safeCookie = normalizeCookie(rawCookie);
+        studio.flow.provider.ArtistInfo info = new studio.flow.provider.ArtistInfo(
+            "", "https://y.gtimg.cn/music/photo_new/T001R300x300M000" + mid + ".jpg", 0, mid, Library.QQ);
+        try {
+            String uinStr = extractUin(safeCookie);
+            long uinNum = 0;
+            try { uinNum = Long.parseLong(uinStr); } catch (NumberFormatException ignored) {}
+            JSONObject comm = new JSONObject().put("uin", uinNum).put("format", "json").put("ct", 19).put("cv", 1873);
+            JSONObject reqSongs = new JSONObject()
+                .put("module", "music.web_singer_info_svr")
+                .put("method", "get_singer_detail_info")
+                .put("param", new JSONObject().put("sort", 5).put("singermid", mid).put("sin", 0).put("num", 40));
+            String body = postJson("https://u.y.qq.com/cgi-bin/musicu.fcg",
+                new JSONObject().put("comm", comm).put("req", reqSongs).toString(), safeCookie);
+            JSONObject root = new JSONObject(body);
+            JSONObject data = optObj(optObj(root, "req"), "data");
+            if (data != null) {
+                JSONObject singerInfo = optObj(data, "singer_info");
+                if (singerInfo != null) {
+                    info.name = singerInfo.optString("name", info.name).trim();
+                }
+                JSONObject extra = optObj(data, "extra_info");
+                if (extra != null) {
+                    String desc = extra.optString("desc", "").trim();
+                    if (!desc.isEmpty()) info.qqBio = desc;
+                }
+                JSONArray songs = data.optJSONArray("songlist");
+                if (songs != null) {
+                    info.tracks.addAll(parseSongList(songs));
+                    info.qqCount = info.tracks.size();
+                }
+            }
+            // 若详情接口未带出简介，再尝试旧版歌手描述接口
+            if (info.qqBio.isEmpty()) {
+                try {
+                    String url = "https://c.y.qq.com/splcloud/fcgi-bin/fcg_get_singer_desc.fcg?singermid="
+                        + URLEncoder.encode(mid, "UTF-8") + "&utf8=1&outCharset=utf-8&format=xml";
+                    String xml = getText(url, safeCookie);
+                    int s = xml.indexOf("<desc>");
+                    int e = xml.indexOf("</desc>");
+                    if (s >= 0 && e > s + 6) {
+                        String desc = xml.substring(s + 6, e).replace("<![CDATA[", "").replace("]]>", "").trim();
+                        if (!desc.isEmpty()) info.qqBio = desc;
+                    }
+                } catch (Exception ignored) {}
+            }
+            return info;
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("QQ 音乐歌手详情异常", e);
+        }
+    }
+
+    private static JSONObject optObj(JSONObject root, String key) {
+        return root == null ? null : root.optJSONObject(key);
+    }
+
     private static List<OnlineTrack> parseSongList(JSONArray list) {
         ArrayList<OnlineTrack> out = new ArrayList<>();
         if (list == null) return out;

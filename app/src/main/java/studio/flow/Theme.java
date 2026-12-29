@@ -9,29 +9,29 @@ final class Theme {
 
     static final String[] ACCENT_LABELS = {"跟随封面", "珊瑚红", "极简银白"};
 
-    // 中性深炭黑与更通透的烟熏液态玻璃（让封面环境光柔和穿透，高对比度易读）
-    static final int BG_VOID = 0xff09090b;
-    static final int BG_ELEVATED = 0xff121216;
-    static final int SURFACE_CARD = 0x12ffffff;      // 分组卡片底（轻薄透气）
-    static final int SURFACE_CARD_HI = 0x24ffffff;
-    static final int SURFACE_GLASS_TOP = 0x302a3745;
-    static final int SURFACE_GLASS_BOT = 0x4912141e;
-    static final int SHEET_GLASS_TOP = 0xb2161926;
-    static final int SHEET_GLASS_BOT = 0xd50c0d15;
-    static final int HAIRLINE = 0x1cffffff;          // 极细分割线 / 玻璃棱边
-    static final int HAIRLINE_TOP = 0x86ffffff;      // 折射高光顶边
-    static final int HAIRLINE_BOT = 0x26dbe8ff;      // 冷雾底边反光
+    // 中性深炭黑与 Apple 级克制烟熏液态玻璃（降低多余装饰色块，高对比易读）
+    static final int BG_VOID = 0xff08090c;
+    static final int BG_ELEVATED = 0xff111217;
+    static final int SURFACE_CARD = 0x11ffffff;      // 分组卡片底（轻薄透气）
+    static final int SURFACE_CARD_HI = 0x22ffffff;
+    static final int SURFACE_GLASS_TOP = 0x2d2b3746;
+    static final int SURFACE_GLASS_BOT = 0x4810131d;
+    static final int SHEET_GLASS_TOP = 0xaa151824;
+    static final int SHEET_GLASS_BOT = 0xd20a0c13;
+    static final int HAIRLINE = 0x18ffffff;          // 极细分割线 / 玻璃棱边
+    static final int HAIRLINE_TOP = 0x82ffffff;      // 折射高光顶边
+    static final int HAIRLINE_BOT = 0x24dbe8ff;      // 冷雾底边反光
 
     static final int TEXT_PRIMARY = 0xfff5f5f7;
-    static final int TEXT_SECONDARY = 0xffb6b8c3;
-    static final int TEXT_TERTIARY = 0xff999ca9;
+    static final int TEXT_SECONDARY = 0xffb8bac5;
+    static final int TEXT_TERTIARY = 0xff9396a4;
     static final int DANGER = 0xffff4f64;
     static final int SUCCESS = 0xff34d399;
 
-    // 封面对应低饱和深环境色与柔和强调色（避免廉价荧光蓝）
-    static final int[] AMBIENT = {0xff244465, 0xff66202f, 0xff24473e, 0xff393449};
-    static final int[] COVER_ACCENT = {0xffbfe3ff, 0xffff5c6c, 0xffabeddb, 0xffdfd0ff};
-    static final int[] COVER_GLOW = {0xff5c7fa8, 0xffc84b52, 0xff5a8068, 0xff6e6d7d};
+    // 封面对应低饱和深环境色与柔和强调色（参考 HCT 感知亮度约束，避免廉价荧光蓝）
+    static final int[] AMBIENT = {0xff213c59, 0xff5a1e2b, 0xff1f4139, 0xff343045};
+    static final int[] COVER_ACCENT = {0xffb7defd, 0xffff6978, 0xff9fe7d4, 0xffd7c8ff};
+    static final int[] COVER_GLOW = {0xff54769c, 0xffbc464e, 0xff507861, 0xff67657a};
 
     static final int CORAL = 0xfffa2d48;
     static final int SILVER = 0xfff2f2f7;

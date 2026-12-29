@@ -110,17 +110,32 @@ public final class TrackMatcher {
     private static final Pattern ARTIST_SPLIT = Pattern.compile("(?i)\\s*(?:/|、|;|；|,|&|\\+|×|·|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bfeaturing\\b|\\band\\b|\\bwith\\b)\\s*");
     private static final Pattern NON_ALNUM_SPACE = Pattern.compile("[^\\p{L}\\p{N}\\s]+");
 
-    // 常用繁体到简体高频对照（音乐元数据常见字，轻量零依赖）
+    // 常用繁体/港台异体/日本新字体到简体高频对照（OpenCC 思路，轻量零依赖）
+    private static final String[][] T2S_PHRASES = {
+        {"軟體", "软件"}, {"網路", "网络"}, {"專輯", "专辑"}, {"現場", "现场"},
+        {"記憶", "记忆"}, {"溫柔", "温柔"}, {"夢見", "梦见"}, {"聲音", "声音"},
+        {"樂章", "乐章"}, {"車站", "车站"}, {"黃昏", "黄昏"}, {"音樂", "音乐"},
+        {"發行", "发行"}, {"發布", "发布"}, {"精選", "精选"}, {"紀念", "纪念"},
+        {"無損", "无损"}, {"電視", "电视"}, {"電影", "电影"}, {"主題", "主题"}
+    };
     private static final String TRAD =
         "音樂愛風紅時開來後裡說戀離夢雲電無雙聽歌寫與為這個會動網易專輯現場純聲錄製版" +
         "華語歲月星辰海浪長夜溫柔遺憾難過錯過記得忘掉擁抱歸去歸來黃昏清晨煙火綻放燈光影" +
         "響轉變斷續終結開始等待遇見追尋飛翔藍天白雲山野橋邊車站電影主題插曲片尾鋼琴小提琴" +
-        "吉他獨唱對唱合唱重製修復精選紀念發行發布萬億千百號單曲總";
+        "吉他獨唱對唱合唱重製修復精選紀念發行發布萬億千百號單曲總" +
+        "體學發國實藝灣廣經書語戲淚願錯終點線遠邊關飛躍歲單歎問答擁親撫輕重慢憂傷痛" +
+        "櫻桜華葉樹島魚鳥龍鳳馬車門窗牆樓鐵鋼鐘鏡鎖鑰輝閃爍陽陰霧雨雪霜雷湧滿淨涼暖熱" +
+        "寒殘零亂齊盡餘僅唯塵埃跡蹤恆長暫緩逝環漂気氣駅図畫繪唄観視覺觸緒懷癡醉現虛" +
+        "誠諾誓約訣逢隨尋覓逃避躲藏隱嘆微聚繫縛解釋寬諒憐憫珍寶貴麗豔潔闇黒";
     private static final String SIMP =
         "音乐爱风红时开来后里说恋离梦云电无双听歌写与为这个会动网易专辑现场纯声录制版" +
         "华语岁月星辰海浪长夜温柔遗憾难过错过记得忘掉拥抱归去归来黄昏清晨烟火绽放灯光影" +
         "响转变断续终结开始等待遇见追寻飞翔蓝天白云山野桥边车站电影主题插曲片尾钢琴小提琴" +
-        "吉他独唱对唱合唱重制修复精选纪念发行发布万亿千百号单曲总";
+        "吉他独唱对唱合唱重制修复精选纪念发行发布万亿千百号单曲总" +
+        "体学发国实艺湾广经书语戏泪愿错终点线远边关飞跃岁单叹问答拥亲抚轻重慢忧伤痛" +
+        "樱樱华叶树岛鱼鸟龙凤马车门窗墙楼铁钢钟镜锁钥辉闪烁阳阴雾雨雪霜雷涌满净凉暖热" +
+        "寒残零乱齐尽余仅唯尘埃迹踪恒长暂缓逝环漂气气站图画绘歌观视觉触绪怀痴醉现虚" +
+        "诚诺誓约诀逢随寻觅逃避躲藏隐叹微聚系缚解释宽谅怜悯珍宝贵丽艳洁暗黑";
     private static final Map<Character, Character> T2S = buildT2S();
 
     private TrackMatcher() {}
@@ -135,12 +150,15 @@ public final class TrackMatcher {
         return map;
     }
 
-    /** 基础文本规范化：NFKC、繁简统一、去零宽字符、小写、折叠空白。 */
+    /** 基础文本规范化：NFKC、词组+单字繁简/新字体统一、去零宽字符、小写、折叠空白。 */
     public static String normText(String raw) {
         if (raw == null || raw.isEmpty()) return "";
         String s = Normalizer.normalize(raw, Normalizer.Form.NFKC);
         s = ZERO_WIDTH.matcher(s).replaceAll("");
         s = s.toLowerCase(Locale.ROOT);
+        for (String[] pair : T2S_PHRASES) {
+            if (s.indexOf(pair[0]) >= 0) s = s.replace(pair[0], pair[1]);
+        }
         StringBuilder out = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
