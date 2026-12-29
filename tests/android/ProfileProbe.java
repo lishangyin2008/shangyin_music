@@ -76,11 +76,15 @@ public final class ProfileProbe extends Instrumentation {
             SystemClock.sleep(90);
         }
     }
-    private void platformRows(Activity a,boolean local)throws Exception{
+    private void openProfile(Activity a)throws Exception{
         tap(a,"tab:2");
+        waitFor(()->(int)get(get(a,"ui"),"tab")==2,"open Mine");
         tap(a,"profile");
-        waitFor(()->"profile".equals(get(get(a,"ui"),"sheet")),"open profile");
-        SystemClock.sleep(900);
+        waitFor(()->"profile".equals(get(get(a,"ui"),"sheet"))
+            &&(float)get(get(a,"ui"),"sheetOpen")>.995f,"open profile");
+    }
+    private void platformRows(Activity a,boolean local)throws Exception{
+        waitFor(()->"profile".equals(get(get(a,"ui"),"sheet")),"profile after editing");
         if(local)ui(()->{
             Object studio=get(a,"ui");
             Field order=studio.getClass().getDeclaredField("globalSourceOrder");order.setAccessible(true);
@@ -116,6 +120,8 @@ public final class ProfileProbe extends Instrumentation {
             Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));
             waitFor(()->get(a,"canvas")!=null,"binding");
+            // Photo selection returns to the profile sheet, which covers the tabs.
+            if(p1)openProfile(a);
             Object brush=ui(()->get(get(a,"canvas"),"brush"));
             if("write".equals(phase)){
                 File src=new File(a.getCacheDir(),"fixture.png");
