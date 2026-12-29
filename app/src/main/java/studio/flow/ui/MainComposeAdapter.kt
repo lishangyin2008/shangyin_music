@@ -242,6 +242,7 @@ internal object MainComposeAdapter {
         override fun onOpenImportAudio() { host.act("audio") }
         override fun onOpenPlaylistDownload() { host.act("playlist") }
         override fun onOpenCsv(isNetease: Boolean) { host.act(if (isNetease) "netease" else "qq") }
+        override fun onOpenLocalPlaylist(id: String) { host.act("pl:$id") }
         override fun onCreatePlaylist() { host.act("newPlaylist") }
         override fun onRenamePlaylist(id: String) {
             host.ui?.activePlaylistId = id

@@ -27,6 +27,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.*
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
@@ -62,7 +71,6 @@ import studio.flow.provider.RemotePlaylist
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** 资料库：6 项筛选（全部 / 喜欢 / 歌单 / 本地 / 离线 / 设备导出）。 */
 @Composable
 fun LibraryScreen(
     state: AppState,
@@ -72,48 +80,22 @@ fun LibraryScreen(
     onOpenSettings: () -> Unit,
 ) {
     val lib = state.libRef
-    val tabs = listOf("全部", "喜欢", "歌单", "本地", "离线", "设备导出")
-
-    Column(modifier = Modifier.fillMaxSize().padding(top = topPadding.calculateTopPadding())) {
-        TopHeaderBar(
-            title = "资料库",
-            state = state,
-            extraActionIcon = Icons.Rounded.Add,
-            extraActionDesc = "新建或导入",
-            onExtraAction = { state.showImportHub = true },
-            onSearch = onOpenSearch,
-            onSettings = onOpenSettings,
-        )
-
-        // 分段胶囊筛选
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            itemsIndexed(tabs) { idx, title ->
-                val active = state.libraryFilter == idx
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (active) state.accentColor().copy(alpha = 0.24f) else Color(0x18FFFFFF))
-                        .border(0.7.dp, if (active) state.accentColor().copy(alpha = 0.55f) else Color(0x20FFFFFF), CircleShape)
-                        .clickable { state.libraryFilter = idx }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                ) {
-                    Text(
-                        text = title,
-                        color = if (active) state.accentColor() else TextSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    )
-                }
+    val titles = listOf("全部歌曲", "我喜欢的音乐", "资料库", "本地音乐", "离线音乐", "设备导出", "最近播放")
+    Column(Modifier.fillMaxSize().padding(top = topPadding.calculateTopPadding())) {
+        if (lib == null) return@Column
+        if (state.libraryFilter == 2) {
+            TopHeaderBar("资料库", state, onSearch = onOpenSearch, onSettings = onOpenSettings)
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.ArrowBack, "返回资料库", tint = TextPrimary,
+                    modifier = Modifier.size(48.dp).clickable { state.libraryFilter = 2 }.padding(12.dp))
+                Text(titles.getOrElse(state.libraryFilter) { "全部歌曲" }, color = TextPrimary,
+                    fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Icon(Icons.Rounded.Search, "搜索", tint = TextPrimary,
+                    modifier = Modifier.size(48.dp).clickable(onClick = onOpenSearch).padding(12.dp))
             }
         }
-
-        Spacer(Modifier.height(6.dp))
-
-        if (lib == null) return@Column
-
         when (state.libraryFilter) {
             2 -> PlaylistsSubView(state = state, lib = lib, actions = actions)
             4 -> OfflineSubView(state = state, lib = lib, actions = actions)
@@ -122,6 +104,7 @@ fun LibraryScreen(
                 val filterArg = when (state.libraryFilter) {
                     1 -> 1 // liked
                     3 -> 3 // local
+                    6 -> 2 // history
                     else -> 0 // all
                 }
                 val ids = remember(state.libRevision, filterArg) { lib.shown("", filterArg) }
@@ -147,7 +130,9 @@ fun LibraryScreen(
                     if (ids.isEmpty()) {
                         item {
                             Box(Modifier.fillMaxWidth().padding(42.dp), contentAlignment = Alignment.Center) {
-                                Text("暂无曲目，点右上角「+」导入音频或歌单", color = TextSecondary, fontSize = 13.sp)
+                                Text(when (state.libraryFilter) { 1 -> "轻点歌曲旁的爱心，就能在这里找到它"
+                                    6 -> "还没有播放记录"
+                                    else -> "从资料库的工具中导入音乐" }, color = TextSecondary, fontSize = 13.sp)
                             }
                         }
                     }
@@ -159,72 +144,117 @@ fun LibraryScreen(
 
 @Composable
 private fun PlaylistsSubView(state: AppState, lib: Library, actions: AppActions) {
-    val platformFilters = listOf("全部", "本机", "网易云", "QQ 音乐")
+    val platforms = listOf("全部平台", "本机", "网易云", "QQ 音乐")
+    val kind = state.playlistKind
+    val platform = state.playlistPlatform
+    var choosing by remember { mutableStateOf(false) }
+    val likes = remember(state.libRevision) { lib.shown("", 1) }
+    state.coverRevision
+    val locals = lib.playlists.toList()
+    val hasLocal = platform <= 1
+    val hasNetease = platform == 0 || platform == 2
+    val hasQQ = platform == 0 || platform == 3
+    val created = kind != 2
+    val saved = kind != 1
+    val hasLists = (hasLocal && ((created && locals.isNotEmpty()) || (saved && state.bookmarks.isNotEmpty()))) ||
+        (hasNetease && ((created && state.neteaseCreated.isNotEmpty()) || (saved && state.neteaseSubscribed.isNotEmpty()))) ||
+        (hasQQ && ((created && state.qqPlaylists.isNotEmpty()) || (saved && state.qqSubscribed.isNotEmpty())))
     LazyColumn(
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 166.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 192.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                platformFilters.forEachIndexed { i, label ->
-                    val active = state.playlistPlatform == i
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (active) Color(0x28FFFFFF) else Color(0x10FFFFFF))
-                            .clickable { actions.onSetPlaylistPlatform(i) }
-                            .padding(horizontal = 11.dp, vertical = 6.dp)
-                    ) {
-                        Text(label, color = if (active) TextPrimary else TextTertiary, fontSize = 12.sp)
+        item("profile") {
+            LocalProfile(state, "${lib.songs.size} 首歌曲   ·   ${likes.size} 首喜欢   ·   ${state.savedAlbumKeys.size} 张专辑")
+        }
+        item("shortcuts") {
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(Triple("最近", Icons.Rounded.History, 6), Triple("本地", Icons.Rounded.LibraryMusic, 3),
+                    Triple("离线", Icons.Rounded.Download, 4), Triple("工具", Icons.Rounded.Tune, -1))
+                    .forEach { (label, icon, index) ->
+                        Row(Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).background(Color(0x12FFFFFF))
+                            .clickable { if (index < 0) state.showImportHub = true else state.libraryFilter = index }
+                            .height(46.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center) {
+                            Icon(icon, null, tint = TextSecondary, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(label, color = TextPrimary, fontSize = 13.sp, maxLines = 1)
+                        }
                     }
+            }
+        }
+        item("library") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).clickable { state.libraryFilter = 1 }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x26FF7488)),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Favorite, null, tint = Color(Theme.CORAL))
+                    }
+                    Text("我喜欢的音乐", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
+                }
+                Text("全部歌曲  ›", color = TextSecondary, fontSize = 13.sp,
+                    modifier = Modifier.clickable { state.libraryFilter = 0 }.padding(vertical = 14.dp, horizontal = 6.dp))
+            }
+        }
+        item("filters") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                listOf("歌单", "创建", "收藏").forEachIndexed { index, label ->
+                    Text(label, fontSize = if (kind == index) 17.sp else 14.sp,
+                        fontWeight = if (kind == index) FontWeight.Bold else FontWeight.Normal,
+                        color = if (kind == index) TextPrimary else TextSecondary,
+                        modifier = Modifier.clickable { state.playlistKind = index }.padding(end = 16.dp, top = 12.dp, bottom = 12.dp))
                 }
                 Spacer(Modifier.weight(1f))
-                Icon(
-                    Icons.Rounded.Refresh, "刷新外部歌单", tint = state.accentColor(),
-                    modifier = Modifier.size(30.dp).padding(5.dp).clickable { actions.onRefreshExternalPlaylists() },
-                )
+                Box {
+                    Text(platforms[platform] + " ▾", color = TextSecondary, fontSize = 12.sp,
+                        modifier = Modifier.clickable { choosing = true }.padding(vertical = 14.dp))
+                    DropdownMenu(choosing, { choosing = false }) {
+                        platforms.forEachIndexed { index, label ->
+                            DropdownMenuItem(text = { Text(label, color = if (platform == index) state.accentColor() else TextPrimary) },
+                                onClick = { choosing = false; actions.onSetPlaylistPlatform(index) })
+                        }
+                        DropdownMenuItem(text = { Text("刷新歌单") }, onClick = { choosing = false; actions.onRefreshExternalPlaylists() })
+                    }
+                }
+                Icon(Icons.Rounded.Add, "新建歌单", tint = TextPrimary, modifier = Modifier.size(42.dp)
+                    .clickable { actions.onCreatePlaylist() }.padding(10.dp))
             }
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillActionButton("＋ 新建歌单", true, state.accentColor(), state.onAccentColor(), state.reduceMotion, { actions.onCreatePlaylist() }, Modifier.weight(1f))
-                PillActionButton("链接导入", false, state.accentColor(), state.onAccentColor(), state.reduceMotion, { actions.onOpenPlaylistDownload() }, Modifier.weight(1f))
-            }
-        }
-        if (state.extPlaylistStatus.isNotBlank()) {
-            item { Text(state.extPlaylistStatus, color = TextSecondary, fontSize = 12.sp) }
+        if (!hasLists) item {
+            Text(state.extPlaylistStatus.ifBlank { if (platform >= 2) "暂无歌单，轻点同步或在工具中绑定账号" else "这里还没有歌单" },
+                color = TextSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth()
+                    .clickable { if (platform >= 2) actions.onRefreshExternalPlaylists() else state.showImportHub = true }
+                    .padding(vertical = 18.dp))
         }
 
         // 本机歌单
-        if (state.playlistPlatform == 0 || state.playlistPlatform == 1) {
-            item { PlaylistGroupHeader("本机歌单", lib.playlists.size, (state.foldedPlaylists and 1) != 0) { actions.onToggleFold(0) } }
-            if ((state.foldedPlaylists and 1) == 0) {
-                items(lib.playlists, key = { "lp:${it.id}" }) { pl ->
-                    val coverIdx = pl.songIds.firstOrNull { it in lib.songs.indices } ?: -1
-                    GlassSurface(
-                        shape = RoundedCornerShape(16.dp), alphaTop = 0.14f, alphaBot = 0.08f,
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            state.activeLocalPlaylistId = pl.id
-                            state.showLocalPlaylist = true
-                        },
-                    ) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CoverArtImage(state, coverIdx, cornerRadius = 10.dp, modifier = Modifier.size(48.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(pl.name, color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text("本机 · ${pl.songIds.size} 首", color = TextSecondary, fontSize = 12.sp)
+        if (hasLocal) {
+            if (created && locals.isNotEmpty()) {
+                item { PlaylistGroupHeader("本机歌单", lib.playlists.size, (state.foldedPlaylists and 1) != 0) { actions.onToggleFold(0) } }
+                if ((state.foldedPlaylists and 1) == 0) {
+                    items(locals, key = { "lp:${it.id}" }) { pl ->
+                        val coverIdx = pl.songIds.firstOrNull { it in lib.songs.indices } ?: -1
+                        GlassSurface(
+                            shape = RoundedCornerShape(16.dp), alphaTop = 0.14f, alphaBot = 0.08f,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                actions.onOpenLocalPlaylist(pl.id)
+                            },
+                        ) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CoverArtImage(state, coverIdx, cornerRadius = 10.dp, modifier = Modifier.size(48.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(pl.name, color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Text("本机 · ${pl.songIds.size} 首", color = TextSecondary, fontSize = 12.sp)
+                                }
                             }
                         }
                     }
                 }
             }
-            if (state.bookmarks.isNotEmpty()) {
+            if (saved && state.bookmarks.isNotEmpty()) {
                 item { PlaylistGroupHeader("收藏的外部歌单", state.bookmarks.size, (state.foldedPlaylists and 32) != 0) { actions.onToggleFold(5) } }
                 if ((state.foldedPlaylists and 32) == 0) {
                     items(state.bookmarks, key = { "bm:${it.platform}:${it.id}" }) { rp ->
@@ -235,8 +265,8 @@ private fun PlaylistsSubView(state: AppState, lib: Library, actions: AppActions)
         }
 
         // 网易云
-        if (state.playlistPlatform == 0 || state.playlistPlatform == 2) {
-            if (state.neteaseCreated.isNotEmpty()) {
+        if (hasNetease) {
+            if (created && state.neteaseCreated.isNotEmpty()) {
                 item { PlaylistGroupHeader("网易云 · 我创建", state.neteaseCreated.size, (state.foldedPlaylists and 2) != 0) { actions.onToggleFold(1) } }
                 if ((state.foldedPlaylists and 2) == 0) {
                     items(state.neteaseCreated, key = { "nc:${it.id}" }) { rp ->
@@ -244,7 +274,7 @@ private fun PlaylistsSubView(state: AppState, lib: Library, actions: AppActions)
                     }
                 }
             }
-            if (state.neteaseSubscribed.isNotEmpty()) {
+            if (saved && state.neteaseSubscribed.isNotEmpty()) {
                 item { PlaylistGroupHeader("网易云 · 我收藏", state.neteaseSubscribed.size, (state.foldedPlaylists and 4) != 0) { actions.onToggleFold(2) } }
                 if ((state.foldedPlaylists and 4) == 0) {
                     items(state.neteaseSubscribed, key = { "ns:${it.id}" }) { rp ->
@@ -255,8 +285,8 @@ private fun PlaylistsSubView(state: AppState, lib: Library, actions: AppActions)
         }
 
         // QQ 音乐
-        if (state.playlistPlatform == 0 || state.playlistPlatform == 3) {
-            if (state.qqPlaylists.isNotEmpty()) {
+        if (hasQQ) {
+            if (created && state.qqPlaylists.isNotEmpty()) {
                 item { PlaylistGroupHeader("QQ 音乐 · 我创建", state.qqPlaylists.size, (state.foldedPlaylists and 8) != 0) { actions.onToggleFold(3) } }
                 if ((state.foldedPlaylists and 8) == 0) {
                     items(state.qqPlaylists, key = { "qp:${it.id}" }) { rp ->
@@ -264,7 +294,7 @@ private fun PlaylistsSubView(state: AppState, lib: Library, actions: AppActions)
                     }
                 }
             }
-            if (state.qqSubscribed.isNotEmpty()) {
+            if (saved && state.qqSubscribed.isNotEmpty()) {
                 item { PlaylistGroupHeader("QQ 音乐 · 我收藏", state.qqSubscribed.size, (state.foldedPlaylists and 16) != 0) { actions.onToggleFold(4) } }
                 if ((state.foldedPlaylists and 16) == 0) {
                     items(state.qqSubscribed, key = { "qs:${it.id}" }) { rp ->
@@ -306,6 +336,17 @@ private fun RemotePlaylistRow(state: AppState, rp: RemotePlaylist, onClick: () -
 
 @Composable
 private fun OfflineSubView(state: AppState, lib: Library, actions: AppActions) {
+    var removing by remember { mutableStateOf<Int?>(null) }
+    removing?.let { index ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { removing = null },
+            title = { Text("移除离线音频？") },
+            text = { Text(lib.songs.getOrNull(index)?.name.orEmpty()) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                removing = null
+                if (index in state.offlineIds) actions.onRemoveOffline(index)
+            }) { Text("移除", color = DangerRed) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { removing = null }) { Text("取消") } })
+    }
     LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 166.dp), modifier = Modifier.fillMaxSize()) {
         item {
             Text(
@@ -323,7 +364,7 @@ private fun OfflineSubView(state: AppState, lib: Library, actions: AppActions) {
                 isCurrent = songIdx == state.currentSongIndex,
                 trailingText = state.offlineSizes[songIdx] ?: "",
                 onClick = { actions.onPlaySong(songIdx, state.offlineIds.toList()) },
-                onMore = { actions.onRemoveOffline(songIdx) },
+                onMore = { removing = songIdx },
             )
         }
     }
@@ -937,7 +978,7 @@ fun QueueSheet(state: AppState, actions: AppActions) {
 @Composable
 fun QualityMenuSheet(state: AppState, actions: AppActions) {
     val options = listOf(1 to "极高 HD · 320 kbps", 2 to "无损 FLAC · CD 音质", 3 to "Hi-Res · 母带级优先")
-    ModalGlassSheet(title = "切换播放音质", subtitle = "当前：${state.qualityDetails}", onDismiss = { state.showQuality = false }) {
+    ModalGlassSheet(title = "切换播放音质", subtitle = "${state.sourceLabel} · ${state.qualityDetails}", onDismiss = { state.showQuality = false }) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             options.forEach { (tier, label) ->
                 val active = state.preferredTier == tier
@@ -1025,8 +1066,20 @@ private fun StatCol(label: String, value: String) {
 
 @Composable
 fun ImportHubSheet(state: AppState, actions: AppActions) {
-    ModalGlassSheet(title = "导入与快捷操作", onDismiss = { state.showImportHub = false }) {
+    ModalGlassSheet(title = "音乐工具", onDismiss = { state.showImportHub = false }) {
         LazyColumn(contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item {
+                SettingsGroupCard("播放与管理") {
+                    SettingsRowItem("下载与缓存队列", onClick = { state.showImportHub = false; state.showDownloads = true })
+                    SettingsRowItem("听感与均衡器", onClick = { state.showImportHub = false; state.showSound = true })
+                    SettingsRowItem("听歌日历", onClick = { state.showImportHub = false; state.showCalendar = true })
+                    SettingsRowItem("设备导出", showDivider = false, onClick = {
+                        state.showImportHub = false
+                        state.selectedTab = 2
+                        state.libraryFilter = 5
+                    })
+                }
+            }
             item {
                 SettingsGroupCard("音频与歌单") {
                     SettingsRowItem("导入本机音频文件", onClick = { state.showImportHub = false; actions.onOpenImportAudio() })
@@ -1039,9 +1092,7 @@ fun ImportHubSheet(state: AppState, actions: AppActions) {
             item {
                 SettingsGroupCard("账号与工具") {
                     SettingsRowItem("绑定网易云 / QQ 账号", onClick = { state.showImportHub = false; actions.onOpenAccounts() })
-                    SettingsRowItem("刷新外部歌单", onClick = { state.showImportHub = false; actions.onRefreshExternalPlaylists() })
-                    SettingsRowItem("打开下载与缓存队列", onClick = { state.showImportHub = false; state.showDownloads = true })
-                    SettingsRowItem("听歌日历", showDivider = false, onClick = { state.showImportHub = false; state.showCalendar = true })
+                    SettingsRowItem("刷新外部歌单", showDivider = false, onClick = { state.showImportHub = false; actions.onRefreshExternalPlaylists() })
                 }
             }
         }
@@ -1116,6 +1167,7 @@ fun ExtPlaylistSheet(state: AppState, actions: AppActions) {
 @Composable
 fun LocalPlaylistSheet(state: AppState, actions: AppActions) {
     val lib = state.libRef ?: return
+    state.coverRevision
     val pl = lib.findPlaylist(state.activeLocalPlaylistId) ?: return
     val songs = pl.songIds.filter { it in lib.songs.indices }
 
@@ -1151,7 +1203,7 @@ fun PickPlaylistSheet(state: AppState, actions: AppActions) {
             item {
                 PillActionButton("＋ 新建本机歌单", true, state.accentColor(), state.onAccentColor(), state.reduceMotion, { state.showPickPlaylist = false; actions.onCreatePlaylist() }, Modifier.fillMaxWidth())
             }
-            items(lib.playlists, key = { it.id }) { pl ->
+            items(locals, key = { it.id }) { pl ->
                 val contains = songIdx in pl.songIds
                 GlassSurface(
                     shape = RoundedCornerShape(16.dp), alphaTop = 0.14f, alphaBot = 0.08f,

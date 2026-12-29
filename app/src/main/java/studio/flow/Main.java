@@ -1340,6 +1340,8 @@ public final class Main extends androidx.activity.ComponentActivity {
     Runnable awaiting;
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        // ActivityResultRegistry owns the Compose photo picker. Never parse its URI as a playlist.
+        if(code<1||code>15)return;
         if(result!=RESULT_OK||data==null)return;
         Runnable r=()->receive(code,data);if(media==null)awaiting=r;else r.run();
     }

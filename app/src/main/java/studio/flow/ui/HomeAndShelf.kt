@@ -120,32 +120,9 @@ fun HomeScreen(
                 "vinyl_shelf" -> if (lib != null) VinylShelfPreviewModule(state, lib, onOpenShelf, actions)
                 "recommend" -> RecommendModule(state, actions)
                 "calendar" -> CalendarBannerModule(state)
-                "quick_tools" -> QuickToolsModule(state, actions)
             }
         }
 
-        item(key = "customize_footer") {
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                GlassSurface(
-                    shape = CircleShape,
-                    alphaTop = 0.14f,
-                    alphaBot = 0.08f,
-                    modifier = Modifier.springClickable(state.reduceMotion) { state.showHomeEditor = true },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.Tune, null, tint = TextSecondary, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("拆卸或调整主页模块", color = TextSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -533,48 +510,6 @@ private fun CalendarBannerModule(state: AppState) {
     }
 }
 
-@Composable
-private fun QuickToolsModule(state: AppState, actions: AppActions) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeader(title = "快捷工具")
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            QuickToolTile(Icons.Rounded.Add, "导入", state.reduceMotion) { state.showImportHub = true }
-            QuickToolTile(Icons.Rounded.Download, "下载", state.reduceMotion) { state.showDownloads = true }
-            QuickToolTile(Icons.Rounded.Equalizer, "听感", state.reduceMotion) { state.showSound = true }
-            QuickToolTile(Icons.Rounded.QueueMusic, "队列", state.reduceMotion) { state.showQueue = true }
-        }
-    }
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.QuickToolTile(
-    icon: ImageVector,
-    label: String,
-    reduceMotion: Boolean,
-    onClick: () -> Unit,
-) {
-    GlassSurface(
-        shape = RoundedCornerShape(18.dp),
-        alphaTop = 0.16f,
-        alphaBot = 0.09f,
-        modifier = Modifier.weight(1f).height(66.dp).springClickable(reduceMotion, onClick),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(icon, label, tint = TextPrimary, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.height(4.dp))
-            Text(label, color = TextSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-        }
-    }
-}
-
-/** 主页模块拆卸与排序面板。 */
 @Composable
 fun HomeEditorSheet(state: AppState, actions: AppActions) {
     val active = state.homeModules.toList()

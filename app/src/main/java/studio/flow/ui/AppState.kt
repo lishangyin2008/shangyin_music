@@ -22,10 +22,9 @@ val ALL_HOME_MODULES: List<HomeModuleMeta> = listOf(
     HomeModuleMeta("vinyl_shelf", "我的唱片架", "封套侧脊快速入口"),
     HomeModuleMeta("recommend", "为你推荐", "双平台同步推荐歌单"),
     HomeModuleMeta("calendar", "今日听歌日历", "21 天听歌热力图"),
-    HomeModuleMeta("quick_tools", "快捷工具", "导入、下载、听感与队列"),
 )
 
-const val DEFAULT_HOME_MODULES = "hero_deck,continue_listen,vinyl_shelf,recommend,calendar,quick_tools"
+const val DEFAULT_HOME_MODULES = "hero_deck,continue_listen,vinyl_shelf,recommend,calendar"
 
 /** 路线 B Compose UI 统一响应式状态容器，由 Main.java 双向同步现有业务层。 */
 @Stable
@@ -35,7 +34,8 @@ class AppState {
     var playerExpanded by mutableStateOf(false)
     var artworkMode by mutableIntStateOf(0)
     var playerMode by mutableIntStateOf(0) // 0=封面, 1=独立黑胶唱片, 2=歌词
-    var libraryFilter by mutableIntStateOf(0) // 0=全部,1=喜欢,2=歌单,3=本地,4=离线,5=设备导出
+    var libraryFilter by mutableIntStateOf(2) // 2 is the profile root, 6 is listening history
+    var playlistKind by mutableIntStateOf(0) // all, created, saved
     var libraryQuery by mutableStateOf("")
     var playlistPlatform by mutableIntStateOf(0) // 0=全部,1=本机,2=网易云,3=QQ
     var foldedPlaylists by mutableIntStateOf(0)
@@ -222,6 +222,7 @@ class AppState {
             showSearch -> { showSearch = false; true }
             playerExpanded && playerMode == 2 -> { playerMode = artworkMode; true }
             playerExpanded -> { playerExpanded = false; true }
+            selectedTab == 2 && libraryFilter != 2 -> { libraryFilter = 2; true }
             selectedTab != 0 -> { selectedTab = 0; true }
             else -> false
         }
@@ -245,6 +246,7 @@ interface AppActions {
     fun onOpenImportAudio()
     fun onOpenPlaylistDownload()
     fun onOpenCsv(isNetease: Boolean)
+    fun onOpenLocalPlaylist(id: String)
     fun onCreatePlaylist()
     fun onRenamePlaylist(id: String)
     fun onDeletePlaylist(id: String)
