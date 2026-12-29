@@ -1,5 +1,7 @@
 # 流音项目的交付约定
 
+**Android 接手先读 · 2026-12-29**　[设计语言与唱片架约定](docs/DESIGN.md) · [0.14 至 1.0 路线](docs/ROADMAP.md) · [参考项目与选型](docs/REFERENCES.md)。本轮只记录规划，未实施。保留 0.13.1 唱片架中间选中、两侧露出和原动画，未来点封面直接抽出，移除重复按钮。执行前核对最新用户指示、远端基线与实际任务范围。
+
 每次提交都在 README 顶部保留当前 Android 安装包的直接下载链接和备用文件页。保持仓库私有。
 
 - 应用版本更新时，先构建并验证带签名的安装包，运行 `python3 tools/readme_apk.py --update`。把对应的 downloads/Flow-版本号.apk 与 README.md 在同一次提交中同步。

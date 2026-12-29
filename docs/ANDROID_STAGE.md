@@ -1,5 +1,7 @@
 # 商隐音乐 Android 阶段交接
 
+**Android 接手先读 · 2026-12-29**　[设计语言与唱片架约定](DESIGN.md) · [0.14 至 1.0 路线](ROADMAP.md) · [参考项目与选型](REFERENCES.md)。本轮只记录规划，未实施。保留 0.13.1 唱片架中间选中、两侧露出和原动画，未来点封面直接抽出，移除重复按钮。执行前核对最新用户指示、远端基线与实际任务范围。
+
 2026-12-29 · 基线 [0.9.7 正式版](https://github.com/lishangyin2008/shangyin_music/commit/ba9a8868dbce3e20691d5e8fe326f52ad310f1bb) · versionCode 24 · 包名 `studio.flow.music`
 
 本阶段只开发手机版。PC 与 0.11.0 私人推荐暂缓。以下为开发目标，尚未发布。已完成的功能和升级方式见 [上版交接](HANDOFF.md)，本阶段的开发顺序以本页为准。
