@@ -1,5 +1,15 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-29 · 两项 P0 已通过独立预览回归，正式版仍为 0.14.3（32）
+
+基线 main `4f7026e`，开发分支 `feat/android-p0-1229-history-export`。下方各检查点的待测状态以本段为准。[随机历史 0126afd](https://github.com/lishangyin2008/shangyin_music/commit/0126afd) → [常驻添加和选曲 202acc2](https://github.com/lishangyin2008/shangyin_music/commit/202acc2) → [文件写入 ae177bb](https://github.com/lishangyin2008/shangyin_music/commit/ae177bb) → [导出向导 e76fb2d](https://github.com/lishangyin2008/shangyin_music/commit/e76fb2d) → [进度和恢复 4ccea60](https://github.com/lishangyin2008/shangyin_music/commit/4ccea60)。每笔提交已对照本地源码树并回读。
+
+- [Actions 52573641254](https://github.com/lishangyin2008/shangyin_music/actions/runs/52573641254) 编译、Android 9、Android 15 三项成功。主断言 1184 项（五种视口）、原有专项、ShuffleTest、ExportPlanTest、ExportBatchTest 通过。本地另跑合成曲库基准和 6 万次混合随机历史操作。
+- [Android 9](https://github.com/lishangyin2008/shangyin_music/actions/runs/52573641254/job/162671956014) 在播放器进入随机，用 MediaSession 验证 B、C、B、A、B、C，强制停止预览进程后恢复 C、回 B、前进 C。保留顺序预载、交叉淡化、快速切歌及旧正式版升级至 0.14.3 检查。
+- [Android 15](https://github.com/lishangyin2008/shangyin_music/actions/runs/52573641254/job/162671956459) 仅使用临时模拟器合成 WAV。按实际界面命中入口，向文件选择器注入合成音频选择结果。系统目录授权、首次 1 首、歌单检索与单项切换、后续新增 2 跳过 1、校验目标 MP3、返回继续添加、取消后重试跳过相同 3 首、同名 128 kbps 另存第 4 个文件、撤回持久授权后重新选目录全部通过。USB 拔出只做了模拟错误注入。
+- 预览包名 `studio.flow.music.preview01430`，版本 `0.14.3-p0-preview1`。本地单独构建 APK 的 SHA-256 为 `db3904ecef7a49eaa6a4fed1871f20eaebd2d3abefd255f1ef6894b85c68596d`。CI 与本地临时签名不同，预览不继承正式库。正式 APK、README 下载区、版本配置、Ncm 排除规则及 desktop 未改。
+- 下一步用授权的测试文件复核真实 OTG 断连及续传、物理锁屏与耳机、不同设备的 AAC/WAV 输出。未使用真实账号，未实测两家平台联网歌单。正式签发环境未配置，未验证从 0.14.3 到新正式版的同签名覆盖与数据保留，也未确认发布独占。保持独立分支，满足原证书、原包名、版本递增、升级和数据验收、无并行发布等条件后方可发布。P1 与后两轮版本工作未开始。
+
 ## 2026-12-29 · P0 ②d 转码进度和恢复验证（未发布）
 
 接续 e76fb2d。[Actions 52572751353](https://github.com/lishangyin2008/shangyin_music/actions/runs/52572751353) 三项成功。API 35 的独立预览经设备页添加合成 WAV（模拟系统选择音频返回），系统文件夹选择器实际授权，转出首个 MP3。继续导入后查找本机歌单，验证全选、全不选、单首减加，再跑 3 首，新增 2、跳过 1，读取目标文件的 ID3、MIME 和媒体帧。完成后可继续添加。未使用真实资料。
