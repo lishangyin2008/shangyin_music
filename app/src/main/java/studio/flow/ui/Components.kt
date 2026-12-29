@@ -259,10 +259,7 @@ fun CoverArtImage(
     cornerRadius: Dp = 14.dp,
     modifier: Modifier = Modifier,
 ) {
-    // 读取 libRevision 触发懒加载完成后的重组
-    @Suppress("UNUSED_EXPRESSION")
-    state.libRevision
-    val bmp: Bitmap? = remember(state.libRevision, songIndex, url, large) {
+    val bmp: Bitmap? = remember(state.coverRevision, state.libRevision, songIndex, url, large) {
         if (url.isNotBlank()) {
             state.urlCoverLookup?.invoke(url, large)
         } else if (songIndex >= 0) {

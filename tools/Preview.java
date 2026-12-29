@@ -183,6 +183,7 @@ public final class Preview extends Brush {
         Library lib = new Library();
         Studio ui = new Studio(lib); ui.length = 32000;
         int sc = args.length > 0 ? Integer.parseInt(args[0]) : 2;
+        if (sc == 0) return; // CI requests regression tests without legacy preview images.
         File out = new File("docs/ui"); out.mkdirs();
 
         String[] views = {"home", "playing", "lyrics", "lyrics-guide", "lyrics-zen", "cards", "library", "device", "search",

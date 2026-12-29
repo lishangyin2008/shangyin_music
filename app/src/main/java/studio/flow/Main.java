@@ -1324,6 +1324,8 @@ public final class Main extends androidx.activity.ComponentActivity {
                 if(ui.selected.isEmpty()){notice("请先勾选要复制的歌曲");break;}
                 pendingCopies.clear();pendingCopies.addAll(ui.selected);pick(4);break;
         }
+        // User actions can change preferences or playlists without changing Library.revision.
+        refreshUi();
         main.removeCallbacks(tick);tick.run();
     }
     void pick(int mode){

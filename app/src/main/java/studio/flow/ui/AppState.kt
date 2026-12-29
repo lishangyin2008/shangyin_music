@@ -126,7 +126,9 @@ class AppState {
     // 数据刷新版本与回调
     var libRevision by mutableLongStateOf(0L)
     var listeningRevision by mutableLongStateOf(0L)
-    internal var libRef: Library? = null
+    var coverRevision by mutableLongStateOf(0L)
+    val queueIds = mutableStateListOf<Int>()
+    internal var libRef by mutableStateOf<Library?>(null)
     internal var listeningRef: Listening = Listening()
     var coverLookup: ((Int, Boolean) -> Bitmap?)? = null
     var urlCoverLookup: ((String, Boolean) -> Bitmap?)? = null
@@ -189,6 +191,7 @@ class AppState {
     fun setHomeModulesFromCsv(csv: String?) {
         val valid = ALL_HOME_MODULES.map { it.id }.toSet()
         val parsed = (csv ?: "").split(",").map { it.trim() }.filter { it in valid }.distinct()
+        if (homeModules == parsed) return
         homeModules.clear()
         if (parsed.isEmpty()) homeModules.addAll(DEFAULT_HOME_MODULES.split(","))
         else homeModules.addAll(parsed)

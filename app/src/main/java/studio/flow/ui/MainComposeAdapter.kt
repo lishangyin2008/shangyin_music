@@ -13,10 +13,6 @@ import java.util.Collections
  */
 internal object MainComposeAdapter {
 
-    private var lastListDigest: Int = 0
-    private var lastCoverKey: String = ""
-    private var lastCoverIdentity: Int = 0
-
     @JvmStatic
     fun resolveSongBitmap(host: Main, songIdx: Int, large: Boolean): Bitmap? {
         val lib = host.lib ?: return null
@@ -67,11 +63,9 @@ internal object MainComposeAdapter {
         val idx = lib.current
         val song = lib.now()
         val coverBmp = resolveSongBitmap(host, idx, true)
-        val cKey = "${song.uid}:${song.coverUrl}"
-        val cId = System.identityHashCode(coverBmp)
-        if (idx != state.currentSongIndex || cKey != lastCoverKey || cId != lastCoverIdentity || lib.revision != state.libRevision) {
-            lastCoverKey = cKey
-            lastCoverIdentity = cId
+        if (idx != state.currentSongIndex || coverBmp !== state.currentCoverBitmap ||
+            lib.revision != state.libRevision || media.activeLyrics !== state.lyricsSheet ||
+            media.lyricsLoading != state.lyricsLoading) {
             syncFull(host, state)
         }
     }
@@ -174,52 +168,33 @@ internal object MainComposeAdapter {
         state.fusionSelecting = ui.fusion.selecting
         state.fusionCount = ui.fusion.size()
 
-        // 集合快照：仅在内容变化时批量更新避免不必要的 Compose 列表抖动
-        val dlSnap = p.downloadQueue.snapshot()
-        val digest = computeDigest(ui, dlSnap)
-        if (digest != lastListDigest || lib.revision != state.libRevision) {
-            lastListDigest = digest
-            replaceList(state.onlineResults, ui.onlineResults)
-            replaceList(state.artistResults, ui.artistResults)
-            replaceList(state.neteaseCreated, ui.neteaseCreated)
-            replaceList(state.neteaseSubscribed, ui.neteaseSubscribed)
-            replaceList(state.qqPlaylists, ui.qqPlaylists)
-            replaceList(state.qqSubscribed, ui.qqSubscribed)
-            replaceList(state.bookmarks, ui.bookmarks.items)
-            replaceList(state.feed, ui.feed)
-            replaceList(state.downloadTasks, dlSnap)
-            replaceList(state.offlineIds, ui.offlineIds)
+        // Only publish changed lists. Matching counts or first titles do not imply identical results.
+        replaceList(state.onlineResults, ui.onlineResults)
+        replaceList(state.artistResults, ui.artistResults)
+        replaceList(state.neteaseCreated, ui.neteaseCreated)
+        replaceList(state.neteaseSubscribed, ui.neteaseSubscribed)
+        replaceList(state.qqPlaylists, ui.qqPlaylists)
+        replaceList(state.qqSubscribed, ui.qqSubscribed)
+        replaceList(state.bookmarks, ui.bookmarks.items)
+        replaceList(state.feed, ui.feed)
+        replaceList(state.downloadTasks, p.downloadQueue.snapshot())
+        replaceList(state.offlineIds, ui.offlineIds)
+        if (state.offlineSizes != ui.sizes) {
             state.offlineSizes.clear()
             state.offlineSizes.putAll(ui.sizes)
-            replaceList(state.savedAlbumKeys, ui.albums.toList())
         }
+        replaceList(state.savedAlbumKeys, ui.albums.toList())
+        replaceList(state.queueIds, lib.queue)
 
         // 确保在 Media3 架构说明上诚实标注当前运行引擎
         state.engineLabel = "Media3 封装就绪 · Playback 兼容运行 (API ${Build.VERSION.SDK_INT})"
 
-        // 始终递增 libRevision，使封面懒加载完成与资料库变化都能立即触发重组
-        state.libRevision = lib.revision + (CoverLoader.tone(song).toLong() and 1L) * 0L
-        if (state.libRevision != lib.revision) state.libRevision = lib.revision
-        // 用独立版本戳强制刷新封面格子（零性能损耗）
-        if (host.coverTick > 0L) state.libRevision = lib.revision + host.coverTick * 100_000L
-    }
-
-    private fun computeDigest(ui: Studio, dl: List<DownloadQueue.Task>): Int {
-        var h = ui.onlineResults.size * 31 + ui.artistResults.size
-        h = h * 31 + ui.neteaseCreated.size * 7 + ui.neteaseSubscribed.size * 13
-        h = h * 31 + ui.qqPlaylists.size * 17 + ui.qqSubscribed.size * 19
-        h = h * 31 + ui.bookmarks.items.size * 23 + ui.feed.size * 29
-        h = h * 31 + ui.offlineIds.size * 37 + ui.albums.size * 41
-        for (t in dl) h = h * 31 + t.id.hashCode() + t.state * 7 + t.progress * 3 + t.message.hashCode()
-        for (rp in ui.feed) h = h * 31 + rp.coverUrl.hashCode() + rp.name.hashCode()
-        for (rp in ui.neteaseCreated) h = h * 31 + rp.coverUrl.hashCode() + rp.trackCount
-        for (rp in ui.qqPlaylists) h = h * 31 + rp.coverUrl.hashCode() + rp.trackCount
-        if (ui.onlineResults.isNotEmpty()) h = h * 31 + ui.onlineResults[0].title.hashCode()
-        if (ui.artistResults.isNotEmpty()) h = h * 31 + ui.artistResults[0].name.hashCode()
-        return h
+        state.libRevision = lib.revision
+        state.coverRevision = host.coverTick
     }
 
     private fun <T> replaceList(target: MutableList<T>, src: List<T>) {
+        if (target == src) return
         target.clear()
         target.addAll(src)
     }

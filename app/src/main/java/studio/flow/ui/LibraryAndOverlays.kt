@@ -920,7 +920,7 @@ fun DownloadsSheet(state: AppState, actions: AppActions) {
 @Composable
 fun QueueSheet(state: AppState, actions: AppActions) {
     val lib = state.libRef ?: return
-    val queue = remember(state.libRevision) { lib.queue.toList() }
+    val queue = state.queueIds.toList()
     ModalGlassSheet(title = "播放队列", subtitle = "共 ${queue.size} 首", onDismiss = { state.showQueue = false }) {
         LazyColumn(contentPadding = PaddingValues(12.dp)) {
             items(queue, key = { "q:$it" }) { idx ->
