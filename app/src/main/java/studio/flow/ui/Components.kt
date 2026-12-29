@@ -392,9 +392,9 @@ fun MiniPlayerPill(
 
     GlassSurface(
         shape = RoundedCornerShape(30.dp),
-        alphaTop = 0.34f,
-        alphaBot = 0.22f,
-        borderAlpha = 1.15f,
+        alphaTop = 0.62f,
+        alphaBot = 0.56f,
+        borderAlpha = 1.2f,
         modifier = modifier
             .fillMaxWidth()
             .height(60.dp)
@@ -508,9 +508,9 @@ fun FloatingDock(
     )
     GlassSurface(
         shape = RoundedCornerShape(32.dp),
-        alphaTop = 0.36f,
-        alphaBot = 0.24f,
-        borderAlpha = 1.2f,
+        alphaTop = 0.68f,
+        alphaBot = 0.62f,
+        borderAlpha = 1.25f,
         modifier = modifier
             .fillMaxWidth()
             .height(62.dp)
@@ -650,9 +650,9 @@ fun LiquidSwitch(
             Modifier
                 .offset(x = thumbOffset)
                 .size(22.dp)
+                .shadow(2.dp, CircleShape)
                 .clip(CircleShape)
                 .background(Color.White)
-                .shadow(2.dp, CircleShape)
         )
     }
 }
@@ -874,8 +874,8 @@ fun ModalGlassSheet(
     ) {
         GlassSurface(
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            alphaTop = 0.72f,
-            alphaBot = 0.62f,
+            alphaTop = 0.80f,
+            alphaBot = 0.72f,
             borderAlpha = 1.25f,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1006,8 +1006,10 @@ fun SettingsRowItem(
                 }
             }
             if (trailing != null) {
+                Spacer(Modifier.width(12.dp))
                 trailing()
             } else if (value.isNotBlank()) {
+                Spacer(Modifier.width(12.dp))
                 Text(text = value, color = valueColor, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

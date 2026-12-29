@@ -415,7 +415,7 @@ fun SearchOverlay(state: AppState, actions: AppActions) {
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             if (state.searchQuery.isEmpty()) {
-                                Text("搜索歌曲、专辑、歌手（本地 / 网易云 / QQ）", color = TextTertiary, fontSize = 13.5.sp, maxLines = 1)
+                                Text("搜索歌曲、专辑或歌手", color = TextTertiary, fontSize = 13.5.sp, maxLines = 1)
                             }
                             BasicTextField(
                                 value = state.searchQuery,

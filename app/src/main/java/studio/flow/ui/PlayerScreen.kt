@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -539,10 +540,10 @@ private fun TurntableStage(state: AppState, actions: AppActions) {
         // 唱机底座暗光晕圈
         Box(
             modifier = Modifier
-                .size(292.dp)
+                .size(294.dp)
                 .clip(CircleShape)
-                .background(Color(0x28FFFFFF))
-                .border(0.9.dp, Color(0x26FFFFFF), CircleShape)
+                .background(Color(0x18FFFFFF))
+                .border(0.8.dp, Color(0x22FFFFFF), CircleShape)
         )
 
         // 旋转黑胶盘本体
@@ -614,25 +615,36 @@ private fun TurntableStage(state: AppState, actions: AppActions) {
             )
         }
 
-        // 右上角金属唱臂（播放时自动落针，暂停时平滑归位）
+        // 右上角金属唱臂（配重尾翼 + 投影 + 折角唱头，播放时自动落针）
         Canvas(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 14.dp, end = 22.dp)
-                .size(width = 120.dp, height = 190.dp)
+                .padding(top = 12.dp, end = 18.dp)
+                .size(width = 132.dp, height = 210.dp)
         ) {
-            val pivot = Offset(size.width * 0.72f, 24.dp.toPx())
-            drawCircle(Color(0xFF282B34), radius = 18.dp.toPx(), center = pivot)
-            drawCircle(Color(0x88FFFFFF), radius = 18.dp.toPx(), center = pivot, style = Stroke(1.5f))
+            val pivot = Offset(size.width * 0.70f, 34.dp.toPx())
+            drawCircle(Color(0x55000000), radius = 21.dp.toPx(), center = Offset(pivot.x + 2.dp.toPx(), pivot.y + 4.dp.toPx()))
+            drawCircle(Color(0xFF23262F), radius = 19.dp.toPx(), center = pivot)
+            drawCircle(Color(0x70FFFFFF), radius = 19.dp.toPx(), center = pivot, style = Stroke(1.4f))
             drawCircle(Color(0xFFDDE0E6), radius = 7.dp.toPx(), center = pivot)
             rotate(degrees = armAngle, pivot = pivot) {
-                // 唱臂金属管
-                val elbow = Offset(pivot.x - 10.dp.toPx(), pivot.y + 104.dp.toPx())
-                val head = Offset(pivot.x - 32.dp.toPx(), pivot.y + 136.dp.toPx())
-                drawLine(Color(0xFFD6D9E2), pivot, elbow, strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(Color(0xFF9EA2AE), elbow, head, strokeWidth = 4.2.dp.toPx(), cap = StrokeCap.Round)
-                // 唱头
-                drawLine(state.accentColor(), head, Offset(head.x - 6.dp.toPx(), head.y + 10.dp.toPx()), strokeWidth = 8.dp.toPx(), cap = StrokeCap.Round)
+                val tail = Offset(pivot.x + 4.dp.toPx(), pivot.y - 22.dp.toPx())
+                val elbow = Offset(pivot.x - 10.dp.toPx(), pivot.y + 106.dp.toPx())
+                val head = Offset(pivot.x - 32.dp.toPx(), pivot.y + 138.dp.toPx())
+                val tip = Offset(head.x - 8.dp.toPx(), head.y + 12.dp.toPx())
+                // 柔和投影
+                val sh = Offset(4.dp.toPx(), 6.dp.toPx())
+                drawLine(Color(0x44000000), pivot + sh, elbow + sh, strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(Color(0x44000000), elbow + sh, head + sh, strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
+                // 配重尾块
+                drawLine(Color(0xFF6B7080), pivot, tail, strokeWidth = 10.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(Color(0xFFC8CCD6), tail, Offset(tail.x + 1.dp.toPx(), tail.y - 4.dp.toPx()), strokeWidth = 12.dp.toPx(), cap = StrokeCap.Butt)
+                // 金属主唱臂
+                drawLine(Color(0xFFDCE0E8), pivot, elbow, strokeWidth = 4.6.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(Color(0xFFB4B9C6), elbow, head, strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+                // 唱头壳
+                drawLine(Color(0xFF282B36), head, tip, strokeWidth = 10.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(state.accentColor(), Offset(head.x - 2.dp.toPx(), head.y + 3.dp.toPx()), Offset(tip.x + 1.dp.toPx(), tip.y - 1.dp.toPx()), strokeWidth = 4.5.dp.toPx(), cap = StrokeCap.Round)
             }
         }
     }
@@ -803,51 +815,78 @@ private fun PlayerProgressBar(
     var draggingValue by remember { mutableStateOf<Float?>(null) }
     val curFraction = (draggingValue ?: (state.positionMs.toFloat() / dur)).coerceIn(0f, 1f)
     val previewFraction = scrubPreviewMs?.let { (it.toFloat() / dur).coerceIn(0f, 1f) }
+    val trackHeight by animateFloatAsState(
+        targetValue = if (draggingValue != null) 7f else 4f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "scrubberHeight",
+    )
 
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-            // 当手动滚动歌词时，在目标位置绘制更淡的虚影指示进度条
-            if (previewFraction != null) {
-                val lo = minOf(curFraction, previewFraction)
-                val hi = maxOf(curFraction, previewFraction)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .padding(horizontal = 10.dp)
-                        .clip(CircleShape)
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(hi)
-                            .height(4.dp)
-                            .background(state.accentColor().copy(alpha = 0.28f))
-                    )
-                    if (lo > 0f) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(lo)
-                                .height(4.dp)
-                                .background(Color.White.copy(alpha = 0.16f))
-                        )
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .pointerInput(dur) {
+                    detectTapGestures { offset ->
+                        val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        onSeek((frac * dur).toInt())
                     }
                 }
-            }
-            Slider(
-                value = curFraction,
-                onValueChange = { draggingValue = it },
-                onValueChangeFinished = {
-                    val target = draggingValue?.let { (it * dur).toInt() }
-                    draggingValue = null
-                    if (target != null) onSeek(target)
+                .pointerInput(dur) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            draggingValue = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            draggingValue = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        },
+                        onDragEnd = {
+                            val target = draggingValue?.let { (it * dur).toInt() }
+                            draggingValue = null
+                            if (target != null) onSeek(target)
+                        },
+                        onDragCancel = { draggingValue = null },
+                    )
                 },
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = if (previewFraction != null) Color.White.copy(alpha = 0.45f) else Color.White,
-                    inactiveTrackColor = Color(0x2EFFFFFF),
-                ),
-                modifier = Modifier.fillMaxWidth().height(26.dp),
-            )
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Canvas(modifier = Modifier.fillMaxWidth().height(20.dp)) {
+                val cy = size.height / 2f
+                val th = trackHeight.dp.toPx()
+                val cr = androidx.compose.ui.geometry.CornerRadius(th / 2f, th / 2f)
+                // 背景底轨
+                drawRoundRect(
+                    color = Color(0x32FFFFFF),
+                    topLeft = Offset(0f, cy - th / 2f),
+                    size = androidx.compose.ui.geometry.Size(size.width, th),
+                    cornerRadius = cr,
+                )
+                // 手动滚动歌词时的虚影目标指示条
+                if (previewFraction != null) {
+                    val hi = maxOf(curFraction, previewFraction)
+                    drawRoundRect(
+                        color = state.accentColor().copy(alpha = 0.34f),
+                        topLeft = Offset(0f, cy - th / 2f),
+                        size = androidx.compose.ui.geometry.Size(size.width * hi, th),
+                        cornerRadius = cr,
+                    )
+                }
+                // 当前播放进度条
+                val activeW = (size.width * curFraction).coerceAtLeast(if (curFraction > 0f) th else 0f)
+                if (activeW > 0f) {
+                    drawRoundRect(
+                        color = if (previewFraction != null) Color.White.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.92f),
+                        topLeft = Offset(0f, cy - th / 2f),
+                        size = androidx.compose.ui.geometry.Size(activeW, th),
+                        cornerRadius = cr,
+                    )
+                }
+                // 精致小圆点滑块
+                val thumbR = (if (draggingValue != null) 7.dp else 4.5.dp).toPx()
+                val tx = (size.width * curFraction).coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
+                drawCircle(color = Color.White, radius = thumbR, center = Offset(tx, cy))
+            }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(

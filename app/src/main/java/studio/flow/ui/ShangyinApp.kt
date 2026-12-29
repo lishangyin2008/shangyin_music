@@ -67,29 +67,41 @@ fun ShangyinApp(state: AppState, actions: AppActions) {
             }
         }
 
-        // 3. 悬浮液态玻璃迷你播放条 + 极简 3-Tab 导航坞
+        // 3. 悬浮液态玻璃迷你播放条 + 极简 3-Tab 导航坞（底部渐隐暗幕保证高可读性）
         AnimatedVisibility(
             visible = !state.playerExpanded && !state.showSearch,
             enter = fadeIn(tween(180)) + slideInVertically { it / 2 },
             exit = fadeOut(tween(140)) + slideOutVertically { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .fillMaxWidth(),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                MiniPlayerPill(
-                    state = state,
-                    actions = actions,
-                    onExpand = { state.playerExpanded = true },
-                )
-                FloatingDock(
-                    selectedTab = state.selectedTab,
-                    accent = state.accentColor(),
-                    reduceMotion = state.reduceMotion,
-                    onSelect = { state.selectedTab = it },
-                )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to androidx.compose.ui.graphics.Color.Transparent,
+                            0.35f to androidx.compose.ui.graphics.Color(0x9906070A),
+                            1f to androidx.compose.ui.graphics.Color(0xDF06070A),
+                        )
+                    )
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MiniPlayerPill(
+                        state = state,
+                        actions = actions,
+                        onExpand = { state.playerExpanded = true },
+                    )
+                    FloatingDock(
+                        selectedTab = state.selectedTab,
+                        accent = state.accentColor(),
+                        reduceMotion = state.reduceMotion,
+                        onSelect = { state.selectedTab = it },
+                    )
+                }
             }
         }
 

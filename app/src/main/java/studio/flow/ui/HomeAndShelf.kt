@@ -190,6 +190,7 @@ private fun HeroDeckModule(
                     .border(0.9.dp, Color(0x48FFFFFF), RoundedCornerShape(26.dp))
                     .springClickable(state.reduceMotion) {
                         if (state.currentSongIndex == songIdx) {
+                            if (!state.isPlaying) actions.onTogglePlay()
                             onOpenPlayer()
                         } else {
                             actions.onPlaySong(songIdx, deck)
@@ -1045,12 +1046,25 @@ fun MiniVinylDisc(state: AppState, songIndex: Int, sizeDp: Float, spin: Boolean)
                     style = Stroke(width = 1f),
                 )
             }
-            // 各向异性光带反光
-            drawLine(
-                color = Color(0x22FFFFFF),
-                start = Offset(r * 0.25f, r * 0.25f),
-                end = Offset(r * 1.75f, r * 1.75f),
-                strokeWidth = r * 0.22f,
+            // 各向异性弧形高光带（不越界）
+            androidx.compose.ui.graphics.drawscope.rotate(degrees = 32f) {
+                drawArc(
+                    color = Color(0x22FFFFFF),
+                    startAngle = -20f,
+                    sweepAngle = 40f,
+                    useCenter = true,
+                )
+                drawArc(
+                    color = Color(0x18FFFFFF),
+                    startAngle = 160f,
+                    sweepAngle = 40f,
+                    useCenter = true,
+                )
+            }
+            drawCircle(
+                color = Color(0x48FFFFFF),
+                radius = r - 0.8f,
+                style = Stroke(width = 1.4f),
             )
         }
         CoverArtImage(
