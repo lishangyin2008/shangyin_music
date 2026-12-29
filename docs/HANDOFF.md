@@ -1,5 +1,15 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-29 · 安卓界面预览（基于 0.13.0，未签发正式更新）
+
+开发分支 `feat/v131-quiet-ui`，代码 [fe3ef84](https://github.com/lishangyin2008/shangyin_music/commit/fe3ef84eef061ccf9fa2c3f0fa1d63097cc6080e)。[构建与模拟器记录](https://github.com/lishangyin2008/shangyin_music/actions/runs/52470316147) 三项通过。README 顶部仍指向正式包 0.13.0。
+
+- 点封面或「词」进入歌词，点小封面或返回键切回。播放中默认静置 2.2 秒进入沉浸，首击只唤醒。自动跟随与手势分开计时，逐曲读取校准。黑胶模式、音质、缓存、加入歌单、专辑收藏和歌词导入放在播放页右上角。
+- 唱片架使用前后分层、封套侧脊和搁板反射，点封套抽出唱片后显示曲目。资料库支持本机头像和昵称、最近、本地、离线、二级工具、创建与收藏分类、平台筛选。搜索历史仅存本机，可清空。建议来自曲库。本地筛选停止新的在线查询。
+- 调试构建使用独立包名 `studio.flow.music.preview131` 和名称「商隐音乐 · 预览」，与正式版数据隔离。构建产物 app-debug.apk 共 71,466,002 字节，SHA-256 为 `9e85a9e48d891a04bf93a0e9b8ba753b34d2d8ce5d438c7f87618a2244f9353b`。请勿用调试包替代正式包。
+- 已运行 `bash tools/render.sh 0` 和 Gradle assembleDebug。安卓 15 在新预览包上验证了收藏与抽出黑胶、资料库、工具、搜索、封面切词、自动沉浸和返回，截图见 glass-check。安卓 9 升级测试仅覆盖现有正式包。flow-build 内的旧版 Java 动画不代表本次 Compose 界面。
+- 正式签发前还需验证相册选择与重启持久化、真实账号歌单与搜索、长列表、连续多张唱片滑动、真机高刷帧率及同签名覆盖升级。保留原签名和下载约定。
+
 ## 0.13.0 正式发布记录（路线 B：Compose + Liquid Glass + Media3）
 
 - 基于 `origin/main`（`2cc5e6d`，`0.12.0`）在 `feat/v130-compose-b` 构建混合 Jetpack Compose 界面层，复用全部现有 Java 业务层（`Library`、`Playback`、`AuthManager`、`Netease`、`QqMusic`、`DownloadService`、`AudioRack`、`AudioDsp`、`Backup`），升版 `versionCode 27` / `versionName 0.13.0`。
