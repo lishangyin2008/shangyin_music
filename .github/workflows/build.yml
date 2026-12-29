@@ -44,11 +44,6 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-
       - name: Install CJK font & FFmpeg for preview rendering
         run: |
           sudo apt-get update -qq
@@ -59,7 +54,10 @@ jobs:
         run: |
           SDK="${ANDROID_SDK_ROOT}"
           if [ ! -f "$SDK/platforms/android-35/android.jar" ] || [ ! -f "$SDK/build-tools/35.0.0/aapt2" ]; then
-            SDKMGR="$(command -v sdkmanager || echo "$SDK/cmdline-tools/latest/bin/sdkmanager")"
+            SDKMGR="$(command -v sdkmanager || true)"
+            if [ -z "$SDKMGR" ]; then
+              SDKMGR="$SDK/cmdline-tools/latest/bin/sdkmanager"
+            fi
             yes | "$SDKMGR" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0" > /dev/null
           fi
           ls -la "$SDK/platforms/android-35/android.jar" "$SDK/build-tools/35.0.0/aapt2"
@@ -87,9 +85,11 @@ jobs:
             README.md
             ${{ env.verified_apk }}
 
-      - name: Run pure-Java regression tests
+      - name: Run FlowTest & render UI previews
         run: |
-          bash tools/render.sh 0 | tee out-test.log
+          bash tools/render.sh 2 | tee out-test.log
+          mkdir -p out/preview
+          cp docs/ui/{home,playing,lyrics,lyrics-guide,lyrics-zen,cards,library,device,search,quality,next,playlists,online-action,import,settings,downloads,sound,landscape,calendar,records,sleeve,playOptions}.png out/preview/
 
       - name: Render 18s motion preview
         if: ${{ github.event.inputs.render_motion != 'false' }}
@@ -97,19 +97,19 @@ jobs:
           bash tools/motion.sh
           ls -lh out/Flow-Motion.mp4
 
-      - name: Verify Gradle debug build (Kotlin + Compose + Media3)
+      - name: Build independent preview APK
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          bash tools/build.sh
+          bash tools/check-apk.sh out/android/Flow.apk | tee out-apk-check.log
 
       - name: Summary
         run: |
           {
             echo "### Flow 云编译结果"
-            echo "- Release APK: \`$verified_apk\`"
+            echo "- CI preview signing mode is ephemeral"
             echo "- FlowTest: \`$(cat out-test.log | tail -n 1)\`"
+            echo "- APK SHA-256: \`$(sha256sum out/android/Flow.apk | awk '{print $1}')\`"
+            echo "- APK 大小: \`$(wc -c < out/android/Flow.apk) bytes\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build artifacts
@@ -118,9 +118,11 @@ jobs:
           name: flow-build
           retention-days: 14
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
+            out/android/Flow.apk
             out/Flow-Motion.mp4
+            out/preview/*.png
             out-test.log
+            out-apk-check.log
 
   upgrade:
     runs-on: ubuntu-latest
@@ -132,7 +134,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Android 9 signed upgrade and Compose playback
+      - name: Android 9 signed upgrade and playback
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 28
@@ -159,7 +161,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Verify Compose UI & Liquid Glass on Android 15
+      - name: Verify hardware glass and drag navigation on Android 15
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35

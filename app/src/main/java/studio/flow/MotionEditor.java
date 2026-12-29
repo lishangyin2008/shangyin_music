@@ -111,7 +111,7 @@ final class MotionEditor {
                     String value=draft[i].encode();
                     host.ui.motionStyles[i].decode(value);editor.putString("motion."+i,value);
                 }
-                editor.apply();if(host.canvas!=null)host.canvas.syncTargets();
+                editor.apply();host.canvas.syncTargets();
             }).create());
     }
 }

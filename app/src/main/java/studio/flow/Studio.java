@@ -1554,10 +1554,10 @@ final class Studio {
         settingsRow(20, cy, w - 40, "导出备份 (JSON)", "含专辑与时长", "backupExport", true, true);
         settingsRow(20, cy + 50, w - 40, "导入 / 恢复备份", "兼容 v1/v2", "backupImport", true, true);
         settingsRow(20, cy + 100, w - 40, "清空播放历史", lib.history.size() + " 条", "clearHistory", true, true);
-        settingsRow(20, cy + 150, w - 40, "在 GitHub 查看更新", "0.12.0", "updates", true, true);
+        settingsRow(20, cy + 150, w - 40, "在 GitHub 查看更新", "0.13.1", "updates", true, true);
         settingsRow(20, cy + 200, w - 40, "检查本地安装包", "签名与版本", "verifyApp", false, true);
         cy += 268;
-        center("ShangyinMusic  0.12.0  ·  离线曲目 " + offlineCacheText + "  ·  " + backupStatusText, w / 2, cy + 10, 11.2f, false, Theme.TEXT_TERTIARY, w - 40);
+        center("ShangyinMusic  0.13.1  ·  离线曲目 " + offlineCacheText + "  ·  " + backupStatusText, w / 2, cy + 10, 11.2f, false, Theme.TEXT_TERTIARY, w - 40);
         g.restore(); upper = 0; lower = h;
     }
 

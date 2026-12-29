@@ -1,14 +1,5 @@
 # 商隐音乐 Android 开发交接
 
-## 0.13.0 正式发布记录（路线 B：Compose + Liquid Glass + Media3）
-
-- 基于 `origin/main`（`2cc5e6d`，`0.12.0`）在 `feat/v130-compose-b` 构建混合 Jetpack Compose 界面层，复用全部现有 Java 业务层（`Library`、`Playback`、`AuthManager`、`Netease`、`QqMusic`、`DownloadService`、`AudioRack`、`AudioDsp`、`Backup`），升版 `versionCode 27` / `versionName 0.13.0`。
-- 新增文件：`CoverPaletteCache.java`、`media/Media3Engine.kt`、`ui/{AppState,Components,HomeAndShelf,PlayerScreen,LibraryAndOverlays,ShangyinApp,MainComposeAdapter,MainComposeHost}.kt`、`docs/FUTURE_2_0.md`（路线 C 长期参考）。
-- 修复：`PerceptualPalette` 灰阶/纯黑回退改为中性深炭灰，结合 `CoverPaletteCache` 提取真实封面像素主色，消除按歌名哈希变紫的问题。
-- 说明：用户明确反馈偶发自动切歌怀疑为手机侧原因、指示暂不改动旧 `Playback` 逻辑，本版保留现有 `Playback` 服务作为稳定播放宿主，`Media3Engine.kt` 已封装完成待后续按需渐进切换。安装包因含 `material-icons-extended` 且 `minifyEnabled false` 为 `53.6 MiB`，后续 `0.13.1` 可精简图标或配置 R8 规则瘦身。
-- 经 `ci/v130-gradle`（Run `52463026812`）组装 `app-release-unsigned.apk` 后，本机以原正式证书完成 v3 签名：`downloads/Flow-0.13.0.apk`（`56,184,620` B，SHA-256 `b1ea6ab9b7e05e9cefb6561f8e67d6c01a95be3eac036ccd4cd5ba9b24b4697a`）。
-- 待真机与授权账号验证：三星 S23 Ultra 120Hz 下 `Modifier.blur(62.dp)` 模糊帧率与功耗、3D 专辑架与独立黑胶唱臂流畅度、双平台真实扫码登录与曲库/歌手详情加载、以及 `0.13.0` 与 `0.12.0` 的覆盖升级体验。
-
 ## 0.12.0 正式发布记录（含 0.9.9 / 0.10.0 / 0.10.1 / 0.12.0 与界面精简）
 
 - 基于 `origin/main`（`156b841`，`0.9.8`）在 `feat/v120-unified` 完成全部四阶段开发与视觉精简重构，升版 `versionCode 26` / `versionName 0.12.0`。
