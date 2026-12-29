@@ -12,6 +12,8 @@ adb shell wm size 824x1784
 adb shell wm density 320
 adb shell input keyevent 82
 adb shell am force-stop com.google.android.googlesdksetup || true
+adb shell am force-stop com.google.android.apps.nexuslauncher || true
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
 adb install "$apk"
 adb logcat -c
 adb shell am start -W -n "$pkg/studio.flow.Main"
@@ -25,12 +27,17 @@ focused=0
 for attempt in {1..25}; do
     focus=$(adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' | tr '\n' ' ' || true)
     echo "attempt=$attempt focus=$focus" | tee -a out/glass/focus.txt
-    if [[ "$focus" == *"$pkg"* && "$focus" != *googlesdksetup* && "$focus" != *Application*Not*Responding* ]]; then
+    if [[ "$focus" == *"$pkg"* && "$focus" != *googlesdksetup* && "$focus" != *"Application Not Responding"* ]]; then
         focused=1
         break
     fi
     if [[ "$focus" == *googlesdksetup* ]]; then
         adb shell am force-stop com.google.android.googlesdksetup || true
+    fi
+    if [[ "$focus" == *"Application Not Responding"* ]]; then
+        adb shell am force-stop com.google.android.apps.nexuslauncher || true
+        adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
+        adb shell input keyevent 66 || true
     fi
     adb shell input keyevent 82 || true
     adb shell am start -W -n "$pkg/studio.flow.Main" >/dev/null || true
