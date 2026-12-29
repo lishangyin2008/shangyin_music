@@ -227,7 +227,7 @@ final class MusicDialogs {
                     host.media.store();
                     host.notice("已创建「"+p.name+"」并加入歌曲");
                 }else{
-                    host.ui.tab=2;host.ui.filter=2;host.ui.scroll=0;host.ui.activePlaylistId=p.id;
+                    host.ui.navigation.filter(host.ui,2,true);host.ui.activePlaylistId=p.id;
                     host.notice("已创建歌单「"+p.name+"」");
                 }
                 host.canvas.syncTargets();
@@ -255,6 +255,24 @@ final class MusicDialogs {
     }
 
     /** 将指定歌曲加入任意自建歌单（液态玻璃底部面板）。 */
+    private static final String[] DOWNLOAD_TIERS={"HD · 320 kbps","无损","Hi-Res"};
+    void downloadDefault(boolean quality){
+        Prefs p=Prefs.get(host);
+        int checked=quality?Math.min(2,Math.max(0,DownloadOptions.Quality.fromKey(p.defaultQualityKey).ordinal()-1))
+            :DownloadOptions.Format.fromKey(p.defaultFormatKey).ordinal();
+        host.styleGlassDialog(new android.app.AlertDialog.Builder(host,android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(quality?"默认下载音质":"默认输出格式")
+            .setSingleChoiceItems(quality?DOWNLOAD_TIERS:DownloadOptions.Format.labels(),checked,(dialog,index)->{
+                if(quality){
+                    host.pendingQuality=DownloadOptions.Quality.values()[index+1];
+                    p.defaultQualityKey=host.pendingQuality.apiLevel;
+                }else{
+                    host.pendingFormat=DownloadOptions.Format.values()[index];
+                    p.defaultFormatKey=host.pendingFormat.key;
+                }
+                p.save();host.syncPrefsToUi();host.canvas.invalidate();dialog.dismiss();
+            }).setNegativeButton("取消",null).create());
+    }
     void playlistPrompt(){
         if(host.media.offline()){host.notice("仅本地模式已开启");return;}
         float d=host.getResources().getDisplayMetrics().density;
@@ -294,7 +312,7 @@ final class MusicDialogs {
         qLabel.setTextSize(13);qLabel.setTextColor(Studio.SECOND);qLabel.setPadding(0,(int)(12*d),0,(int)(2*d));
         box.addView(qLabel);
         Spinner qualitySpinner=new Spinner(host);
-        qualitySpinner.setAdapter(new ArrayAdapter<>(host,android.R.layout.simple_spinner_dropdown_item,new String[]{"HD · 320 kbps","无损","Hi-Res"}));
+        qualitySpinner.setAdapter(new ArrayAdapter<>(host,android.R.layout.simple_spinner_dropdown_item,DOWNLOAD_TIERS));
         qualitySpinner.setSelection(Math.max(0,Math.min(2,host.pendingQuality.ordinal()-1)));
         box.addView(qualitySpinner);
 

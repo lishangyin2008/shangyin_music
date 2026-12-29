@@ -39,6 +39,7 @@ final class Studio {
     }
 
     final ArrayList<Hit> hits = new ArrayList<>();
+    final SettingsPage preferences=new SettingsPage();
     final Navigation navigation=new Navigation();
     final ArrayList<String> recentQueries=new ArrayList<>();
     final ShelfPage shelf=new ShelfPage();
@@ -268,7 +269,7 @@ final class Studio {
         g.dockBlur=homeFx.blur();g.panelBlur=sheetFx.blur();
         float sOpen=resolvedSheet();
         String sName=activeSheet();
-        frosted=sOpen>.03f&&!sName.isEmpty()&&g.beginBackdrop(w,h);
+        frosted=!sName.equals("settings")&&sOpen>.03f&&!sName.isEmpty()&&g.beginBackdrop(w,h);
         float pRaw = rawPlayer();
         float pOpen = Spring.clamp(pRaw, 0f, 1f);
         float closeRecoil = pRaw < 0f ? Math.max(-0.08f, pRaw) : 0f;
@@ -1164,12 +1165,16 @@ final class Studio {
     final PlayerScene scene=new PlayerScene(this);
     void panel(String name, float open) {
         hits.clear(); lower = h;
+        if(name.equals("settings")){
+            preferences.draw(this,Spring.clamp(open,0,1),h-nav-70);
+            return;
+        }
         float cl = Spring.clamp(open, 0f, 1f);
         g.fill(0, 0, w, h, 0, Spring.withAlpha(0xff000000, (frosted?.26f:.5f) * cl));
         boolean custom = name.equals("custom"), queue = name.equals("queue"), quality = name.equals("quality");
         boolean playlistView = name.equals("playlistView"), onlineAction = name.equals("onlineAction");
         boolean pickPlaylist = name.equals("pickPlaylist"), extPlaylist = name.equals("extPlaylist");
-        boolean settings = name.equals("settings"), downloads = name.equals("downloads"), artist = name.equals("artist");
+        boolean downloads = name.equals("downloads"), artist = name.equals("artist");
         Playlist activePl = playlistView ? lib.findPlaylist(activePlaylistId) : null;
         ArrayList<Integer> items = new ArrayList<>();
         if (custom) { for (int i = 0; i < lib.songs.size(); i++) if (lib.songs.get(i).playable()) items.add(i); }
@@ -1185,7 +1190,6 @@ final class Studio {
         else if (onlineAction) wanted = 456;
         else if (artist) wanted = h - top - 52;
         else if (pickPlaylist) wanted = Math.min(480, 178 + 86 * ((lib.playlists.size() + 2) / 2));
-        else if (settings) wanted = h - top - 52;
         else if (downloads) wanted = Math.min(h - top - 64, 210 + 70 * Math.max(2, downloadQueue.items.size()));
         else if (extPlaylist) wanted = extTracksLoading?h-top-72:Math.min(h - top - 72, 320 + 66 * Math.max(2, activeExtPlaylist == null ? 2 : activeExtPlaylist.tracks.size()));
         else if (queue || custom || playlistView) wanted = 176 + 66 * Math.max(1, items.size());
@@ -1210,7 +1214,6 @@ final class Studio {
             : artist ? (activeArtist == null || activeArtist.name.isEmpty() ? "歌手主页" : activeArtist.name)
             : onlineAction ? (pendingOnlineTrack == null ? "歌曲" : pendingOnlineTrack.title)
             : pickPlaylist ? "添加到歌单"
-            : settings ? "设置"
             : downloads ? "下载队列"
             : extPlaylist ? (activeExtPlaylist == null ? "外部歌单" : activeExtPlaylist.name)
             : playlistView ? (activePl == null ? "歌单" : activePl.name)
@@ -1335,8 +1338,6 @@ final class Studio {
                     has ? 0x2effffff : 0x1cffffff, "pickPl:" + p.id, false);
             }
             g.restore(); upper = 0; lower = h;
-        } else if (settings) {
-            drawSettingsBody(y, foot);
         } else if (artist) {
             drawArtistBody(y, foot);
         } else if (downloads) {
@@ -1497,82 +1498,6 @@ final class Studio {
         g.restore(); upper = 0; lower = h;
     }
 
-    private void drawSettingsBody(float y, float foot) {
-        upper = y; lower = h - foot - 10;
-        float contentH = 1138f;
-        sheetMax = Math.max(0, y + contentH - lower);
-        g.save(); g.clip(0, y, w, Math.max(1, lower - y), 0);
-        float cy = y - Math.min(sheetMax, sheetScroll);
-        int acc = accent();
-
-        // 1. 外观与动效（克制 Apple 玻璃分段胶囊，去掉突兀大块纯蓝）
-        left("外观与动效", 26, cy + 10, 12, true, Theme.TEXT_TERTIARY, w - 52);
-        cy += 24;
-        glass(20, cy, w - 40, 42, 21, 0x16ffffff, 0x0cffffff, false);
-        float sw = (w - 46) / 3f;
-        for (int i = 0; i < 3; i++) {
-            boolean chosen = accentMode == i;
-            float sx = 23 + i * sw;
-            if (chosen) {
-                liquidCapsule(sx, cy + 3, sw, 36, 18);
-                g.fill(sx + 10, cy + 18, 6, 6, 3, acc);
-            }
-            center(Theme.ACCENT_LABELS[i], sx + sw / 2 + (chosen ? 3 : 0), cy + 21, 12.5f, chosen, chosen ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY, sw - 16);
-            hit(sx, cy, sw, 42, "accent:" + i, Theme.ACCENT_LABELS[i]);
-        }
-        cy += 54;
-        glass(20, cy, w - 40, 150, 18, Theme.SURFACE_CARD, 0x0c141418, false);
-        settingsRow(20, cy, w - 40, "动效与玻璃", motionLabel(), "motion", true, true);
-        toggleRow(20, cy + 50, w - 40, "减少动态效果", sound.reduceMotion, "audioMotion", true);
-        toggleRow(20, cy + 100, w - 40, "齿轮触觉反馈", hapticsEnabled, "toggleHaptics", false);
-        cy += 168;
-
-        // 2. 账号与平台优先级（集中管理双平台登录、歌单同步、歌手介绍与音源顺序）
-        left("账号与平台优先级", 26, cy + 8, 12, true, Theme.TEXT_TERTIARY, w - 52);
-        cy += 22;
-        glass(20, cy, w - 40, 250, 18, Theme.SURFACE_CARD, 0x10141418, false);
-        settingsRow(20, cy, w - 40, "网易云音乐", neteaseBadge, "accounts", true, true);
-        settingsRow(20, cy + 50, w - 40, "QQ 音乐", qqBadge, "accounts", true, true);
-        toggleRow(20, cy + 100, w - 40, "自动同步外部歌单", autoSyncPlaylists, "toggleAutoSync", true);
-        settingsRow(20, cy + 150, w - 40, "歌手介绍优先级", artistBioPriority == ArtistInfo.BIO_QQ_FIRST ? "QQ 音乐优先" : "网易云优先", "cycleBioPriority", true, true);
-        settingsRow(20, cy + 200, w - 40, "全局音源顺序", sourceOrderLabel(globalSourceOrder), "cycleSourceOrder", false, true);
-        cy += 268;
-
-        // 3. 播放与音频（含 0.12.0 DSP 与 AutoEq）
-        left("播放与音频", 26, cy + 8, 12, true, Theme.TEXT_TERTIARY, w - 52);
-        cy += 22;
-        glass(20, cy, w - 40, 150, 18, Theme.SURFACE_CARD, 0x10141418, false);
-        String[] tierNames = {"", "HD", "无损", "Hi-Res"};
-        settingsRow(20, cy, w - 40, "音质偏好", tierNames[Math.max(1, Math.min(3, lib.prefer))], "quality", true, true);
-        settingsRow(20, cy + 50, w - 40, "播放与歌词", directPlay ? "点歌即播" : "点歌时询问", "playOptions", true, true);
-        settingsRow(20, cy + 100, w - 40, "听感与输出", sound.bypass ? "已旁路" : (sound.autoEqName.isEmpty() ? "均衡器 · 交叉馈送" : sound.autoEqName), "sound", false, true);
-        cy += 168;
-
-        // 4. 下载与统一曲库（0.9.9 撤销误合并 + G1 下载队列）
-        left("下载与统一曲库", 26, cy + 8, 12, true, Theme.TEXT_TERTIARY, w - 52);
-        cy += 22;
-        glass(20, cy, w - 40, 200, 18, Theme.SURFACE_CARD, 0x10141418, false);
-        int qAct = downloadQueue.activeCount(), qFail = downloadQueue.failedCount();
-        settingsRow(20, cy, w - 40, "下载任务队列", qAct > 0 ? qAct + " 进行中" : (qFail > 0 ? qFail + " 失败" : downloadQueue.items.size() + " 项"), "downloads", true, true);
-        settingsRow(20, cy + 50, w - 40, "默认音质 / 格式", defaultQualityLabel + " · " + defaultFormatLabel, "playlist", true, true);
-        settingsRow(20, cy + 100, w - 40, "撤销最近合并", lib.mergeHistory.isEmpty() ? "无记录" : lib.mergeHistory.size() + " 条可撤销", "undoMerge", true, true);
-        settingsRow(20, cy + 150, w - 40, "清理临时缓存 (流/封面)", cacheSizeText, "clearCache", false, true);
-        cy += 218;
-
-        // 5. 备份与关于（不再重复放置我的专辑 / 听歌日历）
-        left("备份与关于", 26, cy + 8, 12, true, Theme.TEXT_TERTIARY, w - 52);
-        cy += 22;
-        glass(20, cy, w - 40, 250, 18, Theme.SURFACE_CARD, 0x0c141418, false);
-        settingsRow(20, cy, w - 40, "导出备份 (JSON)", "含专辑与时长", "backupExport", true, true);
-        settingsRow(20, cy + 50, w - 40, "导入 / 恢复备份", "兼容 v1/v2", "backupImport", true, true);
-        settingsRow(20, cy + 100, w - 40, "清空播放历史", lib.history.size() + " 条", "clearHistory", true, true);
-        settingsRow(20, cy + 150, w - 40, "在 GitHub 查看更新", versionLabel, "updates", true, true);
-        settingsRow(20, cy + 200, w - 40, "检查本地安装包", "签名与版本", "verifyApp", false, true);
-        cy += 268;
-        center("ShangyinMusic  "+versionLabel+"  ·  离线曲目 " + offlineCacheText + "  ·  " + backupStatusText, w / 2, cy + 10, 11.2f, false, Theme.TEXT_TERTIARY, w - 40);
-        g.restore(); upper = 0; lower = h;
-    }
-
     private void drawDownloadsBody(float y, float foot) {
         List<DownloadQueue.Task> list = downloadQueue.snapshot();
         int queued = 0, running = 0, paused = 0, done = 0, fail = 0, cancelled = 0;
@@ -1711,7 +1636,7 @@ final class Studio {
         sb.append(label).append(' ').append(n);
     }
 
-    private static String sourceOrderLabel(int order) {
+    static String sourceOrderLabel(int order) {
         switch (order) {
             case 1: return "网易云优先";
             case 2: return "QQ 优先";

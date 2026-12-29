@@ -92,7 +92,7 @@ public final class FlowTest {
         ui.drag=0;
         for(String sheet:Arrays.asList("custom","import","queue","quality","settings","downloads")){
             ui.sheet=sheet;Preview.screen(ui,w,h,1);
-            check(ui.at(w-38,ui.sheetY+46).equals("dismiss"),"dismiss "+sheet);
+            check(ui.at(w-38,ui.sheetY+(sheet.equals("settings")?30:46)).equals("dismiss"),"dismiss "+sheet);
             check(!ui.at(42,bottom+28).startsWith("tab"),"modal blocks taps");
         }
         // 全屏播放与歌词视图
@@ -424,11 +424,25 @@ public final class FlowTest {
             ui.draw(brush,412,892,26,14);
             HashSet<String> sKeys=new HashSet<>();
             for(Studio.Hit h:ui.hits)sKeys.add(h.key);
-            // 滚动到底部以核验下半区（资料库与备份）的命中区域
-            ui.sheetScroll=ui.sheetMax;
-            ui.draw(brush,412,892,26,14);
-            for(Studio.Hit h:ui.hits)sKeys.add(h.key);
-            ui.sheetScroll=0f;
+            check(!sKeys.contains("clearHistory")&&!sKeys.contains("accent:0"),"directory hides destructive and detailed controls");
+            for(int section=1;section<=5;section++){
+                check(sKeys.contains("settingsSection:"+section),"settings section "+section);
+                ui.preferences.select(ui,section);
+                ui.draw(brush,412,892,26,14);
+                for(Studio.Hit h:ui.hits)sKeys.add(h.key);
+                check(ui.at(32,56).equals("dismiss"),"detail back");
+                if(section==3){
+                    ui.preferences.transition(ui,"sound");
+                    ui.sheet="sound";
+                    check(ui.preferences.back(ui)&&ui.sheet.equals("settings"),"restore playback details");
+                    ui.draw(brush,412,892,26,14);
+                    check(ui.hits.stream().anyMatch(t->t.key.equals("sound")),"sound button restored");
+                }
+                check(ui.preferences.back(ui),"restore directory");
+            }
+            check(!ui.preferences.back(ui),"directory can close");
+            for(String key:Arrays.asList("motion","toggleHaptics","toggleAutoSync","cycleSourceOrder","quality","playOptions","sound","downloadQuality","downloadFormat","settingsDevice","clearHistory","updates","verifyApp"))
+                check(sKeys.contains(key),"settings control "+key);
             check(sKeys.contains("accent:0")&&sKeys.contains("accent:1")&&sKeys.contains("accent:2")
                 &&sKeys.contains("accounts")&&sKeys.contains("downloads")&&sKeys.contains("clearCache")
                 &&sKeys.contains("cycleBioPriority")&&sKeys.contains("undoMerge")&&sKeys.contains("audioMotion")

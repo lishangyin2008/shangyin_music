@@ -97,8 +97,8 @@ public final class Main extends Activity {
         ui.backupStatusText=CatalogDb.get(this).isReadOnly()?"资料库只读":"资料库保存在本机";
         ui.globalSourceOrder=p.globalSourceOrder;
         ui.artistBioPriority=p.artistBioPriority;
-        ui.defaultQualityLabel=DownloadOptions.Quality.fromKey(p.defaultQualityKey).label;
-        ui.defaultFormatLabel=DownloadOptions.Format.fromKey(p.defaultFormatKey).label;
+        ui.defaultQualityLabel=DownloadOptions.Quality.fromKey(p.defaultQualityKey).label.split(" · ")[0];
+        ui.defaultFormatLabel=DownloadOptions.Format.fromKey(p.defaultFormatKey).label.split("（")[0];
         ui.neteaseBadge=am.badge(OnlineTrack.Platform.NETEASE);
         ui.qqBadge=am.badge(OnlineTrack.Platform.QQ);
         ui.downloadQueue=p.downloadQueue;
@@ -342,6 +342,8 @@ public final class Main extends Activity {
         if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         root=new FrameLayout(this);root.setBackgroundColor(0xff0b101a);setContentView(root);
+        pendingQuality=DownloadOptions.Quality.fromKey(Prefs.get(this).defaultQualityKey);
+        pendingFormat=DownloadOptions.Format.fromKey(Prefs.get(this).defaultFormatKey);
         if(state!=null){
             lyricSong=state.getInt("lyricSong",-1);
             if(state.containsKey("outgoing"))pendingCopies.addAll(state.getIntegerArrayList("outgoing"));
@@ -381,7 +383,7 @@ public final class Main extends Activity {
     void handleBack(){
         if(ui==null){finish();return;}
         if(field!=null)endInput();
-        else if(!ui.sheet.isEmpty())showSheet("");
+        else if(!ui.sheet.isEmpty())closeLevel();
         else if(ui.player)ui.player=false;
         else if(ui.tab!=0){
             if(ui.tab==Navigation.SEARCH)clearSearch();
@@ -529,7 +531,16 @@ public final class Main extends Activity {
         if(visible)im.showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);
         else im.hideSoftInputFromWindow(field.getWindowToken(),0);
     }
+    private void closeLevel(){
+        if(ui.preferences.back(ui)){
+            syncPrefsToUi();
+            canvas.scroller.forceFinished(true);
+            canvas.syncTargets();
+        }else showSheet("");
+    }
     void showSheet(String name){
+        if(canvas!=null)canvas.scroller.forceFinished(true);
+        ui.preferences.transition(ui,name);
         if(!name.isEmpty()){ui.sheet=name;ui.renderSheet=name;ui.sheetScroll=0;ui.sheetMax=0;}
         else{ui.sheet="";}
         if(canvas!=null)canvas.syncTargets();
@@ -954,7 +965,7 @@ public final class Main extends Activity {
                         });
                     }).create());break;
             }
-            case "dismiss": ui.pendingPickSongIdx=-1;showSheet("");break;
+            case "dismiss": ui.pendingPickSongIdx=-1;closeLevel();break;
             case "tab":
                 ui.pendingPickSongIdx=-1;
                 if(ui.tab==Navigation.SEARCH)clearSearch();
@@ -966,8 +977,11 @@ public final class Main extends Activity {
             case "back":handleBack();break;
             case "all":ui.navigation.filter(ui,0,true);break;
             case "input":input();break;
-            case "accounts":showSheet("");dialogs.accountsPrompt();break;
-            case "settings":syncPrefsToUi();showSheet("settings");break;
+            case "accounts":if(!ui.sheet.equals("settings"))showSheet("");dialogs.accountsPrompt();break;
+            case "settings":syncPrefsToUi();ui.preferences.open();showSheet("settings");break;
+            case "settingsSection":ui.preferences.select(ui,value);break;
+            case "downloadQuality":case "downloadFormat":dialogs.downloadDefault(key.equals("downloadQuality"));break;
+            case "settingsDevice":showSheet("");ui.navigation.go(ui,Navigation.DEVICES);break;
             case "downloads":syncPrefsToUi();showSheet("downloads");break;
             case "toggleLyrics":ui.stage.jump();ui.lyricsOpen=!ui.lyricsOpen;break;
             case "wakeLyrics":break;
@@ -1059,7 +1073,12 @@ public final class Main extends Activity {
                 });break;
             }
             case "clearHistory":
-                lib.clearHistory();media.store();notice("已清空播放历史");break;
+                if(lib.history.isEmpty()){notice("暂无播放历史");break;}
+                styleGlassDialog(new android.app.AlertDialog.Builder(this).setTitle("清空播放历史？")
+                    .setMessage("清空后无法撤销。歌曲和歌单会保留。")
+                    .setNegativeButton("取消",null).setPositiveButton("清空",(dialog,which)->{
+                        lib.clearHistory();media.store();notice("已清空播放历史");
+                    }).create());break;
             case "backupExport":
                 try{
                     Intent exp=new Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -1291,13 +1310,13 @@ public final class Main extends Activity {
                 Playlist cp=lib.findPlaylist(ui.activePlaylistId);
                 openQueue(value,cp==null?ui.browseItems():cp.songIds);break;
             case "moreonline":case "online":if(ui.tab==Navigation.SEARCH)rememberQuery();onlineActionPrompt(value,key.startsWith("more"));break;
-            case "playlist":showSheet("");dialogs.playlistPrompt();break;
+            case "playlist":if(!ui.sheet.equals("settings"))showSheet("");dialogs.playlistPrompt();break;
             case "cancelDownload":DownloadService.requestCancel(this);notice("正在取消任务…");break;
             case "clear":clearSearch();break;
             case "like":
                 if(value>=0&&value<lib.songs.size()){Song s=lib.songs.get(value);s.liked=!s.liked;lib.mark(value);media.store();}break;
             case "queue":case "custom":case "import":case "quality":showSheet(key);break;
-            case "tier":showSheet("");media.changeQuality(value);break;
+            case "tier":closeLevel();media.changeQuality(value);break;
             case "mode":
                 lib.mode=(lib.mode+1)%3;media.store();if(media.ready&&!media.switching){media.handoff.cancel();media.handoff.preload();}
                 notice(new String[]{"列表循环","单曲循环","随机播放"}[lib.mode]);break;

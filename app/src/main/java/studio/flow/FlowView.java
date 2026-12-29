@@ -549,7 +549,7 @@ final class FlowView extends View {
                         }else gesture=6;
                     }else if(!overlay&&ui.player&&(ui.lyricsOpen||ui.w>ui.h)&&ui.stage.has(y0)&&(ui.w<=ui.h||x0>ui.w*.44f)){
                         gesture=7;start=ui.stage.offset();
-                    }else if((!overlay&&(ui.player||onMiniBar||playerSpring.value>.005f))||(overlay&&y0<ui.sheetY+80)){
+                    }else if((!overlay&&(ui.player||onMiniBar||playerSpring.value>.005f))||(overlay&&!"settings".equals(ui.sheet)&&y0<ui.sheetY+80)){
                         gesture=5;
                         start=overlay?sheetSpring.value:playerSpring.value;
                     }else if(overlay||y0<ui.mini){

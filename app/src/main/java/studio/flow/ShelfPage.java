@@ -205,14 +205,27 @@ final class ShelfPage {
     private void box(Studio u,int pos,float at,float a,float base,float rise,boolean dense,int selected){
         float d=pos-at,f=Math.min(1,Math.abs(d)),spine=dense?24:a*.45f;
         float x=u.w/2+Spring.clamp(d,-1,1)*(a/2+spine/2+5)+(d-Spring.clamp(d,-1,1))*(spine+3);
-        float width=Spring.lerp(a,spine,f),h=a*(1-.12f*f),top=base-h-rise*(1-f);
+        float lift=1-f*f*(3-2*f);
+        float width=Spring.lerp(a,spine,f),h=a*(1-.12f*f),top=base-h-rise*lift;
         x-=width/2;
         if(x>=u.w||x+width<0)return;
         Brush g=u.g;
+        // A narrow lip separates neighbouring spines. Keep the original LP scene intact.
+        if(dense){
+            g.gradient(x+3,top+4,width+2,h+4,3,0x36000000,0x80000000);
+            g.fill(x-2,top-4,width+4,5,2,0xff49505b);
+        }
         g.fill(x-2,top-2,width+4,h+5,3,0xff283341);
         g.save();g.clip(x,top,width,h,2);
         art(u,pos,x+(width-h)/2,top,h);
         g.fill(x,top,width,h,1,Spring.withAlpha(0xff091221,f*(dense?.72f:.3f)));
+        if(category==1){
+            float strip=Math.min(width*.12f,12);
+            g.fill(x,top,strip,h,0,0x810e1622);
+            g.fill(x+strip,top,1,h,0,0x70ffffff);
+            g.gradientDiag(x,top,width,h,2,0x35ffffff,0x00ffffff);
+            g.fill(x+1,top+2,width-2,1,0,0x56ffffff);
+        }
         if(dense&&f>.8f){
             String s=name(u,pos);
             for(int i=0,k=0;i<8&&k<s.length()&&i*15<h-26;i++){
@@ -246,7 +259,7 @@ final class ShelfPage {
         u.maxScroll=Math.max(0,y+h+100+daily.size()*66-u.mini+24);
         u.scroll=Math.min(u.scroll,u.maxScroll);
         u.upper=y-14;
-        Brush g=u.g;g.save();g.clip(0,u.upper,u.w,Math.max(1,u.mini-u.upper),0);
+        Brush g=u.g;g.save();g.clip(0,u.upper,u.w,Math.max(1,u.lower-u.upper),0);
         y-=u.scroll-u.overscrollY;
         if(y+h>u.upper){
             g.gradientDiag(30,y,w,h,12,0xff424d5b,0xff17202d);
