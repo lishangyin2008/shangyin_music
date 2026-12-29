@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 mkdir -p out/check
 sourceDir=app/src/main/java/studio/flow
 mapfile -t EXTRA_SRCS < <(find "$sourceDir/match" "$sourceDir/provider" -type f -name '*.java' | sort)
-SRCS=("$sourceDir"/{PerceptualPalette,AudioDsp,PlaybackResolver,SegmentCache,PlaybackMetrics,AudioWindow,MotionStyle,PlaylistMix,Bookmarks,NetworkGate,PageWindow,Spring,Theme,Lyrics,Listening,Navigation,LibraryMenus,ProfilePage,SettingsPage,ShelfPage,CollectionView,Overlap,QualityPlan,SoundProfile,PlayerScene,WidePlayer,SoundPanel,LyricStage,DownloadQueue,Studio,ShuffleHistory,Library,Icons,Brush,MediaKind,PlaylistLink,DownloadOptions,Mp3Encoder}.java "${EXTRA_SRCS[@]}" tools/Preview.java tests/*Test.java)
+SRCS=("$sourceDir"/{PerceptualPalette,AudioDsp,PlaybackResolver,SegmentCache,PlaybackMetrics,AudioWindow,MotionStyle,PlaylistMix,Bookmarks,NetworkGate,PageWindow,Spring,Theme,Lyrics,Listening,Navigation,LibraryMenus,ProfilePage,SettingsPage,ShelfPage,CollectionView,Overlap,QualityPlan,SoundProfile,PlayerScene,WidePlayer,SoundPanel,LyricStage,DownloadQueue,Studio,ExportPlan,ShuffleHistory,Library,Icons,Brush,MediaKind,PlaylistLink,DownloadOptions,Mp3Encoder}.java "${EXTRA_SRCS[@]}" tools/Preview.java tests/*Test.java)
 if [[ -n "${ECJ:-}" ]]; then
   java -jar "$ECJ" -17 -encoding UTF-8 -cp app/libs/jump3r-1.0.5.jar -d out/check "${SRCS[@]}"
 else
@@ -17,4 +17,5 @@ java -ea -cp out/check studio.flow.SegmentCacheTest
 java -ea -cp out/check studio.flow.ResolverTest
 java -ea -cp out/check studio.flow.V120Test
 java -ea -cp out/check studio.flow.ShuffleTest
+java -ea -Djava.awt.headless=true -cp out/check studio.flow.ExportPlanTest
 java -Djava.awt.headless=true -cp "out/check:app/libs/jump3r-1.0.5.jar" studio.flow.Preview "$@"

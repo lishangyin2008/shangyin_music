@@ -1146,11 +1146,10 @@ final class Studio {
 
         // 2-up 快捷操作栏（取代单调单列）
         float bw = (w - 50) / 2f;
-        if (items.isEmpty()) {
-            bentoTile(20, y, bw, 90, MUSIC, "导入本地 MP3", "从文件选择器多选", 0x22ffffff, "audio", true);
-            bentoTile(30 + bw, y, bw, 90, PLUS, "歌单下载转码", "导出标准 MP3", 0x1cffffff, "playlist", false);
-            y += 110;
-        } else {
+        bentoTile(20, y, bw, 98, MUSIC, "继续添加", "本地音频 · 可多选", 0x22ffffff, "audio", true);
+        bentoTile(30 + bw, y, bw, 98, PLUS, "歌单下载转码", "导出标准 MP3", 0x1cffffff, "playlist", false);
+        y += 114;
+        if (!items.isEmpty()) {
             left("可传输曲目", 24, y + 12, 12.5f, true, Theme.TEXT_SECONDARY, w - 130);
             right(selected.size() == items.size() ? "取消全选" : "全选", w - 24, y + 12, 12.5f, true, acc, 76);
             hit(w - 98, y - 6, 84, 34, "selectAll", "全选");
