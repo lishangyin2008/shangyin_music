@@ -1443,10 +1443,10 @@ final class Studio {
         cy += 168;
 
         glass(20,cy,w-40,100,18,Theme.SURFACE_CARD,0x0c141418,false);
-        settingsRow(20,cy,w-40,"在 GitHub 查看更新","0.9.7","updates",true,true);
+        settingsRow(20,cy,w-40,"在 GitHub 查看更新","0.9.8","updates",true,true);
         settingsRow(20,cy+50,w-40,"检查本地安装包","签名与版本","verifyApp",false,true);
         cy+=118;
-        center("ShangyinMusic  0.9.7  ·  离线曲目 " + offlineCacheText + "  ·  " + backupStatusText, w / 2, cy + 10, 11.2f, false, Theme.TEXT_TERTIARY, w - 40);
+        center("ShangyinMusic  0.9.8  ·  离线曲目 " + offlineCacheText + "  ·  " + backupStatusText, w / 2, cy + 10, 11.2f, false, Theme.TEXT_TERTIARY, w - 40);
         g.restore(); upper = 0; lower = h;
     }
 
