@@ -55,6 +55,25 @@ final class ShelfTest {
                 check(has(u,"devices")&&has(u,"queue")&&has(u,"import"),"utility routes retained");
                 u.navigation.go(u,Navigation.DEVICES);u.navigation.back(u);
                 check(u.tab==Navigation.MINE,"device return");
+                u.scroll=122;
+                u.navigation.filter(u,2,false);
+                check(u.scroll==0,"fresh playlist list starts at top");
+                u.scroll=200;
+                u.navigation.filter(u,0,false);
+                check(u.scroll==122,"restore songs");
+                u.navigation.filter(u,2,false);
+                check(u.scroll==200,"restore playlist position");
+                u.navigation.go(u,Navigation.SEARCH);
+                for(int i=0;i<6;i++)u.recentQueries.add("搜索"+i);
+                u.keyboardHeight=h-340;
+                u.draw(brush,w,h,26,34);
+                check(u.contentBottom()==332&&u.maxScroll>0,"IME bounds");
+                u.scroll=u.maxScroll;
+                u.draw(brush,w,h,26,34);
+                check(has(u,"recentQuery:5")&&u.hits.stream().noneMatch(t->t.key.startsWith("recentQuery:")&&t.y+t.h>332),"last term above keyboard");
+                u.keyboardHeight=0;
+                u.draw(brush,w,h,26,34);
+                check(u.scroll<=u.maxScroll&&u.contentBottom()<u.mini,"keyboard dismissal clamps list");
             }
         }finally{brush.g.dispose();}
     }

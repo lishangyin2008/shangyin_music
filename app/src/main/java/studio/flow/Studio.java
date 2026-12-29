@@ -129,7 +129,8 @@ final class Studio {
         if(Math.abs(dy)>78)return dy<0;
         return progress>=.5f;
     }
-    float contentBottom(){return lens?nav+62:mini;}
+    float keyboardHeight;
+    float contentBottom(){return Navigation.listEnd(mini,h,tab==Navigation.SEARCH?keyboardHeight:0);}
     float bgMix = 1f, ambientPhase = 0f;
     float toastAlpha = -1f;
     String pressedKey = "";
@@ -288,7 +289,7 @@ final class Studio {
                 g.translate(0, 12*pOpen);
                 g.scale(bgScale, bgScale, w / 2, h / 2);
             }
-            lower=mini;
+            lower=contentBottom();
             if (tab == 0) home();
             else if (tab == 3) devices();
             else if(tab==Navigation.SHELF)shelf.draw(this);
@@ -744,9 +745,9 @@ final class Studio {
         float sc = pressFactor(key);
         g.save();
         if (Math.abs(sc - 1f) > 0.002f) g.scale(sc, sc, x + width / 2, y + 25);
-        left(title, x + 16, y + 25, 14.5f, false, Theme.TEXT_PRIMARY, width * 0.56f);
+        left(title, x + 16, y + 25, 14.5f, false, Theme.TEXT_PRIMARY, width * 0.56f - 24);
         if (!value.isEmpty()) {
-            right(value, x + width - (chevron ? 32 : 16), y + 25, 12.5f, false, Theme.TEXT_SECONDARY, width * 0.44f);
+            right(value, x + width - (chevron ? 32 : 16), y + 25, 12.5f, false, Theme.TEXT_SECONDARY, width * 0.44f - (chevron ? 32 : 16));
         }
         if (chevron) icon(RIGHT, x + width - 19, y + 25, 13, 1.9f, Theme.TEXT_TERTIARY);
         g.restore();
@@ -993,9 +994,10 @@ final class Studio {
             y += 50;
             if(query.trim().isEmpty()){
                 int rows=(recentQueries.size()+1)/2, recent=Math.min(5,lib.history.size());
-                maxScroll=Math.max(0,y+(rows==0?0:42+rows*46)+(recent==0?0:30+recent*66)-mini+20);
-                upper=y-14;g.save();g.clip(0,upper,w,Math.max(1,mini-upper),0);
-                float pos=y+8-Math.min(scroll,maxScroll)+overscrollY;
+                maxScroll=Math.max(0,y+(rows==0?0:42+rows*46)+(recent==0?0:30+recent*66)-lower+20);
+                upper=y-14;g.save();g.clip(0,upper,w,Math.max(1,lower-upper),0);
+                scroll=Math.min(scroll,maxScroll);
+                float pos=y+8-scroll+overscrollY;
                 if(rows>0){
                     left("搜索历史",22,pos,16,true,Theme.TEXT_PRIMARY,w-110);
                     right("清空",w-22,pos,13,false,Theme.TEXT_SECONDARY,64);
@@ -1012,7 +1014,7 @@ final class Studio {
                 if(recent>0){
                     left("最近播放",22,pos,16,true,Theme.TEXT_PRIMARY,w-44);
                     for(int i=0;i<recent;i++)row(lib.history.get(i),pos+22+i*66,"history",false,false);
-                }else if(rows==0&&y+72<mini){
+                }else if(rows==0&&y+72<lower){
                     center("输入歌名或歌手开始搜索",w/2,y+50,14,false,Theme.TEXT_SECONDARY,w-44);
                 }
                 g.restore();upper=0;
@@ -1029,8 +1031,9 @@ final class Studio {
             upper = y; g.save(); g.clip(0, y, w, Math.max(1, contentBottom() - y), 0);
             float artistBlockH = artists.isEmpty() ? 0f : 92f;
             float totalH = artistBlockH + localIds.size() * 66f + (online.isEmpty() ? 0f : 30f + online.size() * 66f);
-            maxScroll = Math.max(0, totalH + y - mini + 26);
-            float curY = y - Math.min(scroll, maxScroll) + overscrollY;
+            maxScroll = Math.max(0, totalH + y - lower + 18);
+            scroll = Math.min(scroll, maxScroll);
+            float curY = y - scroll + overscrollY;
             if (!artists.isEmpty()) {
                 left("歌手  ·  双平台聚合", 22, curY + 12, 12.5f, true, Theme.TEXT_SECONDARY, w - 44);
                 curY += 26;
@@ -1101,8 +1104,9 @@ final class Studio {
 
         ArrayList<Integer> ids = browseItems();
         upper = y; g.save(); g.clip(0, y, w, Math.max(1, contentBottom() - y), 0);
-        maxScroll = Math.max(0, 66 * ids.size() + y - mini + 26);
-        float base = y - Math.min(scroll, maxScroll) + overscrollY;
+        maxScroll = Math.max(0, 66 * ids.size() + y - lower + 18);
+        scroll = Math.min(scroll, maxScroll);
+        float base = y - scroll + overscrollY;
         int begin = Math.max(0, (int) ((y - base) / 66));
         for (int k = begin; k < ids.size() && base + k * 66 < contentBottom(); k++) row(ids.get(k), base + k * 66, "row", false, k < ids.size() - 1);
         if (ids.isEmpty()) {

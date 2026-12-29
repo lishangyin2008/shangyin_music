@@ -420,6 +420,16 @@ final class FlowView extends View {
             lyricIdle=0;lyricFocus.setTarget(0f);ui.stage.jump();
         }
 
+        ui.keyboardHeight=0;
+        if(ui.tab==Navigation.SEARCH){
+            WindowInsets insets=getRootWindowInsets();
+            if(Build.VERSION.SDK_INT>=30&&insets!=null){
+                ui.keyboardHeight=insets.getInsets(WindowInsets.Type.ime()).bottom/scale;
+            }else{
+                getWindowVisibleDisplayFrame(visibleFrame);
+                ui.keyboardHeight=Math.max(0,getHeight()-visibleFrame.bottom)/scale;
+            }
+        }
         ui.draw(brush,getWidth()/scale,getHeight()/scale,head/scale,foot/scale);
         cv.restore();brush.cv=null;
     }

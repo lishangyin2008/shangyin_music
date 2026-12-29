@@ -15,6 +15,18 @@ final class Navigation {
     // Existing search, library and device route ids are used by import and playlist flows.
     static final int HOME_PAGE=0, SEARCH=1, MINE=2, DEVICES=3, SHELF=4;
     private final float[] positions=new float[5];
+    private final float[] libraryPositions=new float[5];
+    void filter(Studio u,int next,boolean reset){
+        go(u,MINE);
+        libraryPositions[u.filter]=Math.max(0,u.scroll);
+        u.filter=next;
+        u.scroll=reset?0:libraryPositions[next];
+        u.overscrollY=0;
+    }
+    // Exclude both the floating dock and the IME from list drawing and targets.
+    static float listEnd(float mini,float height,float ime){
+        return Math.min(mini,height-ime)-8;
+    }
     private int previous=HOME_PAGE;
     int slot(int page){
         if(page==SEARCH)page=previous;

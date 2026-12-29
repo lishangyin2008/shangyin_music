@@ -499,7 +499,7 @@ public final class Main extends Activity {
         field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,14.5f*canvas.scale);field.setSelection(field.length());
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
         float scale=canvas.scale;
-        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams((int)((ui.w-116)*scale),(int)(48*scale));
+        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams((int)((ui.w-134)*scale),(int)(48*scale));
         p.leftMargin=(int)(65*scale);p.topMargin=(int)((ui.top+67)*scale);
         field.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
@@ -550,7 +550,7 @@ public final class Main extends Activity {
         }
         media.store();
         ui.status="";
-        if(!done.isEmpty()&&ui.tab!=3){ui.tab=2;ui.filter=0;ui.scroll=0;}
+        if(!done.isEmpty()&&ui.tab==Navigation.MINE&&ui.filter==4)rebuildOffline();
         canvas.syncTargets();
         String title=DownloadService.reportTitle.isEmpty()?"任务完成":DownloadService.reportTitle;
         String message=DownloadService.report.isEmpty()?"任务已结束":DownloadService.report;
@@ -939,7 +939,7 @@ public final class Main extends Activity {
                 ui.limit=(ui.limit==0?1:ui.limit<8589934592L?ui.limit/1073741824*2:0)*1073741824L;
                 sp.edit().putLong("storageLimit",ui.limit).apply();break;
             case "offlineSongs":
-                rebuildOffline();ui.tab=2;ui.filter=4;ui.scroll=0;ui.player=false;showSheet("");break;
+                rebuildOffline();ui.navigation.filter(ui,4,true);ui.player=false;showSheet("");break;
             case "removeOffline":{
                 if(value<0||value>=lib.songs.size())break;
                 Song selected=lib.songs.get(value);
@@ -964,7 +964,7 @@ public final class Main extends Activity {
                 break;
             case "full":ui.player=true;break;
             case "back":handleBack();break;
-            case "all":ui.navigation.go(ui,Navigation.MINE);ui.filter=0;ui.scroll=0;break;
+            case "all":ui.navigation.filter(ui,0,true);break;
             case "input":input();break;
             case "accounts":showSheet("");dialogs.accountsPrompt();break;
             case "settings":syncPrefsToUi();showSheet("settings");break;
@@ -1144,7 +1144,7 @@ public final class Main extends Activity {
                 notice("新增勾选 "+sum.added+" 首"+(sum.skippedNoId>0?" · 跳过缺ID "+sum.skippedNoId:""));break;
             }
             case "syncLocal":syncLocalPlaylist();break;
-            case "moreLists":showSheet("");ui.navigation.go(ui,Navigation.MINE);ui.filter=2;ui.scroll=0;break;
+            case "moreLists":showSheet("");ui.navigation.filter(ui,2,true);break;
             case "reviewMix":reviewMix();break;
             case "clearMix":ui.fusion.clear();break;
             case "bookmark":{
@@ -1302,7 +1302,7 @@ public final class Main extends Activity {
                 lib.mode=(lib.mode+1)%3;media.store();if(media.ready&&!media.switching){media.handoff.cancel();media.handoff.preload();}
                 notice(new String[]{"列表循环","单曲循环","随机播放"}[lib.mode]);break;
             case "source":ui.source=value;ui.scroll=0;scheduleOnlineSearch();break;
-            case "filter":if(value==4)rebuildOffline();ui.filter=value;ui.scroll=0;break;
+            case "filter":if(value==4)rebuildOffline();ui.navigation.filter(ui,value,false);break;
             case "card":
                 if(value>=0&&value<lib.deck.size())canvas.jumpCard(value);break;
             case "nextCard":canvas.settle(1,0f);break;
@@ -1544,8 +1544,9 @@ public final class Main extends Activity {
                     Bitmap bm=Files.art.get(s);
                     if(bm!=null)Files.art.put(record,bm);
                 }
-                media.store();ui.scroll=0;
-                if(code==5){ui.tab=0;ui.index=Math.max(0,first);}else if(ui.tab!=3){ui.tab=2;ui.filter=code==1?3:0;}
+                media.store();
+                if(code==5){ui.navigation.go(ui,Navigation.HOME_PAGE);ui.scroll=0;ui.index=Math.max(0,first);}
+                else if(ui.tab!=3)ui.navigation.filter(ui,code==1?3:0,true);
                 canvas.syncTargets();
                 notice("读取 "+results.size()+" 条，新增 "+(lib.songs.size()-start)+" 首"+(skipped>0?"，跳过 "+skipped+" 项":""));
             });
