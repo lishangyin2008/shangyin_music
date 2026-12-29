@@ -27,19 +27,27 @@ final class AudioTranscoder {
     static File convert(File input, String targetExt, int bitrateKbps,
                         String title, String artist, String album,
                         File cacheDir, AtomicBoolean cancelled) throws IOException {
-        if ("mp3".equals(targetExt)) return toMp3(input, bitrateKbps, title, artist, album, cacheDir, cancelled);
-        if ("wav".equals(targetExt)) return toWav(input, cacheDir, cancelled);
-        if ("m4a".equals(targetExt)) return toM4a(input, bitrateKbps, cacheDir, cancelled);
+        return convert(input,targetExt,bitrateKbps,title,artist,album,cacheDir,cancelled,null);
+    }
+
+    interface Progress { void decoded(long positionUs, long durationUs); }
+
+    static File convert(File input, String targetExt, int bitrateKbps,
+                        String title, String artist, String album,
+                        File cacheDir, AtomicBoolean cancelled, Progress progress) throws IOException {
+        if ("mp3".equals(targetExt)) return toMp3(input, bitrateKbps, title, artist, album, cacheDir, cancelled, progress);
+        if ("wav".equals(targetExt)) return toWav(input, cacheDir, cancelled, progress);
+        if ("m4a".equals(targetExt)) return toM4a(input, bitrateKbps, cacheDir, cancelled, progress);
         throw new IOException("暂不支持转换为格式：" + targetExt);
     }
 
     private static File toMp3(File input, int kbps, String title, String artist, String album,
-                              File cacheDir, AtomicBoolean cancelled) throws IOException {
+                              File cacheDir, AtomicBoolean cancelled, Progress progress) throws IOException {
         File out = File.createTempFile("flow-mp3-", ".mp3", cacheDir);
         boolean ok = false;
         try (FileOutputStream fos = new FileOutputStream(out)) {
             final int effKbps = kbps <= 160 ? 128 : 320;
-            decodeToPcm(input, cancelled, new PcmSink() {
+            decodeToPcm(input, cancelled, progress, new PcmSink() {
                 Mp3Encoder encoder;
                 @Override public void onFormat(int sampleRate, int channels) throws IOException {
                     encoder = new Mp3Encoder(fos, sampleRate, channels, effKbps, title, artist, album);
@@ -63,14 +71,14 @@ final class AudioTranscoder {
         }
     }
 
-    private static File toWav(File input, File cacheDir, AtomicBoolean cancelled) throws IOException {
+    private static File toWav(File input, File cacheDir, AtomicBoolean cancelled, Progress progress) throws IOException {
         File out = File.createTempFile("flow-wav-", ".wav", cacheDir);
         boolean ok = false;
         try (RandomAccessFile raf = new RandomAccessFile(out, "rw")) {
             raf.write(new byte[44]); // 预留 RIFF/WAVE 文件头
             final int[] meta = {44100, 2};
             final long[] dataBytes = {0L};
-            decodeToPcm(input, cancelled, new PcmSink() {
+            decodeToPcm(input, cancelled, progress, new PcmSink() {
                 @Override public void onFormat(int sampleRate, int channels) {
                     meta[0] = sampleRate;
                     meta[1] = channels;
@@ -110,22 +118,20 @@ final class AudioTranscoder {
         return b.array();
     }
 
-    private static File toM4a(File input, int kbps, File cacheDir, AtomicBoolean cancelled) throws IOException {
+    private static File toM4a(File input, int kbps, File cacheDir, AtomicBoolean cancelled, Progress progress) throws IOException {
         File out = File.createTempFile("flow-m4a-", ".m4a", cacheDir);
         boolean ok = false;
-        MediaCodec aac = null;
-        MediaMuxer muxer = null;
+        final MediaCodec[] encRef = {null};
+        final MediaMuxer[] muxRef = {null};
         try {
             final int[] trackIndex = {-1};
             final boolean[] started = {false};
-            final MediaCodec[] encRef = {null};
-            final MediaMuxer[] muxRef = {null};
             final MediaCodec.BufferInfo encInfo = new MediaCodec.BufferInfo();
             final long[] samplesFed = {0L};
             final int[] srCh = {44100, 2};
             final int effBps = Math.max(96, Math.min(320, kbps > 0 ? kbps : 256)) * 1000;
 
-            decodeToPcm(input, cancelled, new PcmSink() {
+            decodeToPcm(input, cancelled, progress, new PcmSink() {
                 @Override public void onFormat(int sampleRate, int channels) throws IOException {
                     srCh[0] = Math.min(48000, Math.max(8000, sampleRate));
                     srCh[1] = channels;
@@ -175,12 +181,12 @@ final class AudioTranscoder {
                 }
                 @Override public void close() {}
             });
-            aac = encRef[0];
-            muxer = muxRef[0];
             if (!started[0] || out.length() == 0) throw new IOException("M4A 转码结果为空");
             ok = true;
             return out;
         } finally {
+            MediaCodec aac = encRef[0];
+            MediaMuxer muxer = muxRef[0];
             if (aac != null) { try { aac.stop(); } catch (Exception ignored) {} try { aac.release(); } catch (Exception ignored) {} }
             if (muxer != null) { try { muxer.stop(); } catch (Exception ignored) {} try { muxer.release(); } catch (Exception ignored) {} }
             if (!ok) out.delete();
@@ -213,7 +219,7 @@ final class AudioTranscoder {
         }
     }
 
-    private static void decodeToPcm(File input, AtomicBoolean cancelled, PcmSink sink) throws IOException {
+    private static void decodeToPcm(File input, AtomicBoolean cancelled, Progress progress, PcmSink sink) throws IOException {
         MediaExtractor ex = new MediaExtractor();
         MediaCodec dec = null;
         try {
@@ -232,6 +238,7 @@ final class AudioTranscoder {
             if (audioTrack < 0 || format == null) throw new IOException("未找到可解码的音频轨");
             if (ex.getDrmInitData() != null) throw new IOException("受 DRM 保护的音频暂不支持转换");
             ex.selectTrack(audioTrack);
+            long durationUs=progress!=null && format.containsKey(MediaFormat.KEY_DURATION)?format.getLong(MediaFormat.KEY_DURATION):-1;
 
             String mime = format.getString(MediaFormat.KEY_MIME);
             int sampleRate = format.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? format.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 44100;
@@ -286,6 +293,7 @@ final class AudioTranscoder {
                             nBytes = toS16StereoOrMono(raw, info.size, pcmEncoding, curCh, outCh, pcm16);
                         }
                         if (nBytes > 0) sink.write(pcm16, 0, nBytes);
+                        if (progress!=null) progress.decoded(info.presentationTimeUs,durationUs);
                     }
                     if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outDone = true;
                     dec.releaseOutputBuffer(outIdx, false);

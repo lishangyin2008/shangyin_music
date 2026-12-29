@@ -43,8 +43,14 @@ final class ExportPlan {
         result.add(new Source(Library.LOCAL,LIKED,"我喜欢",ui.lib.shown("",1),null));
         for (Library.Playlist p:ui.lib.playlists)
             result.add(new Source(Library.LOCAL,CREATED,p.name,p.songIds,null));
-        for (RemotePlaylist p:ui.bookmarks.items)
-            result.add(new Source(Library.LOCAL,SAVED,p.name,null,p));
+        for (RemotePlaylist p:ui.bookmarks.items) {
+            RemotePlaylist best=p;
+            for (List<RemotePlaylist> lists:Arrays.asList(ui.neteaseCreated,ui.neteaseSubscribed,ui.qqPlaylists,ui.qqSubscribed))
+                for (RemotePlaylist candidate:lists)
+                    if (candidate.platform==p.platform && candidate.id==p.id && candidate.tracks.size()>best.tracks.size())
+                        best=candidate;
+            result.add(new Source(Library.LOCAL,SAVED,p.name,null,best));
+        }
         for (List<RemotePlaylist> lists:Arrays.asList(ui.neteaseCreated,ui.neteaseSubscribed,ui.qqPlaylists,ui.qqSubscribed))
             for (RemotePlaylist p:lists)
                 result.add(new Source(p.platform.originBit,p.subscribed?SAVED:liked(p)?LIKED:CREATED,p.name,null,p));

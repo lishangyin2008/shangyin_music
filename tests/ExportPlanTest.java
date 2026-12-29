@@ -55,6 +55,7 @@ public final class ExportPlanTest {
         remote.tracks.add(OnlineTrack.qq("key","renamed","","",0,"",false));
         remote.tracks.add(OnlineTrack.qq("other","test 2","Synth","",3000,"",false));
         remote.tracks.add(OnlineTrack.qq("gone","metadata only","","",0,"",false));
+        assert ExportPlan.sources(ui).stream().anyMatch(p->p.platform==Library.LOCAL && p.remote==remote);
         plan.addRemote(lib,remote.tracks);
         assert plan.batch().size()==3 && plan.rows.size()==8;
         assert !plan.filter("metadata").get(0).eligible();

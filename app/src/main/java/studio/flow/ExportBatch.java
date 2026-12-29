@@ -43,6 +43,13 @@ final class ExportBatch {
         bytes=count;
     }
 
+    synchronized void decoded(long positionUs, long durationUs) {
+        if (durationUs>0 && positionUs>=0 && positionUs<=durationUs) {
+            total=durationUs;
+            progress(positionUs);
+        }
+    }
+
     long copy(InputStream src, OutputStream dest, long offset, boolean device) throws IOException {
         byte[] buffer=new byte[65536];
         long count=offset;
@@ -87,7 +94,7 @@ final class ExportBatch {
     }
 
     void run(Writer writer) {
-        started=System.nanoTime();
+        synchronized(this) { started=System.nanoTime(); }
         try {
             for (Row row:items) {
                 if (cancelled.get()) break;
@@ -114,7 +121,7 @@ final class ExportBatch {
         final int processed=completed+duplicates+failed, pending=items.size()-processed;
         final boolean ended=finished;
         final String song=title, step=stage;
-        final long count=bytes, size=total;
+        final long count=bytes, size=total, phaseTime=now-activeSince;
         final String problems=ended?details.toString():"";
         final double speed=writeNs>0?written*1000.0/writeNs:0;
         final long elapsed=System.nanoTime()-started;
@@ -126,7 +133,7 @@ final class ExportBatch {
         }
 
         String current() {
-            double rate="写入".equals(step) && now>activeSince ? count*1000.0/(now-activeSince) : speed;
+            double rate="写入".equals(step) && phaseTime>0 ? count*1000.0/phaseTime : speed;
             String amount=size>0 && count<=size ? (100*count/size)+"%" :
                     count>0 ? String.format(Locale.ROOT,"%.2f MB",count/1e6) : "";
             return step+"  "+amount+(rate>0?String.format(Locale.ROOT,"   写入 %.2f MB/s",rate):"")

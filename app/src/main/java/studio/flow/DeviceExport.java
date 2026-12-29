@@ -96,7 +96,7 @@ final class DeviceExport implements ExportBatch.Writer {
                     (job.kbps==320 || item.kbps>0 && item.kbps<=job.kbps) && plainMp3(input);
             if (!copy) {
                 job.phase("转换为 "+job.format.toUpperCase(Locale.ROOT),-1);
-                output=AudioTranscoder.convert(input,job.format,job.kbps,item.title,item.artist,item.album,app.getCacheDir(),job.cancelled);
+                output=AudioTranscoder.convert(input,job.format,job.kbps,item.title,item.artist,item.album,app.getCacheDir(),job.cancelled,job::decoded);
             }
             job.check();
             File audio=copy?input:output;

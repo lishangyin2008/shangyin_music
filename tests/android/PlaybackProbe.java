@@ -22,7 +22,12 @@ public final class PlaybackProbe extends Instrumentation {
     private MediaPlayer successor;
     private String step = "launch";
 
-    @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
+    private boolean restart;
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args);
+        restart=args!=null && "restart".equals(args.getString("phase"));
+        start();
+    }
 
     private static Field field(Object target, String name) throws Exception {
         Field f = target.getClass().getDeclaredField(name);
@@ -102,6 +107,20 @@ public final class PlaybackProbe extends Instrumentation {
             Activity activity = startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                   .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             await("service bound", () -> (playback = get(activity,"media")) != null);
+            android.content.SharedPreferences expected=getTargetContext().getSharedPreferences("probe-expected",0);
+            if (restart) {
+                int b=expected.getInt("b",-1), c=expected.getInt("c",-1);
+                library=main(()->get(playback,"lib"));
+                await("restart retains C and shuffle", () ->
+                        (int)get(library,"mode")==2 && (int)get(library,"current")==c);
+                main(()->{invoke(activity,"act",new Class<?>[]{String.class},"prev");return null;});
+                await("restart previous to B", () -> state(b,true));
+                main(()->{invoke(activity,"act",new Class<?>[]{String.class},"next");return null;});
+                await("restart forward to C", () -> state(c,true));
+                result.putString("probe","FLOW_PROBE_PASS");
+                finish(Activity.RESULT_OK,result);
+                return;
+            }
             main(() -> {
                 library = get(playback,"lib");
                 handoff = get(playback,"handoff");
@@ -177,6 +196,11 @@ public final class PlaybackProbe extends Instrumentation {
             await("session forward to C", () -> state(c,true));
             controls.pause();
             await("shuffle pause", () -> state(c,false));
+            if (!expected.edit().putInt("b",b).putInt("c",c).commit()) throw new AssertionError("fixture");
+            // Wait for the same serial writer used by the playback checkpoints.
+            Field queue=library.getClass().getClassLoader().loadClass("studio.flow.CatalogDb").getDeclaredField("writer");
+            queue.setAccessible(true);
+            ((java.util.concurrent.ExecutorService)queue.get(null)).submit(()->{}).get();
             result.putString("probe","FLOW_PROBE_PASS");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable failure) {

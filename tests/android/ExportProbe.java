@@ -220,6 +220,27 @@ public final class ExportProbe extends Instrumentation {
             press("继续添加");
             press("本地曲库");
             waitFor("return to selection",()->main(()->find("已选 3 / 3 首")!=null));
+            main(()->{
+                find("开始").performClick();
+                find("取消").performClick();
+                return true;
+            });
+            waitFor("cancel without completing",()->main(()->find("已取消")!=null));
+            press("重试未完成  ·  3 首");
+            waitFor("retry skips all identical files",()->main(()->find("已完成 0   跳过 3   失败 0   待处理 0")!=null));
+            checkFiles(3);
+            press("继续添加"); press("本地曲库");
+            press("全不选"); press("Birch");
+            press("返回"); press("128 kbps"); press("确认曲目");
+            press("开始");
+            waitFor("different bitrate kept separately",()->main(()->find("已完成 1   跳过 0   失败 0   待处理 0")!=null));
+            checkFiles(4);
+            Uri granted=(Uri)main(()->get(wizard,"folder"));
+            press("完成");
+            activity.getContentResolver().releasePersistableUriPermission(granted,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            tap("exportPlaylist");
+            waitFor("revoked tree not reused",()->main(()->find("选择目标目录")!=null));
             result.putString("probe","FLOW_PROBE_PASS");
             finish(Activity.RESULT_OK,result);
         } catch(Throwable e) {

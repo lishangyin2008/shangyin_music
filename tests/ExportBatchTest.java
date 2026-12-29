@@ -43,6 +43,11 @@ public final class ExportBatchTest {
             return true;
         };
         ExportBatch one=new ExportBatch(all.subList(0,1),"mp3",128);
+        one.phase("转换为 MP3",-1);
+        one.decoded(50000,-1);
+        assert !one.snapshot().current().contains("%");
+        one.decoded(50000,200000);
+        assert one.snapshot().current().contains("25%");
         one.run(write);
         assert one.snapshot().completed==1;
         ExportBatch more=new ExportBatch(all,"mp3",128);

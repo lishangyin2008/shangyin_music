@@ -63,4 +63,6 @@ elif [[ "$testClass" == ProfileProbe ]]; then
     run_probe read profile-read
 else
     run_probe playback probe
+    adb shell am force-stop "$preview_package"
+    run_probe restart shuffle-restart
 fi
