@@ -1,6 +1,6 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
-## [下载 0.14.2 预览版 · 独立安装](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/dev/android-014/downloads/ShangyinMusic-0.14.2-preview1.apk) · [文件页](downloads/ShangyinMusic-0.14.2-preview1.apk)
+## [下载 0.14.3 预览版 · 独立安装](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/dev/android-014/downloads/ShangyinMusic-0.14.3-preview1.apk) · [文件页](downloads/ShangyinMusic-0.14.3-preview1.apk)
 <!-- flow-apk:start -->
 ## [下载安卓安装包 · Flow-0.13.1.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.13.1.apk)
 
@@ -8,19 +8,19 @@ Android 9 及以上　·　8.4 MiB　·　正式签名版　·　[打开文件�
 <!-- SHA-256 440bb0137a8e47b45b1a99694f3f4cf2d4194e7f11c050be19cc1a8d8dc79f9e -->
 <!-- flow-apk:end -->
 
-### 0.14.2-preview1 · 导航与设置体验版
+### 0.14.3-preview1 · 个人主页与歌单管理
 
-[设置目录和五个二级页](docs/ui/Settings-0142.jpg) · [测试记录](docs/HANDOFF.md) · [云端构建](https://github.com/lishangyin2008/shangyin_music/actions/runs/52523344957)
+[界面预览](docs/ui/Profile-0143.jpg) · [测试与交接](docs/HANDOFF.md) · [云端构建](https://github.com/lishangyin2008/shangyin_music/actions/runs/52525270226)
 
-**保留原应用，安装「ShangyinMusic 预览」。** Android 9 起，8.4 MiB，包名 `studio.flow.music.preview0142`。本包使用临时签名，和正式版、0.14.0 预览版分开存储。不会自动带入账号、歌单和设置。若有两个预览图标，可在设置底部的「备份与关于」查看版本号。
+**保留原应用，直接安装「ShangyinMusic 预览」。** Android 9 起，8.4 MiB。独立包名 `studio.flow.music.preview0143`，临时签名。与正式版及早期预览版分开存储，账号、歌单和偏好不会自动带入。若有多个同名图标，可从设置里的「备份与关于」确认版本。
 
-- 首页或「我的」点右上角人形图标进入设置。在「播放体验」调节音质、歌词和音效。在「文件与设备」可直接选择默认下载音质和格式。
-- 「我的」各分类独立记住浏览位置，搜索列表避开键盘，下载完成保留当前页面。
-- 唱片架保留经典模式。点中央封面抽出黑胶，点右侧视图切换陈列或平面。每日磁带仍从曲库随机选曲。
+- 在「我的」点左上角头像，更换头像、昵称或主页背景。头像和背景居中裁切，点已有图片对应的编辑项可以恢复默认。资料只保存在本机，不随音乐平台同步，也不包含在曲库备份中。
+- 「我的」保留最近播放、队列、下载、工具箱四项快捷入口。「本地」在下方筛选栏，工具箱可打开听歌日历、设备与传输、平台账号、首页卡片。
+- 点「＋」添加音频、歌词或歌单。链接和两种 CSV 都在「导入歌单」内。点「歌单」筛选本机、网易云或 QQ 音乐，右侧可一起收起或展开当前平台的分组。
 
-SHA-256 `6681e8f33f2b676d12f0b4a9208dbe1fe72f266cfb079aee9d7af7371b90c385`
+SHA-256 `f0d7539e22513e49cb16c01a9c99b17d870abf436d2455342df5101a279147c2`
 
-[上一版 0.14.0-preview1](downloads/ShangyinMusic-0.14.0-preview1.apk) · [唱片架初版预览](docs/ui/Shelf-014.jpg)
+[上一版 0.14.2-preview1](downloads/ShangyinMusic-0.14.2-preview1.apk) · [分级设置预览](docs/ui/Settings-0142.jpg)
 
 ### 正式版安装说明
 
