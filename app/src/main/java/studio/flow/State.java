@@ -95,6 +95,7 @@ final class State {
         int mode=doc.optInt("mode",0),prefer=doc.optInt("prefer",1);
         db.mode=mode>=0&&mode<=2?mode:0;
         db.prefer=prefer>=1&&prefer<=3?prefer:1;
+        db.localQueue=doc.optBoolean("localQueue",false);
         JSONArray trail=doc.optJSONArray("shuffle");
         if(trail!=null && trail.length()<=ShuffleHistory.LIMIT){
             List<String> uids=new ArrayList<>();

@@ -48,8 +48,20 @@ public final class DailyMixTest {
         mix.update(u,day+1,false);assert mix.round==0&&!mix.ids.equals(first);
         assert original.equals(list.songIds)&&queue.equals(lib.queue)&&songs==lib.songs.size();
         assert ne.tracks.size()==3&&qq.tracks.size()==1&&lib.songs.get(6).qqMid.isEmpty();
+        lib.setQueue(first,true);
+        for(int order=0;order<4;order++)
+            assert QualityPlan.options(lib,lib.songs.get(5),order).stream().allMatch(c->c.provider==0);
+        lib.setQueue(queue);
+        assert !lib.localQueue&&QualityPlan.options(lib,lib.songs.get(5),1).stream().anyMatch(c->c.provider!=0);
         u.qqBound=u.neteaseBound=false;mix.invalidate();mix.update(u,day,false);
         assert !mix.ids.contains(5)&&!mix.ids.contains(6);
+        u.tab=Navigation.SHELF;
+        u.shelf.change(u,2);u.shelf.mix.update(u,day,false);
+        assert !u.shelf.mix.ids.isEmpty();
+        u.navigation.go(u,Navigation.MINE);
+        lib.deletePlaylist(list.id);
+        u.navigation.go(u,Navigation.SHELF);u.shelf.mix.update(u,day,false);
+        assert u.shelf.mix.ids.isEmpty();
         System.out.println("PASS daily playlist records, three sources, stable date, rotate, dedupe, no mutation");
     }
 }

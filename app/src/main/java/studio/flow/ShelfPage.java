@@ -11,7 +11,7 @@ import static studio.flow.Icons.*;
 /** Browsing state for the top-level shelf. CollectionView owns the original LP mechanics. */
 final class ShelfPage {
     private static final int GOLD=0xffd8c5a6, INK=0xfff4f0e9, MUTED=0xff94a4bb;
-    private static final String[] SECTIONS={"专辑","歌单","每日推荐"};
+    private static final String[] SECTIONS={"专辑","歌单","今天听点啥"};
     static final String[] MODES={"经典","陈列","平面"};
     private static final String[] FILTERS={"全部歌单","自建","收藏","网易云","QQ 音乐"};
     private static final String[] SORT={"收藏专辑","按歌手","按专辑名"};
@@ -21,8 +21,9 @@ final class ShelfPage {
     private final int[] selection={0,0};
     private final float[] offsets=new float[3];
     final CollectionView cdRack=new CollectionView();
-    final ArrayList<Integer> daily=new ArrayList<>();
-    private long day=Long.MIN_VALUE,revision=-1,nextDateCheck;
+    final DailyMix mix=new DailyMix();
+    private LocalDate date;
+    private long nextDateCheck;
     private int count;
     private final int[] groups=new int[6];
     private int group,index;
@@ -34,6 +35,7 @@ final class ShelfPage {
         if(category==next)return;
         preview=-1;offsets[category]=u.scroll;
         category=next;u.scroll=offsets[next];
+        if(next==2){mix.invalidate();nextDateCheck=0;}
         if(u.sound.reduceMotion)underline.snap(next);else underline.setTarget(next);
     }
     void select(Studio u,int pos){
@@ -107,10 +109,10 @@ final class ShelfPage {
     }
     private void mediaIcon(Brush g,int i,float x,float y,int c){
         if(i==2){
-            g.edge(x-10,y-7,20,14,3,1.5f,c);
-            g.edge(x-6,y-3,12,5,2.5f,1,c);
-            for(int j:new int[]{-4,4})g.fill(x+j-1.4f,y-2,2.8f,2.8f,1.4f,c);
-            g.fill(x-5,y+4,10,1,0,c);
+            g.edge(x-9,y-8,18,17,4,1.5f,c);
+            g.fill(x-9,y-3,18,1.5f,.75f,c);
+            g.fill(x-5,y-10,2,5,1,c);g.fill(x+3,y-10,2,5,1,c);
+            g.fill(x-5,y,4,4,1,c);
         }else{
             g.edge(x-9,y-9,18,18,9,1.4f,c);
             if(i==0)g.edge(x-6,y-6,12,12,6,1,c);
@@ -210,7 +212,7 @@ final class ShelfPage {
         }
         u.g.fill(21+(w-40)*.30f*underline.value,y+20,30,2.5f,1.25f,GOLD);
         y+=52;
-        if(category==2){tape(u,y);return;}
+        if(category==2){today(u,y);return;}
         if(category==1)refresh(u);
         int n=count(u);
         String label=category==0?SORT[sort]:FILTERS[filter];
@@ -380,54 +382,49 @@ final class ShelfPage {
         g.edgeDiag(x,top,width,h,2,1,0x70ffffff,0x12ffffff);
         u.hit(x,top,width,h,(pos==selected?"shelfPick:":"shelfCenter:")+pos,name(u,pos));
     }
-    private void tape(Studio u,float y){
-        long now=System.currentTimeMillis(),today=day;
-        if(now>=nextDateCheck||nextDateCheck-now>30000){
-            today=LocalDate.now().toEpochDay();nextDateCheck=now+30000;
+    private void today(Studio u,float top){
+        long now=System.currentTimeMillis();
+        if(date==null||now>=nextDateCheck||nextDateCheck-now>30000){
+            date=LocalDate.now();nextDateCheck=now+30000;
         }
-        if(day!=today||revision!=u.lib.revision){
-            day=today;revision=u.lib.revision;daily.clear();
-            // Reservoir sampling bounds memory even for a large imported library.
-            Random random=new Random(day);
-            int seen=0;
-            for(int i=0;i<u.lib.songs.size();i++){
-                if(!u.lib.songs.get(i).playable())continue;
-                if(++seen<=15)daily.add(i);
-                else {int slot=random.nextInt(seen);if(slot<15)daily.set(slot,i);}
-            }
-            Collections.shuffle(daily,random);
-        }
-        float w=u.w-60,h=w*.60f;
-        u.maxScroll=Math.max(0,y+h+100+daily.size()*66-u.mini+24);
+        if(mix.day!=date.toEpochDay())u.scroll=0;
+        mix.update(u,date.toEpochDay(),false);
+        int count=mix.ids.size();
+        float w=u.w,b=w-40;
+        u.upper=top-16;
+        u.maxScroll=Math.max(0,top+(count==0?184:176+66*count)-u.lower);
         u.scroll=Math.min(u.scroll,u.maxScroll);
-        u.upper=y-14;
-        Brush g=u.g;g.save();g.clip(0,u.upper,u.w,Math.max(1,u.paintEnd()-u.upper),0);
-        y-=u.scroll-u.overscrollY;
-        if(y+h>u.upper){
-            g.gradientDiag(30,y,w,h,12,0xff424d5b,0xff17202d);
-            g.edgeDiag(30,y,w,h,12,1,0x88ffffff,0x28ffffff);
-            g.gradient(42,y+12,w-24,h*.66f,6,0xffefe2ca,0xffcfaf86);
-            u.left("每日推荐",54,y+32,16,true,0xff263143,w-120);
-            u.right("SIDE A",u.w-54,y+32,11,true,0xff263143,70);
-            g.fill(42,y+h*.55f,w-24,5,0,0xff9d5548);
-            g.fill(42,y+h*.55f+7,w-24,4,0,0xff925b47);
-            g.fill(30+w*.17f,y+h*.34f,w*.66f,h*.30f,h*.15f,0xff151e28);
-            for(float k:new float[]{.27f,.73f}){
-                float cx=30+w*k,cy=y+h*.49f;
-                g.edge(cx-14,cy-14,28,28,14,3,INK);
-                for(int i=0;i<6;i++){g.save();g.rotate(i*60,cx,cy);g.fill(cx-2,cy-12,4,5,1,INK);g.restore();}
+        Brush g=u.g;g.save();g.clip(0,u.upper,w,Math.max(1,u.paintEnd()-u.upper),0);
+        float y=top-4-u.scroll+u.overscrollY;
+        if(count==0){
+            u.center("还没有可播放的歌单曲目",w/2,y+32,17,true,INK,b);
+            u.center("将本地音乐加入歌单，或为收藏曲目匹配本地文件",w/2,y+65,12,false,MUTED,b);
+            u.button(38,y+98,w-76,"查看歌单","dailyBrowse",false);
+        }else{
+            if(y+145>u.upper){
+                u.glass(20,y,b,94,18,0x292c4862,0x151f2f47);
+                for(int i=0;i<4;i++){
+                    float x=30+i%2*38,t=y+10+i/2*38;
+                    if(i<count){
+                        int id=mix.ids.get(i);
+                        Song s=u.lib.songs.get(id);
+                        if(s.art<0&&u.coverHook!=null)u.coverHook.needSong(id);
+                        g.art(s.art,x,t,36,36,5);
+                    }else g.fill(x,t,36,36,5,0x14ffffff);
+                }
+                u.left(date.getMonthValue()+" 月 "+date.getDayOfMonth()+" 日  ·  星期"+
+                    "一二三四五六日".charAt(date.getDayOfWeek().getValue()-1),120,y+21,12,false,GOLD,w-156);
+                u.left("今天听点啥",120,y+46,20,true,INK,w-156);
+                u.left("来自歌单  ·  "+count+" 首本地曲目",120,y+72,12,false,TEXT_SECONDARY,w-156);
+                float first=(b-10)*.57f;
+                u.button(20,y+104,first,"播放全部","dailyPlay",true);
+                if(count>1)u.button(30+first,y+104,b-first-10,"换一组","dailyRefresh",false);
+                else u.center("仅此一首",30+first+(b-first-10)/2,y+126,13,false,MUTED,b-first-10);
             }
-            g.edge(30+w*.22f,y+h*.81f,w*.56f,h*.15f,7,1,0x55ffffff);
-            for(float k:new float[]{.3f,.7f})g.fill(30+w*k-4,y+h*.885f-4,8,8,4,0xff0e1219);
+            y+=160;
+            for(int i=Math.max(0,(int)((u.upper-y)/66));i<count&&y+i*66<u.paintEnd();i++)
+                u.row(mix.ids.get(i),y+i*66,"dailySong",false,i+1<count);
         }
-        y+=h+32;
-        u.left("今日随机选曲 · "+daily.size()+" 首",22,y,14,true,INK,w-90);
-        if(!daily.isEmpty()){
-            u.right("播放全部",u.w-22,y,14,true,GOLD,92);
-            u.hit(u.w-116,y-22,104,44,"dailySong:"+daily.get(0),"播放全部");
-        }
-        y+=28;
-        for(int id:daily){if(y>=u.paintEnd())break;u.row(id,y,"dailySong",false);y+=66;}
         g.restore();u.upper=0;
     }
     boolean isPanel(String name){return name.equals("shelfTools")||name.equals("shelfMode")||name.equals("shelfFilter");}

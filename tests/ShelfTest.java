@@ -46,10 +46,13 @@ final class ShelfTest {
                 check(u.shelf.mode()==1,"album mode retained");
                 u.shelf.change(u,2);
                 u.draw(brush,w,h,26,34);
-                check(!has(u,"shelfMode")&&!has(u,"shelfFilter")&&u.shelf.daily.size()==4,"tape uses library");
-                ArrayList<Integer> day=new ArrayList<>(u.shelf.daily);
+                check(!has(u,"shelfMode")&&!has(u,"shelfFilter")&&u.shelf.mix.ids.isEmpty()&&!has(u,"dailyPlay")&&has(u,"dailyBrowse"),"no fake daily records");
+                u.lib.playlists.get(0).songIds.addAll(java.util.Arrays.asList(0,1,2,3));
+                u.shelf.mix.invalidate();u.draw(brush,w,h,26,34);
+                check(has(u,"dailyPlay")&&has(u,"dailyRefresh")&&u.shelf.mix.ids.size()==4,"playlist controls");
+                ArrayList<Integer> day=new ArrayList<>(u.shelf.mix.ids);
                 u.draw(brush,w,h,26,34);
-                check(day.equals(u.shelf.daily),"daily order stable");
+                check(day.equals(u.shelf.mix.ids),"daily order stable");
                 u.navigation.go(u,Navigation.MINE);
                 u.draw(brush,w,h,26,34);
                 check(has(u,"tools")&&has(u,"recent")&&has(u,"queue")&&has(u,"downloads")&&has(u,"import"),"utility routes retained");

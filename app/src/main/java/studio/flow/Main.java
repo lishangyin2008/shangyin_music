@@ -64,6 +64,8 @@ public final class Main extends Activity {
             ui=new Studio(lib);ui.sound=media.rack.profile;
             try{ui.versionLabel=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
             catch(PackageManager.NameNotFoundException ignored){}
+            ui.shelf.mix.day=media.rack.sp.getLong("mix.day",Long.MIN_VALUE);
+            ui.shelf.mix.round=Math.max(0,media.rack.sp.getInt("mix.round",0));
             ui.playlistPlatform=Math.max(0,Math.min(3,media.rack.sp.getInt("playlistPlatform",0)));
             ui.foldedPlaylists=media.rack.sp.getInt("foldedPlaylists",0)&63;
             for(int i=0;i<2;i++)ui.shelf.modes[i]=Math.max(0,Math.min(2,media.rack.sp.getInt("shelf.mode."+i,0)));
@@ -158,6 +160,7 @@ public final class Main extends Activity {
         stopPages();recentTracks=new Netease.Recent();finished.clear();
         inFlight=null;queueOrigin=null;pendingOrigin=null;
         ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();ui.qqPlaylists.clear();ui.qqSubscribed.clear();
+        ui.shelf.mix.invalidate();
         ui.fusion.clear();ui.bookmarks.clearDetails();ui.feed.clear();ui.extLoading=false;ui.extTracksLoading=false;ui.activeExtPlaylist=null;
         ui.onlineResults.clear();ui.pendingOnlineTrack=null;
         if("extPlaylist".equals(ui.sheet)||"onlineAction".equals(ui.sheet))showSheet("");
@@ -238,6 +241,7 @@ public final class Main extends Activity {
                         rp.tracks.addAll(batch);rp.trackCount=total;
                         rp.useTrackCover(batch);
                         if(complete){
+                            ui.shelf.mix.invalidate();
                             finished.add(rp);rp.syncedAt=System.currentTimeMillis();
                             if(ui.bookmarks.update(rp))BookmarkStore.save(media.rack.sp,ui.bookmarks);
                         }
@@ -911,7 +915,23 @@ public final class Main extends Activity {
                 }else act(ui.shelf.action(ui,value));
                 break;
             }
-            case "dailySong":openQueue(value,ui.shelf.daily);break;
+            case "dailyBrowse":ui.shelf.change(ui,1);break;
+            case "dailyRefresh":{
+                DailyMix mix=ui.shelf.mix;
+                mix.update(ui,java.time.LocalDate.now().toEpochDay(),true);
+                sp.edit().putLong("mix.day",mix.day).putInt("mix.round",mix.round).apply();
+                ui.scroll=0;break;
+            }
+            case "dailyPlay":case "dailySong":{
+                List<Integer> tracks=ui.shelf.mix.ids;
+                if(tracks.isEmpty())break;
+                int id=key.equals("dailyPlay")?tracks.get(0):value;
+                if(!tracks.contains(id)||id<0||id>=lib.songs.size()||lib.songs.get(id).files.isEmpty()){
+                    notice("该曲目的本地文件不可用");break;
+                }
+                lib.setQueue(tracks,true);
+                media.play(id);showSheet("");break;
+            }
             case "saveAlbum":
                 ui.albums.add(CollectionView.key(lib.now()));
                 sp.edit().putStringSet("albums",new HashSet<>(ui.albums)).apply();

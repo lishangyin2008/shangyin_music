@@ -31,7 +31,7 @@ final class QualityPlan {
         int policy=policy(global,song.preferredSource);
         ArrayList<Choice> choices=new ArrayList<>();
         for(int i:lib.candidates(song))choices.add(new Choice(i,0,tier(song.files.get(i))));
-        if(policy==3)return choices;
+        if(policy==3||lib.localQueue)return choices;
         ArrayList<Choice> online=new ArrayList<>();
         for(int tier=lib.prefer;tier>=1;tier--){
             if(policy==2&&song.qqMid!=null&&!song.qqMid.isEmpty())online.add(new Choice(-1,2,tier));

@@ -29,7 +29,7 @@ if [[ "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" ]]; then
     bash tools/check-apk.sh
     adb install out/android/Flow.apk
     bash tools/probe-playback.sh
-    if [[ "$preview_package" == studio.flow.music.preview01431 ]]; then bash tools/probe-playback.sh --dock28; fi
+    if [[ "$preview_package" == studio.flow.music.preview01432 ]]; then bash tools/probe-playback.sh --dock28; fi
     adb shell am force-stop "$preview_package"
 fi
 adb install downloads/Flow-0.8.0.apk

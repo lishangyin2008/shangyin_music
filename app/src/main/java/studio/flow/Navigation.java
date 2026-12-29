@@ -46,6 +46,7 @@ final class Navigation {
     }
     void go(Studio u,int page){
         if(page==u.tab)return;
+        if(page==SHELF&&u.shelf.category==2)u.shelf.mix.invalidate();
         if(u.tab==DEVICES)deviceOrigin=-1;
         positions[u.tab]=Math.max(0,u.scroll);
         if(page==SEARCH)previous=u.tab;

@@ -130,11 +130,11 @@ if [[ "$pkg" == studio.flow.music.preview0143 ]]; then
     if grep -F "$pkg" out/glass/crash.txt; then exit 1; fi
 fi
 
-if [[ "$pkg" == studio.flow.music.preview01430 || "$pkg" == studio.flow.music.preview01431 ]]; then
-    if [[ "$pkg" == studio.flow.music.preview01431 ]]; then bash tools/probe-playback.sh --dock35; fi
+if [[ "$pkg" == studio.flow.music.preview01430 || "$pkg" == studio.flow.music.preview01432 ]]; then
+    if [[ "$pkg" == studio.flow.music.preview01432 ]]; then bash tools/probe-playback.sh --dock35; fi
     bash tools/probe-playback.sh --export
 fi
-if [[ "$pkg" == studio.flow.music.preview01431 ]]; then
+if [[ "$pkg" == studio.flow.music.preview01432 ]]; then
     adb shell am force-stop "$pkg"
     bash tools/probe-playback.sh --profile
 fi

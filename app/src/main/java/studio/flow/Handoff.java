@@ -113,8 +113,8 @@ final class Handoff {
         desired = host.lib.prefer;
         ArrayList<QualityPlan.Choice> list = new ArrayList<>(QualityPlan.options(host.lib, song, Prefs.get(host).globalSourceOrder));
         // 若存在用户已主动缓存的离线完整音频，作为本地高优先级候选（即使处于仅本地离线模式也直接可播）
-        if(song.neteaseId>0&&!host.offline())list.add(new QualityPlan.Choice(-1,1,0));
-        StreamCache.Entry e=StreamCache.get(song);
+        if(!host.lib.localQueue&&song.neteaseId>0&&!host.offline())list.add(new QualityPlan.Choice(-1,1,0));
+        StreamCache.Entry e=host.lib.localQueue?null:StreamCache.get(song);
         if(e!=null){
             QualityPlan.Choice cache=new QualityPlan.Choice(-100,0,e.tier);
             if(!swap||host.offline()||song.preferredSource==Library.LOCAL||e.tier==desired)list.add(0,cache);
@@ -765,7 +765,7 @@ final class Handoff {
         if(next==l.now())return;
         int order=Prefs.get(host).globalSourceOrder;
         List<QualityPlan.Choice> choices=QualityPlan.options(l,next,order);
-        StreamCache.Entry cache=StreamCache.get(next);
+        StreamCache.Entry cache=l.localQueue?null:StreamCache.get(next);
         if(cache==null&&choices.isEmpty())return;
         QualityPlan.Choice choice=cache!=null?new QualityPlan.Choice(-100,0,cache.tier):choices.get(0);
         if(choice.provider!=0){nextStream.start(id,next,choice);return;}
@@ -825,7 +825,7 @@ final class Handoff {
         song=host.lib.now();desired=host.lib.prefer;
         plan=new ArrayDeque<>(QualityPlan.options(host.lib,song,Prefs.get(host).globalSourceOrder));
         plan.removeIf(other->other.index==c.index&&other.provider==c.provider&&other.quality==c.quality);
-        if(song.neteaseId>0&&!host.offline())plan.add(new QualityPlan.Choice(-1,1,0));
+        if(!host.lib.localQueue&&song.neteaseId>0&&!host.offline())plan.add(new QualityPlan.Choice(-1,1,0));
         host.adopt(p,c,label,details,actual,false,true);
         attach(ticket,data);
     }

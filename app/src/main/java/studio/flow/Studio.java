@@ -611,8 +611,10 @@ final class Studio {
         if (Math.abs(sc - 1f) > 0.002f) g.scale(sc, sc, w / 2, y + 33);
         if (s.art < 0 && coverHook != null) coverHook.needSong(id);
         g.art(s.art, a, y + 9, 48, 48, 12);
-        left(s.name, 82, y + 23, 15.2f, true, cur ? acc : Theme.TEXT_PRIMARY, w - 146);
+        String title=kind.equals("dailySong")&&!s.artist.isEmpty()?s.name+" · "+s.artist:s.name;
+        left(title, 82, y + 23, 15.2f, true, cur ? acc : Theme.TEXT_PRIMARY, w - 146);
         String desc = (s.artist.isEmpty() ? "未知歌手" : s.artist) + "  ·  " + s.sources() + (s.playable() ? "" : "  ·  仅清单");
+        if(kind.equals("dailySong"))desc=shelf.mix.source(id);
         if(tab==2&&filter==4&&kind.equals("row"))desc=s.artist+"  ·  "+sizes.get(id);
         left(desc, 82, y + 45, 11.8f, false, Theme.TEXT_SECONDARY, w - 140);
         if (option) {

@@ -209,6 +209,7 @@ final class Library {
     private final HashMap<Integer,String> searchKeys=new HashMap<>();
     final LinkedHashSet<Integer> dirty=new LinkedHashSet<>();
     long revision,queueVersion;
+    boolean localQueue;
     int resumeMs;
     void mark(int i){dirty.add(i);searchKeys.remove(i);revision++;}
     static final class MergeRecord {
@@ -314,6 +315,7 @@ final class Library {
             for (FileRef f : s.files) sc.files.add(new FileRef(f.uri, f.codec, f.rate, f.bits, f.kbps));
             copy.songs.add(sc);
         }
+        copy.localQueue=localQueue;
         copy.deck.addAll(deck); copy.history.addAll(history); copy.queue.addAll(queue);
         for (Playlist p : playlists) {
             Playlist pc = new Playlist(p.id, p.name, p.createdAt);
@@ -434,10 +436,11 @@ final class Library {
         shuffle.clear();
         if (mode == 2 && started && queue.contains(current)) shuffle.started(now().uid);
     }
-    void setQueue(List<Integer> list){
+    void setQueue(List<Integer> list){setQueue(list,false);}
+    void setQueue(List<Integer> list,boolean localOnly){
         ArrayList<Integer> valid=new ArrayList<>();
         for(int id:list)if(id>=0&&id<songs.size()&&songs.get(id).playable())valid.add(id);
-        if(!valid.isEmpty()){queue.clear();queue.addAll(valid);queueVersion++;if(mode==2)shuffle.queueChanged(this);}
+        if(!valid.isEmpty()){localQueue=localOnly;queue.clear();queue.addAll(valid);queueVersion++;if(mode==2)shuffle.queueChanged(this);}
     }
     int adjacent(int dir){
         int size=queue.size();

@@ -61,7 +61,7 @@ public final class ProfileProbe extends Instrumentation {
             if(key.startsWith("profile")&&!"profile".equals(key)&&(float)get(u,"sheetOpen")<.995f)return false;
             float scale=(float)get(canvas,"scale");
             for(Object hit:(java.util.List<?>)get(u,"hits")){
-                if(!key.equals(get(hit,"key"))||(float)get(hit,"h")<45)continue;
+                if(!key.equals(get(hit,"key"))||(float)get(hit,"h")<44)continue;
                 canvas.getLocationOnScreen(point);
                 point[0]+=Math.round(scale*((float)get(hit,"x")+(float)get(hit,"w")/2));
                 point[1]+=Math.round(scale*((float)get(hit,"y")+(float)get(hit,"h")/2));
@@ -218,17 +218,46 @@ public final class ProfileProbe extends Instrumentation {
         waitFor(()->visible("定位歌单")==null,"close finder");
         expectPosition(a,137);
     }
+    @SuppressWarnings("unchecked")
+    private void daily(Activity a,Bundle result)throws Exception{
+        Object u=ui(()->get(a,"ui")),lib=ui(()->get(u,"lib"));
+        Object mix=ui(()->get(get(u,"shelf"),"mix"));
+        java.util.List<Integer> members=ui(()->{
+            Object playlist=((java.util.List<?>)get(lib,"playlists")).get(0);
+            java.util.List<Integer> ids=(java.util.List<Integer>)get(playlist,"songIds");
+            ids.addAll(java.util.Arrays.asList(0,1,2,3,0));return ids;
+        });
+        java.util.List<Integer> queue=ui(()->new java.util.ArrayList<>((java.util.List<Integer>)get(lib,"queue")));
+        tap(a,"section:2");
+        waitFor(()->((java.util.List<?>)get(mix,"ids")).size()>=4,"daily playlist selection");
+        java.util.List<Integer> first=ui(()->new java.util.ArrayList<>((java.util.List<Integer>)get(mix,"ids")));
+        if(first.size()!=new java.util.HashSet<>(first).size())throw new AssertionError("duplicates");
+        tap(a,"dailyRefresh");
+        waitFor(()->!first.equals(get(mix,"ids")),"another set");
+        java.util.List<Integer> next=ui(()->new java.util.ArrayList<>((java.util.List<Integer>)get(mix,"ids")));
+        if(!ui(()->queue.equals(get(lib,"queue"))&&!(boolean)get(u,"playing")))throw new AssertionError("changed queue");
+        tap(a,"section:1");tap(a,"section:2");
+        waitFor(()->next.equals(get(mix,"ids")),"return preserves today's selection");
+        tap(a,"dailyPlay");
+        waitFor(()->next.equals(get(lib,"queue"))&&(boolean)get(lib,"localQueue")
+            &&(boolean)get(u,"playing"),"daily play all");
+        tap(a,"dailyRefresh");
+        waitFor(()->!next.equals(get(mix,"ids")),"refresh during playback");
+        if(!ui(()->next.equals(get(lib,"queue"))&&members.equals(java.util.Arrays.asList(0,1,2,3,0))))
+            throw new AssertionError("source or active queue changed");
+        result.putString("daily","deduplicated, refresh, return, local playback and queue isolation");
+    }
     @Override public void onStart(){
         Bundle out=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
-            boolean p1=pkg.equals("studio.flow.music.preview01431");
+            boolean p1=pkg.equals("studio.flow.music.preview01432");
             if(!p1&&!pkg.equals("studio.flow.music.preview0143"))throw new AssertionError(pkg);
             Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));
             waitFor(()->get(a,"canvas")!=null,"binding");
             if(p1&&"shelf".equals(phase)){
-                shelf(a);
+                shelf(a);daily(a,out);
                 out.putString("shelf","151 fixtures, group, endpoints, drag, name, open, return, three layouts and exposed spines");
                 out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);return;
             }

@@ -9,7 +9,8 @@ import studio.flow.provider.RemotePlaylist;
 final class DailyMix {
     private static final int LIMIT=15;
     final ArrayList<Integer> ids=new ArrayList<>();
-    private final HashMap<Integer,String> sources=new HashMap<>();
+    private final List<Integer> order=new ArrayList<>();
+    private Map<Integer,String> sources=Collections.emptyMap();
     long day=Long.MIN_VALUE;
     int round;
     private boolean stale=true;
@@ -23,6 +24,7 @@ final class DailyMix {
         final Set<String> files=new HashSet<>();
         private Map<Long,Integer> netease;
         private Map<String,Integer> qq;
+        private Map<String,List<Integer>> titles;
         Pool(Library lib){library=lib;}
         private void index(){
             netease=new HashMap<>();qq=new HashMap<>();
@@ -40,14 +42,22 @@ final class DailyMix {
             if(a!=null)return a;
             if(b!=null)return b;
             if(t.durationMs<=0||t.artist.trim().isEmpty()||t.title.trim().isEmpty())return -1;
+            if(titles==null){
+                titles=new HashMap<>();
+                for(int i=0;i<library.songs.size();i++){
+                    Song s=library.songs.get(i);
+                    if(ExportPlan.localFile(s)!=null)
+                        titles.computeIfAbsent(Library.norm(s.name),key->new ArrayList<>()).add(i);
+                }
+            }
+            if(titles.isEmpty())return -1;
             int result=-1;
-            for(int i:library.candidatesByTitle(t.title)){
+            for(int i:titles.getOrDefault(Library.norm(t.title),Collections.emptyList())){
                 Song s=library.songs.get(i);
                 if(s.time<=0||Math.abs(s.time-t.durationMs)>2000||ExportPlan.localFile(s)==null)continue;
                 if(s.neteaseId>0&&t.neteaseId>0&&s.neteaseId!=t.neteaseId)continue;
                 if(!s.qqMid.isEmpty()&&!t.qqMid.isEmpty()&&!s.qqMid.equals(t.qqMid))continue;
-                if(!Library.norm(s.name).equals(Library.norm(t.title))||
-                    !Library.norm(s.artist).equals(Library.norm(t.artist)))continue;
+                if(!Library.norm(s.artist).equals(Library.norm(t.artist)))continue;
                 if(result!=-1)return -1;
                 result=i;
             }
@@ -75,7 +85,16 @@ final class DailyMix {
     void update(Studio u,long today,boolean change){
         if(day!=today){day=today;round=0;stale=true;}
         if(!stale&&!change)return;
-        if(change)round++;
+        if(change)round=round==Integer.MAX_VALUE?0:round+1;
+        if(stale)rebuild(u,today);
+        ids.clear();
+        int size=order.size(),take=Math.min(size,LIMIT);
+        if(size==0)return;
+        int step=size>take?Math.min(take,size-take):Math.max(1,size/2);
+        int start=(int)(((long)round*step)%size);
+        for(int i=0;i<take;i++)ids.add(order.get((start+i)%size));
+    }
+    private void rebuild(Studio u,long today){
         stale=false;
         Pool pool=new Pool(u.lib);
         for(Library.Playlist p:u.lib.playlists){
@@ -90,18 +109,9 @@ final class DailyMix {
         Random rng=new Random(today);
         for(List<Integer> group:pool.groups)Collections.shuffle(group,rng);
         Collections.shuffle(pool.groups,rng);
-        List<Integer> order=new ArrayList<>(pool.labels.size());
+        order.clear();sources=pool.labels;
         for(int row=0;order.size()<pool.labels.size();row++){
             for(List<Integer> group:pool.groups)if(row<group.size())order.add(group.get(row));
-        }
-        ids.clear();sources.clear();
-        int size=order.size(),take=Math.min(size,LIMIT);
-        if(size==0)return;
-        int step=size>take?Math.min(take,size-take):Math.max(1,size/2);
-        int start=(int)(((long)round*step)%size);
-        for(int i=0;i<take;i++){
-            int id=order.get((start+i)%size);
-            ids.add(id);sources.put(id,pool.labels.get(id));
         }
     }
 }
