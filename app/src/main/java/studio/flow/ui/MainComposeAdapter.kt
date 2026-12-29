@@ -123,6 +123,8 @@ internal object MainComposeAdapter {
         state.lyricTranslation = ui.translation
         state.lyricDelayMs = ui.lyricDelay
         state.lyricFontStep = ui.fontStep
+        // FlowView used to load this on a track change. Compose has no FlowView.
+        ui.lyricOffset = media.rack.sp.getInt("offset:" + song.uid, 0)
         state.lyricOffsetMs = ui.lyricOffset
         state.defaultQualityLabel = ui.defaultQualityLabel
         state.defaultFormatLabel = ui.defaultFormatLabel
@@ -312,13 +314,11 @@ internal object MainComposeAdapter {
         override fun onClearFusion() { host.act("clearMix") }
         override fun onPlayOnlineTrack(track: OnlineTrack, origin: RemotePlaylist?, forceMenu: Boolean) {
             host.chooseTrack(track, origin, forceMenu)
-            if (!forceMenu && host.ui?.directPlay == true) {
-                state.showSearch = false
-                state.showExtPlaylist = false
-                state.showArtist = false
-                state.playerExpanded = true
-            }
             host.refreshUi()
+        }
+        override fun onPlayPendingTrack() {
+            // Keep the original playlist and bypass the tap-to-open-menu preference.
+            host.act("oaPlay")
         }
         override fun onQuickSaveOnline(track: OnlineTrack) {
             host.quickSave(track, false)
@@ -359,6 +359,7 @@ internal object MainComposeAdapter {
         override fun onPlayArtistAll(artist: ArtistInfo) {
             host.ui?.activeArtist = artist
             host.act("artistPlayAll")
+            state.showSearch = false
             state.showArtist = false
             state.playerExpanded = true
         }

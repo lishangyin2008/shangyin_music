@@ -267,6 +267,7 @@ interface AppActions {
     fun onReviewFusion()
     fun onClearFusion()
     fun onPlayOnlineTrack(track: OnlineTrack, origin: RemotePlaylist?, forceMenu: Boolean)
+    fun onPlayPendingTrack()
     fun onQuickSaveOnline(track: OnlineTrack)
     fun onCacheOnlineTrack(track: OnlineTrack)
     fun onLikeOnlineTrack(track: OnlineTrack)

@@ -240,19 +240,13 @@ private fun PlaylistsSubView(state: AppState, lib: Library, actions: AppActions)
                 if ((state.foldedPlaylists and 1) == 0) {
                     items(locals, key = { "lp:${it.id}" }) { pl ->
                         val coverIdx = pl.songIds.firstOrNull { it in lib.songs.indices } ?: -1
-                        GlassSurface(
-                            shape = RoundedCornerShape(16.dp), alphaTop = 0.14f, alphaBot = 0.08f,
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                actions.onOpenLocalPlaylist(pl.id)
-                            },
-                        ) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CoverArtImage(state, coverIdx, cornerRadius = 10.dp, modifier = Modifier.size(48.dp))
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(pl.name, color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                    Text("本机 · ${pl.songIds.size} 首", color = TextSecondary, fontSize = 12.sp)
-                                }
+                        Row(Modifier.fillMaxWidth().clickable { actions.onOpenLocalPlaylist(pl.id) }
+                            .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CoverArtImage(state, coverIdx, cornerRadius = 10.dp, modifier = Modifier.size(48.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(pl.name, color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("本机 · ${pl.songIds.size} 首", color = TextSecondary, fontSize = 12.sp)
                             }
                         }
                     }
@@ -323,17 +317,14 @@ private fun PlaylistGroupHeader(title: String, count: Int, folded: Boolean, onTo
 
 @Composable
 private fun RemotePlaylistRow(state: AppState, rp: RemotePlaylist, onClick: () -> Unit) {
-    GlassSurface(
-        shape = RoundedCornerShape(16.dp), alphaTop = 0.14f, alphaBot = 0.08f,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            CoverArtImage(state, -1, url = rp.coverUrl ?: "", cornerRadius = 10.dp, modifier = Modifier.size(48.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(rp.name, color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${rp.badge()} · ${rp.trackCount} 首", color = TextSecondary, fontSize = 11.5.sp)
-            }
+    state.coverRevision
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        CoverArtImage(state, -1, url = rp.coverUrl ?: "", cornerRadius = 10.dp, modifier = Modifier.size(48.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(rp.name, color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${rp.badge()} · ${rp.trackCount} 首", color = TextSecondary, fontSize = 11.5.sp)
         }
     }
 }
@@ -779,9 +770,17 @@ fun SettingsSheet(state: AppState, actions: AppActions) {
                     })
                     SettingsRowItem("自动沉浸延迟", value = if (state.lyricDelayMs > 0) "${state.lyricDelayMs / 1000f} 秒" else "关闭", onClick = { actions.onCycleLyricDelay() })
                     SettingsRowItem("歌词字号", value = listOf("小", "标准", "大", "特大").getOrElse(state.lyricFontStep) { "标准" }, onClick = { actions.onCycleLyricFontStep() })
-                    SettingsRowItem("本曲时间校准", value = "${if (state.lyricOffsetMs > 0) "+" else ""}${state.lyricOffsetMs} ms", showDivider = false, onClick = {
-                        actions.onAdjustLyricOffset(if (state.lyricOffsetMs >= 500) -state.lyricOffsetMs else 200)
-                    })
+                    SettingsRowItem("本曲时间校准", subtitle = "${state.lyricOffsetMs} ms", showDivider = false,
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                for ((step, label) in listOf(-100 to "−", 0 to "重置", 100 to "＋")) {
+                                    Box(Modifier.size(44.dp).clickable { actions.onAdjustLyricOffset(step) },
+                                        contentAlignment = Alignment.Center) {
+                                        Text(label, color = TextPrimary, fontSize = if (step == 0) 13.sp else 18.sp)
+                                    }
+                                }
+                            }
+                        })
                 }
             }
             item {
@@ -996,8 +995,8 @@ fun QueueSheet(state: AppState, actions: AppActions) {
     val queue = state.queueIds.toList()
     ModalGlassSheet(title = "播放队列", subtitle = "共 ${queue.size} 首", onDismiss = { state.showQueue = false }) {
         LazyColumn(contentPadding = PaddingValues(12.dp)) {
-            items(queue, key = { "q:$it" }) { idx ->
-                val s = lib.songs.getOrNull(idx) ?: return@items
+            itemsIndexed(queue, key = { position, id -> "q:$id:$position" }) { _, idx ->
+                val s = lib.songs.getOrNull(idx) ?: return@itemsIndexed
                 SongListRow(
                     state = state, songIndex = idx, song = s, isCurrent = idx == state.currentSongIndex,
                     onClick = { actions.onPlaySong(idx, null); state.showQueue = false },
@@ -1264,7 +1263,7 @@ fun OnlineActionSheet(state: AppState, actions: AppActions) {
         LazyColumn(contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 SettingsGroupCard {
-                    SettingsRowItem("立即播放", onClick = { state.showOnlineAction = false; actions.onPlayOnlineTrack(track, null, false) })
+                    SettingsRowItem("立即播放", onClick = actions::onPlayPendingTrack)
                     SettingsRowItem("查看歌手详情（双平台合并）", onClick = { state.showOnlineAction = false; actions.onOpenArtistByName(track.artist, track.origins) })
                     SettingsRowItem("喜欢这首歌", onClick = { state.showOnlineAction = false; actions.onLikeOnlineTrack(track) })
                     SettingsRowItem("加入本机歌单", onClick = { state.showOnlineAction = false; actions.onQuickSaveOnline(track) })

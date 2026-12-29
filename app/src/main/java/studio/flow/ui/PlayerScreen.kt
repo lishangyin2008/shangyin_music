@@ -26,6 +26,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -169,7 +170,7 @@ fun PlayerScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 22.dp, vertical = 10.dp),
+                .padding(horizontal = 18.dp, vertical = 10.dp),
         ) {
             AnimatedVisibility(!focused, enter = fadeIn(tween(fadeMs)) + androidx.compose.animation.expandVertically(tween(fadeMs)),
                 exit = fadeOut(tween(fadeMs)) + androidx.compose.animation.shrinkVertically(tween(fadeMs))) {
@@ -177,7 +178,7 @@ fun PlayerScreen(
                 Box(Modifier.size(48.dp).springClickable(state.reduceMotion, onDismiss), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.KeyboardArrowDown, "收起播放页", tint = TextPrimary)
                 }
-                Text(if (lyrics) "歌词" else "正在播放", color = TextSecondary, fontSize = 14.sp,
+                Text(if (!lyrics) "正在播放" else if (state.lyricsIsGuide) "听音导览" else "歌词", color = TextSecondary, fontSize = 14.sp,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 Box {
                     Box(Modifier.size(48.dp).springClickable(state.reduceMotion) { menuOpen = true },
@@ -228,8 +229,7 @@ fun PlayerScreen(
                         )
                     }
                 }
-            }
-
+              }
             }
             if (lyrics && !focused) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -343,7 +343,7 @@ fun PlayerScreen(
                             Icon(icon, "播放模式", tint = if (state.playMode == 0) TextSecondary else state.accentColor(), modifier = Modifier.size(22.dp))
                         }
                         Box(
-                            modifier = Modifier.size(54.dp).springClickable(state.reduceMotion) {
+                            modifier = Modifier.size(48.dp).springClickable(state.reduceMotion) {
                                 touchWake(); actions.onPrev()
                             },
                             contentAlignment = Alignment.Center,
@@ -366,7 +366,7 @@ fun PlayerScreen(
                             )
                         }
                         Box(
-                            modifier = Modifier.size(54.dp).springClickable(state.reduceMotion) {
+                            modifier = Modifier.size(48.dp).springClickable(state.reduceMotion) {
                                 touchWake(); actions.onNext()
                             },
                             contentAlignment = Alignment.Center,
@@ -447,7 +447,7 @@ private fun TurntableStage(state: AppState, toggleLyrics: () -> Unit) {
     var discAngle by remember { mutableFloatStateOf(0f) }
     val playing = state.isPlaying && !state.reduceMotion
 
-    // 暂停时停在当前角度不归零回弹，播放时恒定 33 1/3 RPM 柔和旋转（约 22s 一圈）
+    // 暂停时停在当前角度，播放时约 22 秒一圈。
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
         var last = withFrameNanos { it }
@@ -598,7 +598,7 @@ private fun LyricsStage(
 ) {
     val sheet = state.lyricsSheet
     val lines = sheet.lines
-    val listState = rememberLazyListState()
+    val listState = androidx.compose.runtime.key(sheet) { rememberLazyListState() }
     val dragging by listState.interactionSource.collectIsDraggedAsState()
     var userScrolling by remember(sheet) { mutableStateOf(false) }
     DisposableEffect(sheet) { onDispose { onScrubPreview(null) } }
@@ -622,15 +622,15 @@ private fun LyricsStage(
 
     // 仅在非手动拖动时平滑跟随当前行
     LaunchedEffect(sheet, activeIdx, userScrolling, state.reduceMotion) {
-        if (!userScrolling && lines.isNotEmpty() && activeIdx in lines.indices) {
-            val target = (activeIdx - 2).coerceAtLeast(0)
+        if (sheet.synced && !userScrolling && activeIdx in lines.indices) {
+            val target = activeIdx
             if (state.reduceMotion) listState.scrollToItem(target)
             else listState.animateScrollToItem(target)
         }
     }
 
     // 手动滑动歌词时计算居中行并回传预览时间（驱动底部虚影进度条！）
-    val previewLineIdx by remember(lines.size) {
+    val previewLineIdx by remember(listState) {
         derivedStateOf {
             val info = listState.layoutInfo
             val centerY = (info.viewportStartOffset + info.viewportEndOffset) / 2
@@ -638,7 +638,7 @@ private fun LyricsStage(
         }
     }
     LaunchedEffect(sheet, userScrolling, previewLineIdx, state.lyricOffsetMs) {
-        if (userScrolling && previewLineIdx != null && previewLineIdx in lines.indices) {
+        if (sheet.synced && userScrolling && previewLineIdx != null && previewLineIdx in lines.indices) {
             onWake()
             onScrubPreview((lines[previewLineIdx!!].timeMs - state.lyricOffsetMs).coerceAtLeast(0))
         } else if (!userScrolling) {
@@ -668,22 +668,25 @@ private fun LyricsStage(
         return
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // Leave room above the active line even for the first and last verse.
+        val padding = if (sheet.synced) PaddingValues(top = maxHeight * .38f, bottom = maxHeight * .6f)
+            else PaddingValues(vertical = 20.dp)
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(vertical = 120.dp),
+            contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(lines, key = { idx, line -> "${line.timeMs}:$idx" }) { idx, line ->
-                val isCurrent = idx == activeIdx
+                val isCurrent = sheet.synced && idx == activeIdx
                 val nextTime = if (idx + 1 < lines.size) lines[idx + 1].timeMs else (pos + 4000)
-                val targetAlpha = if (isCurrent) 1f else if (userScrolling) 0.72f else 0.36f
+                val targetAlpha = if (isCurrent) 1f else if (!sheet.synced || userScrolling) 0.78f else 0.42f
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable {
+                        .clickable(enabled = sheet.synced) {
                             onWake()
                             userScrolling = false
                             onScrubPreview(null)
@@ -729,7 +732,7 @@ private fun LyricsStage(
         }
 
         // 手动滚动歌词时的淡淡时间指示线与时间胶囊
-        if (userScrolling && previewLineIdx != null && previewLineIdx in lines.indices) {
+        if (sheet.synced && userScrolling && previewLineIdx != null && previewLineIdx in lines.indices) {
             val targetMs = (lines[previewLineIdx!!].timeMs - state.lyricOffsetMs).coerceAtLeast(0)
             Row(
                 modifier = Modifier.align(Alignment.Center).fillMaxWidth(),

@@ -288,6 +288,10 @@ public final class Main extends androidx.activity.ComponentActivity {
         lib.setQueue(Collections.singletonList(id));queueRevision=lib.queueVersion;
         queueOrigin=pendingOrigin;queued=0;
         media.play(id);showSheet("");ui.player=true;
+        if(appState!=null){
+            appState.setShowSearch(false);
+            appState.setPlayerExpanded(true);
+        }
         if(queueOrigin!=null)extendQueue(queueOrigin);else media.store();
     }
     private boolean extending;
@@ -432,7 +436,7 @@ public final class Main extends androidx.activity.ComponentActivity {
         if(ui!=null){ui.onlineResults.clear();ui.artistResults.clear();}
         if(ui==null||ui.query.trim().isEmpty()||media==null||media.offline()||
             (appState!=null&&appState.getSearchSourceMask()==Library.LOCAL)){
-            if(ui!=null){ui.onlineResults.clear();ui.artistResults.clear();ui.onlineStatus="";}
+            if(ui!=null)ui.onlineStatus="";
             refreshUi();
             return;
         }

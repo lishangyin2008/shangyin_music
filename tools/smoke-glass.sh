@@ -7,6 +7,9 @@ pkg=studio.flow.music
 version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
 apk="downloads/Flow-$version.apk"
 if [[ "${GITHUB_REF_NAME:-}" == feat/v131-quiet-ui || "${FLOW_UI_PREVIEW:-}" == 1 ]]; then
+    # The emulator image defaults to Java 25. Use the same JDK as the Android build.
+    export JAVA_HOME="${JAVA_HOME_21_X64:-${JAVA_HOME_17_X64:-${JAVA_HOME:-}}}"
+    export PATH="$JAVA_HOME/bin:$PATH"
     ./gradlew :app:assembleDebug --no-daemon
     apk=app/build/outputs/apk/debug/app-debug.apk
     pkg=studio.flow.music.preview131
