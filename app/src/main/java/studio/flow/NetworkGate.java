@@ -14,9 +14,18 @@ final class NetworkGate {
         Thread t=new Thread(r,"flow-disconnect");t.setDaemon(true);return t;
     });
 
+    static long revision(){return epoch;}
+    static int timeout(int normal){
+        Scope scope=group.get();
+        return scope==null?normal:Math.min(normal,scope.timeoutMs);
+    }
+
     /** A cancelled request and all its worker pages stay cancelled after reconnecting. */
     static final class Scope {
         final long id=epoch;
+        final int timeoutMs;
+        Scope(){this(Integer.MAX_VALUE);}
+        Scope(int timeoutMs){this.timeoutMs=Math.max(1,timeoutMs);}
         volatile boolean cancelled;
         interface IO<T>{ T run()throws IOException; }
         <T>T io(IO<T> job)throws IOException{

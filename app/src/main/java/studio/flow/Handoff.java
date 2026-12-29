@@ -16,7 +16,12 @@ import studio.flow.auth.AuthManager;
 final class Handoff {
     private static final String STREAM_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     private final Playback host;
-    private final ExecutorService resolver = Executors.newFixedThreadPool(2);
+    private final ThreadPoolExecutor resolver=PlaybackResolver.workers("flow-source",2);
+    private final ThreadPoolExecutor endpoints=PlaybackResolver.workers("flow-resolve",2);
+    private final ThreadPoolExecutor passive=PlaybackResolver.workers("flow-lookahead",1);
+    private final ThreadPoolExecutor buffering=PlaybackResolver.workers("flow-prebuffer",1);
+    private final PlaybackResolver routing=new PlaybackResolver();
+    private final Ahead ahead=new Ahead();
     private Future<?> work,alternate;
     private NetworkGate.Scope request,playingWindow;
     private final ExecutorService disposal=Executors.newSingleThreadExecutor();
@@ -35,8 +40,12 @@ final class Handoff {
     private void stopRequests(){
         if(delayedPeer!=null){host.main.removeCallbacks(delayedPeer);delayedPeer=null;}
         if(request!=null){request.cancel();request=null;}
-        if(work!=null){work.cancel(true);work=null;}
-        if(alternate!=null){alternate.cancel(true);alternate=null;}
+        if(work!=null){
+            PlaybackResolver.stop(endpoints,work);
+            if(work instanceof Runnable)resolver.remove((Runnable)work);
+            work=null;
+        }
+        if(alternate!=null){PlaybackResolver.stop(endpoints,alternate);alternate=null;}
     }
     private AtomicBoolean activeCancel = new AtomicBoolean(false);
     private MediaPlayer standby;
@@ -52,15 +61,19 @@ final class Handoff {
     private long deadline;
     volatile String lastError = "";
     private final Map<Integer, MusicProvider.StreamSource> resolved = new HashMap<>();
+    private PlaybackResolver.Key access;
+    private long resolvedAt;
+
+    private boolean sameAccess(){return access!=null&&current(access,song);}
 
     Handoff(Playback p) { host = p;nextStream=new NextStream(); }
-    void close() { cancel(); resolver.shutdownNow();disposal.shutdown(); }
+    void close() { cancel(); resolver.shutdownNow();endpoints.shutdownNow();passive.shutdownNow();buffering.shutdownNow();disposal.shutdown(); }
 
     void cancel() {
         generation++;
         activeCancel.set(true);
         if (timeout != null) { host.main.removeCallbacks(timeout); timeout = null; }
-        stopRequests();nextStream.clear();
+        stopRequests();nextStream.clear();ahead.cancel();
         if (nextId != -1 && host.player != null) {
             try { host.player.setNextMediaPlayer(null); } catch (Exception ignored) {}
         }
@@ -119,11 +132,20 @@ final class Handoff {
             return;
         }
         if (Prefs.get(host).globalSourceOrder == 3) { retry(g); return; }
+        if(!sameAccess()||now()-resolvedAt>=PlaybackResolver.TTL)resolved.clear();
+        access=key(song,c);
         MusicProvider provider=provider(c);
         if(!swap)host.activeSourceLabel="正在连接 "+provider.displayName();
         host.refresh();
         MusicProvider.StreamSource cached=resolved.remove(c.provider*10+c.quality);
         if(cached!=null){accept(g,c,provider,cached);return;}
+        MusicProvider.StreamSource hint=routing.get(key(song,c),now(),true);
+        if(hint!=null){
+            // A signed URL can expire before its local TTL. Retry this same tier once
+            // with a freshly resolved link if the decoder rejects the hint.
+            if(QualityPlan.tier(hint)>=c.quality||!hasBetterTierPending(QualityPlan.tier(hint)))plan.addFirst(c);
+            accept(g,c,provider,hint);return;
+        }
         if(android.os.SystemClock.elapsedRealtime()>=deadline){
             lastError="连接超时，请稍后重试";retry(g);return;
         }
@@ -134,14 +156,21 @@ final class Handoff {
     private MusicProvider provider(QualityPlan.Choice c){
         return c.provider==2?QqMusic.provider():Netease.provider();
     }
+    private static long now(){return android.os.SystemClock.elapsedRealtime();}
+    private PlaybackResolver.Key key(Song target,QualityPlan.Choice c){
+        return new PlaybackResolver.Key(host.lib,target,c,Prefs.get(host).globalSourceOrder,AuthManager.get(host).accountRevision());
+    }
+    private boolean current(PlaybackResolver.Key key,Song target){
+        return key.valid(host.lib,target,Prefs.get(host).globalSourceOrder,AuthManager.get(host).accountRevision());
+    }
     private interface Result{void answer(MusicProvider.StreamSource value,String error);}
-    private Future<?> resolve(Song target,QualityPlan.Choice c,NetworkGate.Scope scope,Result result){
+    private Future<?> resolve(ExecutorService pool,Song target,QualityPlan.Choice c,NetworkGate.Scope scope,Result result){
         MusicProvider api=provider(c);
         String auth=AuthManager.get(host).cookie(api.platform());
         OnlineTrack track=new OnlineTrack();
         track.title=target.name;track.artist=target.artist;track.album=target.album;track.durationMs=target.time;
         track.neteaseId=target.neteaseId;track.qqMid=target.qqMid;
-        return resolver.submit(scope.wrap(()->{
+        return pool.submit(scope.wrap(()->{
             try{
                 NetworkGate.check();
                 DownloadOptions.Quality q=DownloadOptions.Quality.values()[c.quality];
@@ -166,33 +195,47 @@ final class Handoff {
         final long g;
         final QualityPlan.Choice first,peer;
         boolean launched,firstDone,peerDone;
+        long firstStart,peerStart;
+        final PlaybackResolver.Key origin;
         MusicProvider.StreamSource primary,secondary;
-        Race(long g,QualityPlan.Choice first,QualityPlan.Choice peer){this.g=g;this.first=first;this.peer=peer;}
+        Race(long g,QualityPlan.Choice first,QualityPlan.Choice peer){
+            this.g=g;this.first=first;this.peer=peer;origin=key(song,first);
+        }
+        boolean active(){
+            if(g!=generation)return false;
+            if(host.dead||host.lib.now()!=song){cancel();return false;}
+            if(!current(origin,song)){begin(hot);return false;}
+            return true;
+        }
         void start(){
-            request=new NetworkGate.Scope();
-            work=resolve(song,first,request,(s,e)->answer(true,s,e));
+            firstStart=now();
+            request=new NetworkGate.Scope(5500);
+            work=resolve(endpoints,song,first,request,(s,e)->answer(true,s,e));
             if(peer!=null){
                 delayedPeer=this::launch;
                 int policy=QualityPlan.policy(Prefs.get(host).globalSourceOrder,song.preferredSource);
-                host.main.postDelayed(delayedPeer,policy==0?300:900);
+                host.main.postDelayed(delayedPeer,routing.hedgeMs(first.provider,policy));
             }
-            timeout=()->{if(g==generation)finish();};
+            timeout=()->{if(g==generation)finish(true);};
             host.main.postDelayed(timeout,Math.max(1,Math.min(6000,deadline-android.os.SystemClock.elapsedRealtime())));
         }
         void launch(){
-            if(g!=generation||launched||peer==null||host.offline())return;
-            launched=true;
-            alternate=resolve(song,peer,request,(s,e)->answer(false,s,e));
+            if(launched||peer==null||!active()||host.offline())return;
+            launched=true;peerStart=now();
+            alternate=resolve(endpoints,song,peer,request,(s,e)->answer(false,s,e));
         }
         void answer(boolean isFirst,MusicProvider.StreamSource s,String error){
-            if(g!=generation)return;
+            if(!active())return;
+            routing.observe(isFirst?first.provider:peer.provider,now()-(isFirst?firstStart:peerStart),s!=null);
             if(!error.isEmpty())lastError=error;
             if(isFirst){firstDone=true;primary=s;}else{peerDone=true;secondary=s;}
-            if(s!=null&&QualityPlan.tier(s)>=first.quality){finish();return;}
-            if(peer==null||firstDone&&peerDone)finish();else launch();
+            if(PlaybackResolver.ready(first,s,peer==null||firstDone&&peerDone))finish(false);
+            else launch();
         }
-        void finish(){
-            if(g!=generation)return;
+        void finish(boolean timedOut){
+            if(!active())return;
+            if(timedOut&&!firstDone)routing.observe(first.provider,now()-firstStart,false);
+            if(timedOut&&launched&&!peerDone)routing.observe(peer.provider,now()-peerStart,false);
             host.main.removeCallbacks(timeout);timeout=null;
             stopRequests();
             if(host.offline()){retry(g);return;}
@@ -201,15 +244,16 @@ final class Handoff {
                 if(lastError.isEmpty())lastError="音源连接超时";
                 retry(g);return;
             }
-            boolean second=primary==null||secondary!=null&&QualityPlan.tier(secondary)>QualityPlan.tier(primary);
+            boolean second=PlaybackResolver.preferPeer(primary,secondary);
+            if(resolved.isEmpty())resolvedAt=now();
             if(second){
                 plan.remove(peer);
                 if(primary!=null){resolved.put(first.provider*10+first.quality,primary);plan.addFirst(first);}
-                else if(!firstDone)plan.addFirst(first);
+                else if(!firstDone&&!timedOut)plan.addFirst(first);
                 accept(g,peer,provider(peer),secondary);
             }else{
                 if(secondary!=null)resolved.put(peer.provider*10+peer.quality,secondary);
-                else if(peerDone)plan.remove(peer);
+                else if(peerDone||timedOut&&launched)plan.remove(peer);
                 accept(g,first,provider(first),primary);
             }
         }
@@ -220,6 +264,7 @@ final class Handoff {
         // 仅当后续计划里确实还存在更匹配的更高档本地/他家候选时才暂存等待，绝不丢弃唯一可用的 128k 音源！
         if (actual < c.quality && hasBetterTierPending(actual)) {
             int slot = actual > 0 ? actual : 0;
+            if(resolved.isEmpty())resolvedAt=now();
             resolved.put(c.provider * 10 + slot, s);
             boolean included=false;
             for(QualityPlan.Choice alt:plan)if(alt.provider==c.provider&&alt.quality==slot)included=true;
@@ -449,9 +494,76 @@ final class Handoff {
 
     void recover() { hot = false; deadline = android.os.SystemClock.elapsedRealtime() + 24000; advance(); }
 
+    /** At most one speculative request in flight. Only the immediate successor
+     * may open a decoder, and only during the existing transition window. */
+    private final class Ahead {
+        NetworkGate.Scope scope;
+        Future<?> job;
+        PlaybackResolver.Key pending;
+        final Runnable expire=()->routing.expire(now());
+        final Runnable timedOut=()->complete(scope,null);
+        void cancel(){
+            host.main.removeCallbacks(timedOut);
+            if(scope!=null)scope.cancel();
+            PlaybackResolver.stop(passive,job);
+            pending=null;scope=null;job=null;
+        }
+        boolean allowed(){
+            Library lib=host.lib;
+            return !host.dead&&host.playing&&host.ready&&!host.switching&&!host.usb.enabled&&
+                host.rack.profile.gapless&&!host.offline()&&lib.mode==0&&lib.queue.size()>1;
+        }
+        PlaybackResolver.Key candidate(int steps){
+            Library lib=host.lib;
+            if(lib.queue.size()<=steps)return null;
+            Song target=lib.songs.get(lib.adjacent(steps));
+            if(target==lib.now()||!target.hasOnline()||StreamCache.get(target)!=null)return null;
+            List<QualityPlan.Choice> options=QualityPlan.options(lib,target,Prefs.get(host).globalSourceOrder);
+            if(options.isEmpty()||options.get(0).provider==0)return null;
+            return key(target,options.get(0));
+        }
+        void refresh(){
+            if(!allowed()){cancel();routing.retain(null,null);return;}
+            int position=host.pos(),remaining=host.duration()-position;
+            if(!PlaybackResolver.eligible(position,remaining))return;
+            PlaybackResolver.Key first=candidate(1),second=candidate(2);
+            routing.retain(first,second);
+            if(pending!=null){
+                if(pending.same(first)||pending.same(second))return;
+                cancel();
+            }
+            long clock=now();
+            if(first!=null&&routing.shouldResolve(first,clock,remaining))start(first);
+            else if(second!=null&&routing.shouldResolve(second,clock,remaining))start(second);
+        }
+        void start(PlaybackResolver.Key target){
+            pending=target;
+            NetworkGate.Scope ticket=scope=new NetworkGate.Scope(4000);
+            QualityPlan.Choice c=new QualityPlan.Choice(-1,target.provider,target.tier);
+            job=resolve(passive,target.song,c,ticket,(src,error)->complete(ticket,src));
+            host.main.postDelayed(timedOut,5000);
+        }
+        void complete(NetworkGate.Scope ticket,MusicProvider.StreamSource src){
+            if(ticket==null||ticket!=scope)return;
+            PlaybackResolver.Key target=pending;
+            cancel();
+            if(!allowed())return;
+            boolean immediate=target.same(candidate(1));
+            if(!immediate&&!target.same(candidate(2)))return;
+            routing.remember(target,now(),src);
+            if(src!=null)host.main.postDelayed(expire,PlaybackResolver.TTL);
+            if(src!=null&&immediate&&!preloading){
+                QualityPlan.Choice c=new QualityPlan.Choice(-1,target.provider,target.tier);
+                nextStream.start(host.lib.adjacent(1),target.song,c);
+            }
+            refresh();
+        }
+    }
+
     // Unlike a local gapless link, an expiring remote URL must be rechecked
     // before adoption. It is never allowed to start on its own.
     private final class NextStream {
+        private PlaybackResolver.Key origin;
         private NetworkGate.Scope scope;
         private MediaPlayer decoder;
         private Future<?> job;
@@ -472,6 +584,7 @@ final class Handoff {
             Library lib=host.lib;
             return scope!=null&&!host.dead&&host.ready&&host.playing&&!host.switching&&!host.usb.enabled
                 &&host.rack.profile.gapless&&lib.mode==0&&lib.queue.size()>1&&lib.adjacent(1)==index
+                &&origin!=null&&origin.queue==lib.queueVersion&&current(origin,lib.songs.get(index))
                 &&lib.prefer==quality&&lib.songs.get(index).preferredSource==preference
                 &&!host.offline()&&order==Prefs.get(host).globalSourceOrder
                 &&account==AuthManager.get(host).accountRevision()&&StreamCache.get(lib.songs.get(index))==null;
@@ -483,17 +596,14 @@ final class Handoff {
             if(!QualityPlan.mayWarm(true,host.lib.mode,host.lib.queue.size(),host.rack.profile.gapless,host.duration()-host.pos()))return;
             choice=c;index=id;quality=host.lib.prefer;order=Prefs.get(host).globalSourceOrder;
             preference=next.preferredSource;account=AuthManager.get(host).accountRevision();
+            origin=key(next,c);
+            MusicProvider.StreamSource src=routing.get(origin,now(),false);
+            if(!PlaybackResolver.canPrepare(c,src,QualityPlan.options(host.lib,next,order)))return;
             NetworkGate.Scope ticket=scope=new NetworkGate.Scope();
             host.main.postDelayed(expire,30000);
-            job=resolve(next,c,ticket,(src,error)->{
-                if(scope!=ticket)return;
-                if(src==null||!valid()){clear();return;}
-                actual=QualityPlan.tier(src);
-                for(QualityPlan.Choice other:QualityPlan.options(host.lib,next,order)){
-                    if((other.provider!=c.provider||other.quality!=c.quality)&&other.quality>actual){clear();return;}
-                }
-                info=src.ext.toUpperCase(Locale.ROOT)+(src.br>0?" · "+src.br/1000+" kbps":"");
-                job=resolver.submit(ticket.wrap(()->{
+            actual=QualityPlan.tier(src);
+            info=src.ext.toUpperCase(Locale.ROOT)+(src.br>0?" · "+src.br/1000+" kbps":"");
+            job=buffering.submit(ticket.wrap(()->{
                     MediaPlayer p=null;
                     try{
                         NetworkGate.check();p=new MediaPlayer();p.setAudioAttributes(host.attrs);
@@ -519,8 +629,7 @@ final class Handoff {
                             }catch(Exception e){clear();}
                         });
                     }catch(Exception e){dispose(p);host.main.post(()->{if(scope==ticket)clear();});}
-                }));
-            });
+            }));
         }
         boolean take(){
             if(!prepared||!valid()){clear();return false;}
@@ -538,6 +647,7 @@ final class Handoff {
     }
 
     void preload() {
+        ahead.refresh();
         Library l = host.lib;
         if (host.usb.enabled || preloading || host.switching || !host.ready || !host.playing || !host.rack.profile.gapless || l.mode != 0 || l.queue.size() < 2) return;
         int id = l.adjacent(1);

@@ -57,8 +57,7 @@ final class QqMusic {
             }
             @Override public StreamSource resolve(OnlineTrack track, String cookie, String level, String format) throws IOException {
                 if (track == null || track.qqMid.isEmpty()) throw new IOException("缺少 QQ 音乐曲目 ID");
-                String url = QqMusic.resolveUrl(track.qqMid, cookie);
-                return new StreamSource(url, "standard", "m4a", 128000, false);
+                return QqMusic.resolveSource(track.qqMid,cookie);
             }
         };
     }
@@ -171,6 +170,10 @@ final class QqMusic {
     }
 
     static String resolveUrl(String songmid, String cookie) throws IOException {
+        return resolveSource(songmid,cookie).url;
+    }
+
+    private static MusicProvider.StreamSource resolveSource(String songmid,String cookie)throws IOException {
         if (songmid == null || songmid.isEmpty()) throw new IOException("缺少 QQ 音乐曲目 ID");
         String safeCookie = normalizeCookie(cookie);
         String uin = extractUin(safeCookie);
@@ -195,7 +198,8 @@ final class QqMusic {
             if (data == null) throw new IOException("QQ 音乐未返回播放授权");
             JSONArray midInfo = data.optJSONArray("midurlinfo");
             if (midInfo == null || midInfo.length() == 0) throw new IOException("QQ 音乐暂无可用播放源");
-            String purl = midInfo.optJSONObject(0).optString("purl", "");
+            JSONObject entry=midInfo.optJSONObject(0);
+            String purl = entry.optString("purl", "");
             if (purl == null || purl.isEmpty()) throw new IOException("QQ 音乐该曲目受版权/会员限制，未返回完整直链");
             String sip = "https://ws.stream.qqmusic.qq.com/";
             JSONArray sips = data.optJSONArray("sip");
@@ -204,7 +208,9 @@ final class QqMusic {
                 if (cand.startsWith("http://")) cand = "https://" + cand.substring(7);
                 if (cand.startsWith("https://")) sip = cand;
             }
-            return sip + purl;
+            // The default grant does not promise a codec or bitrate. Trust only
+            // the returned media path and an explicit bitrate in bits per second.
+            return PlaybackResolver.qqSource(sip+purl,entry.optInt("br",0));
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
@@ -356,8 +362,8 @@ final class QqMusic {
         String host=conn.getURL().getHost().toLowerCase(Locale.ROOT);
         if(!host.endsWith(".y.qq.com")&&!host.equals("y.qq.com"))cookie="";
         conn.setRequestMethod(method);
-        conn.setConnectTimeout(url.contains("/lyric/")?4000:10000);
-        conn.setReadTimeout(url.contains("/lyric/")?6000:12000);
+        conn.setConnectTimeout(NetworkGate.timeout(url.contains("/lyric/")?4000:10000));
+        conn.setReadTimeout(NetworkGate.timeout(url.contains("/lyric/")?6000:12000));
         conn.setInstanceFollowRedirects(false);
         conn.setUseCaches(false);
         conn.setRequestProperty("User-Agent", UA);

@@ -639,8 +639,8 @@ final class Netease {
     private static HttpURLConnection open(URL url, String cookie, int readTimeout, String accept, boolean allowGzip) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         NetworkGate.register(connection);
-        connection.setConnectTimeout(url.getPath().contains("lyric")?4000:10000);
-        connection.setReadTimeout(url.getPath().contains("lyric")?6000:readTimeout);
+        connection.setConnectTimeout(NetworkGate.timeout(url.getPath().contains("lyric")?4000:10000));
+        connection.setReadTimeout(NetworkGate.timeout(url.getPath().contains("lyric")?6000:readTimeout));
         connection.setInstanceFollowRedirects(false);
         connection.setUseCaches(false);
         connection.setRequestProperty("User-Agent", UA);
