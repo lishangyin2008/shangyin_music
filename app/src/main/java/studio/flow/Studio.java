@@ -118,9 +118,7 @@ final class Studio {
     private static final String[] NAV_ICONS={HOME,FIND,LIB,DEVICE};
     private static final String[] NAV_KEYS={"tab:0","tab:1","tab:2","tab:3"};
     private static final String[] MINI_LABELS={"喜欢","播放或暂停","下一首"};
-    static float tabAt(float x,float width){
-        return Spring.clamp((x-22)*4/Math.max(1,width-44)-.5f,0,3);
-    }
+    static float tabAt(float x,float width){return Navigation.tabAt(x,width);}
     static boolean expand(float progress,float dy,float vy){
         if(Math.abs(vy)>480)return vy<0;
         if(Math.abs(dy)>78)return dy<0;
@@ -254,7 +252,7 @@ final class Studio {
 
     void draw(Brush brush, float width, float height, float head, float foot) {
         g = brush; w = width; h = height; top = head; upper = 0; lower = h; hits.clear();
-        nav = h - foot - 70; mini = nav - 71;
+        nav = Navigation.barTop(h,foot); mini = Navigation.miniTop(nav);
         int n = lib.deck.size();
         int tone = artIndex(lib.now());
         int bgTop = tab == 0 ? blendedSky(tone) : Theme.BG_VOID;
@@ -372,43 +370,7 @@ final class Studio {
 
     /** 极简克制顶栏：首页无多余加号，仅资料库保留唯一统一添加入口，全站右上角直达设置中心。 */
     void header(String name, boolean main) {
-        float y = top + 30;
-        int acc = accent();
-        if (main) {
-            wave(20, y, acc);
-            left(BRAND, 48, y, 20.5f, true, Theme.TEXT_PRIMARY, w - 160);
-        } else {
-            left(name, 22, y, 28, true, Theme.TEXT_PRIMARY, w - 140);
-        }
-
-        // 右侧最边：统一的账号 / 设置中心入口（全部 4 页一致）
-        float sx = w - 38;
-        float ss = pressFactor("settings");
-        g.save(); g.scale(ss, ss, sx, y);
-        round(sx, y, 36);
-        icon(USER, sx, y, 17, 1.75f, accountActive ? acc : Theme.TEXT_PRIMARY);
-        if (accountActive) g.fill(sx + 10, y - 12, 6.5f, 6.5f, 3.25f, Theme.SUCCESS);
-        g.restore();
-        hit(sx - 22, y - 24, 44, 48, "settings", "设置与账号");
-
-        // 首页：队列按钮；资料库：统一 ＋ 按钮（去掉第 3 个拥挤圆钮，唱片架和日历收敛到资料库与首页）
-        if (main) {
-            float qx = w - 82;
-            float qs = pressFactor("queue");
-            g.save(); g.scale(qs, qs, qx, y);
-            round(qx, y, 36);
-            icon(LIST, qx, y, 17, 1.8f, Theme.TEXT_PRIMARY);
-            g.restore();
-            hit(qx - 22, y - 24, 44, 48, "queue", "播放队列");
-        } else if (tab == 2) {
-            float px = w - 82;
-            float ps = pressFactor("import");
-            g.save(); g.scale(ps, ps, px, y);
-            round(px, y, 36);
-            icon(PLUS, px, y, 18, 2.0f, Theme.TEXT_PRIMARY);
-            g.restore();
-            hit(px - 22, y - 24, 44, 48, "import", "添加与导入");
-        }
+        Navigation.header(this,name,main);
     }
 
     void home() {
@@ -585,12 +547,12 @@ final class Studio {
 
         // 更通透液态玻璃底栏（外圆角 31 = 内胶囊圆角 26 + 边距 5）
         glass(14, nav, w - 28, 62, 31, Theme.SURFACE_GLASS_TOP, Theme.SURFACE_GLASS_BOT, true);
-        float span = (w - 44) / 4f;
+        float span = Navigation.span(w);
         float pillPos = resolvedTabPill();
         float speed=sound.reduceMotion?0:Spring.clamp(tabStretch,-14,14);
         float lift=sound.reduceMotion?0:Spring.clamp(tabLift,0,1);
         float stretch=Math.abs(speed)*1.5f;
-        float px=22+span*Spring.clamp(pillPos,0,3);
+        float px=Navigation.INSET+span*Spring.clamp(pillPos,0,3);
         float l=Math.max(17,px-4*lift-stretch*.5f-speed*.38f);
         float r=Math.min(w-17,px+span+4*lift+stretch*.5f-speed*.38f);
         float py=nav+5-3*lift+stretch*.06f,ph=52+4*lift-stretch*.12f;
@@ -600,7 +562,7 @@ final class Studio {
         g.restore();
         liquidCapsule(l,py,r-l,ph,ph/2);
         for (int i = 0; i < 4; i++) {
-            float x = 22 + span * (i + .5f);
+            float x = Navigation.INSET + span * (i + .5f);
             float activeAmt = Math.max(0f, 1f - Math.abs(pillPos - i));
             int c = Spring.lerpColor(Theme.TEXT_TERTIARY, activeAmt > 0.5f ? acc : Theme.TEXT_PRIMARY, activeAmt);
             float ps = pressFactor(NAV_KEYS[i])*(1+lift*activeAmt*.085f);

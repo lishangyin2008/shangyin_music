@@ -8,7 +8,7 @@ mapfile -t deps < <(find "$src"/{provider,match} -name '*.java' | sort)
 for name in PerceptualPalette AudioDsp Overlap MotionStyle PlaylistMix Bookmarks QualityPlan SoundProfile LyricStage SoundPanel WidePlayer PlayerScene; do
     if [[ -f "$src/$name.java" ]]; then deps+=("$src/$name.java"); fi
 done
-java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d "$tmp" "$src"/{Spring,Theme,Lyrics,Listening,CollectionView,DownloadQueue,Studio,Library,Brush,Icons,DownloadOptions}.java "${deps[@]}" tools/Bench.java
+java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d "$tmp" "$src"/{Spring,Theme,Lyrics,Listening,Navigation,CollectionView,DownloadQueue,Studio,Library,Brush,Icons,DownloadOptions}.java "${deps[@]}" tools/Bench.java
 java -Xms256m -Xmx512m -cp "$tmp" studio.flow.Bench
 
 if [[ -f "$src/PageWindow.java" ]]; then
