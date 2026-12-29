@@ -1,3 +1,19 @@
+# 0.9.8 正式版验收记录
+
+2026-12-29 · `versionCode 25` · `studio.flow.music` · Android 9 起 · 目标 API 35
+
+- **桌面回归与组装 CI（`ci/android-098-assemble`，Run `52447906579`）**：
+  - `PASS 1000 assertions including five viewports`（较 GPT 基线 `955` 新增 45 项 G1 下载任务队列断言：覆盖 `350×660` / `412×892` / `490×940`、空/单项/混合 6 状态/400 项、长中英文标题、进度 `0/62/100`、多冒号 ID、`Studio.at` 中心命中、顶部/底部裁剪、滚至第 400 项及「移除记录」文案）
+  - `PASS PlaybackMetricsTest 136 checks`
+  - `PASS crossfade bounds and constant power, 0–12s`
+  - `SegmentCacheTest: 601 checks passed (synthetic byte streams)`
+  - `ResolverTest passed 32 checks including 200 rapid cancellations`
+- **正式签名与包校验**：`unsigned.apk` SHA-256 `2ddd7e8b78e85b889080c7a7424051b2c77474753ad10bbd8b16793dc60c3cc7` 一致；`apksigner.jar verify` 通过（APK Signature Scheme v3 `true`，证书 SHA-256 等于 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`）；ZIP CRC、`classes.dex`、`ZIP_STORED` 音频与字节一致、4 字节对齐、二进制 `AndroidManifest.xml`（`studio.flow.music` / `0.9.8`，无 `preview` 泄漏）全部通过。
+- **模拟器升级链与 Android 15 回归**：由 `feat/v098-release` CI（`Build & Verify Flow`）执行八级覆盖升级（`0.8.0 → 0.8.2 → 0.8.3 → 0.9.0 → 0.9.2 → 0.9.6 → 0.9.6.1 → 0.9.7 → 0.9.8`）及 Android 15 验收。
+- **待真机与授权账号实测**：S23 Ultra 同设备同网络对比 `0.9.7` 与 `0.9.8` 各 30 次冷启动/热缓存/预载切歌耗时与流量、弱网断连与无 Range 回退、蓝牙/USB DAC 交叉淡化与热插拔、真实网易云自建歌单写回接口。
+
+---
+
 # 0.9.6.1 正式版验收记录
 
 2026-12-29 · `versionCode 23` · `studio.flow.music` · Android 9 起 · 目标 API 35

@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 0.9.8 正式发布记录（合入 G1 下载队列面板）
+
+- 基于 `origin/dev/android-098`（`f4e3b5b`）合并 `feat/gemini-android-098`（`ae64684`），升级 `versionCode 25` / `versionName 0.9.8`（并同步设置页版本文字与 `tools/smoke-api28.sh` 中 `Flow-0.9.7.apk` 升级链）。
+- 经 `ci/android-098-assemble`（Run `52447906579`）通过 `FlowTest` `1000` 项断言、`PlaybackMetricsTest` `136` 项、`SegmentCacheTest` `601` 项、`ResolverTest` `32` 项与交叉淡化测试后，本机使用 `apksigner.jar`（v3 签名）与原正式证书签发 `downloads/Flow-0.9.8.apk`（`8,775,008` B，SHA-256 `96bcd60035472a7a050b7342097a7df7b6736d7a695ce92a1d45db0f874c8a43`）。
+- 下一阶段按 [ANDROID_STAGE.md](ANDROID_STAGE.md) 推进 `0.9.9`（统一曲库）、`0.10.0`（玻璃与动效）、`0.10.1`（黑胶专辑架与歌词）、`0.12.0`（音频处理），以及真机/真实账号首声与弱网对比数据采集。
+
 ## 0.9.8 开发记录
 
 - 从 12b5515 开始。播放测量保留最近 128 次请求，区分解析、数据源就绪、解码准备、发出播放命令与可证实的首声。无音频时间戳时保留 -1。首批验证通过 955 项基线断言、136 项计时检查和 Android 35 编译。

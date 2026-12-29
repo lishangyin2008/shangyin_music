@@ -1,13 +1,19 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.9.7.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.9.7.apk)
+## [下载安卓安装包 · Flow-0.9.8.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.9.8.apk)
 
-Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.9.7.apk)
-<!-- SHA-256 7bc046a0c1d5ec51b82655c373a3c90313f05be6876e3925dcf9acccca8b771a -->
+Android 9 及以上　·　8.4 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.9.8.apk)
+<!-- SHA-256 96bcd60035472a7a050b7342097a7df7b6736d7a695ce92a1d45db0f874c8a43 -->
 <!-- flow-apk:end -->
 
-**已装 0.8 系列、0.9.0、0.9.2、0.9.6 或 0.9.6.1 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 24`）。
+**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1 或 0.9.7 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 25`）。
+
+### 0.9.8 · 播放引擎升级与下载任务队列重构
+
+- **播放与智能缓存**：接入分段续读、独立 96 MiB 临时磁盘缓存（按账号/曲目/档位隔离，不碰离线收藏）、同档音源响应延迟调度与前后台解析分离、顺序队列后两首预解析与下一首预备、双解码器无缝衔接与 0–12 秒交叉淡化（默认 0），以及 `WAKE_LOCK` 保持后台播放不断流与音频焦点恢复。
+- **下载任务队列（G1）**：状态计数与行列表同源快照、窄屏优先保留异常/待处理组并省略零项、未知进度不显示误导空满格条、失败/取消原因独立成行可读、长标题与右侧按钮严格隔离不遮挡、已完成任务明确显示「移除记录」、400 项长列表仅注册可见行且可滚至末项。
+- **测试基线**：`FlowTest` `1000` 项断言、`PlaybackMetricsTest` `136` 项、`SegmentCacheTest` `601` 项、`ResolverTest` `32` 项与交叉淡化边界测试全部通过。
 
 ### 0.9.7 · 快捷收藏与自选动效
 
@@ -39,7 +45,7 @@ Android 9 及以上　·　8.3 MiB　·　正式签名版　·　[打开文件�
 
 <img src="docs/ui/app-icon.png" width="72" align="left" alt="商隐音乐">
 
-**商隐音乐 0.9.7**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
+**商隐音乐 0.9.8**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
 
 [查看 0.9.0 无声动效演示](docs/ui/motion.mp4)　·　[验收与性能](docs/QA.md)　·　[开发交接](docs/HANDOFF.md)　·　[路线图](docs/PLAN.md)　·　[同步记录](SYNC.md)
 

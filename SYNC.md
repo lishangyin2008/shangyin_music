@@ -1,5 +1,14 @@
 # 商隐音乐同步记录
 
+## 2026-12-29 · 0.9.8 正式签名包（合入 Codex `dev/android-098` + Gemini G1）
+
+基于 Codex 未发布的 `origin/dev/android-098`（`f4e3b5b`）与 Gemini 完成的 G1 任务分支 `origin/feat/gemini-android-098`（`ae64684`），在 `feat/v098-release` 合并并升版至 `0.9.8`（`versionCode 25`）。由云端构建任务 `52447906579`（`ci/android-098-assemble`，`05ba98a`）完成测试并生成 `unsigned.apk`（SHA-256 `2ddd7e8b78e85b889080c7a7424051b2c77474753ad10bbd8b16793dc60c3cc7`），经本机原正式发布证书（SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`，`CN=ShangyinMusic, O=Shangyin Studio`）使用 `apksigner.jar` 执行 APK Signature Scheme v3 签名后发布。
+
+- 版本：`0.9.8`（`versionCode 25`），包名 `studio.flow.music`，最低 Android 9，目标 API 35，保留 `downloads/Flow-0.9.7.apk` 等全部历史正式包。
+- 安装包：`downloads/Flow-0.9.8.apk`，`8,775,008` 字节（`8.4 MiB`），SHA-256 为 `96bcd60035472a7a050b7342097a7df7b6736d7a695ce92a1d45db0f874c8a43`。
+- 主要合入：播放器启动/缓冲指标采样、96 MiB 分段临时缓存、双平台时延调度、双解码器 0–12 秒等功率淡入淡出、`WAKE_LOCK` 与音频焦点恢复、队列/账号变更预载校正，以及 G1 下载任务队列面板（状态分组摘要、未知进度不画空条、失败/取消原因独立行、动作胶囊防遮挡与 400 条列表可见区命中优化）。
+- 同步更新 `tools/smoke-api28.sh`，将 `Flow-0.9.7.apk` 纳入升级链（`0.8.0 → 0.8.2 → 0.8.3 → 0.9.0 → 0.9.2 → 0.9.6 → 0.9.6.1 → 0.9.7 → 0.9.8`）。具体测试结果与待真机复核项见 [测试报告](docs/QA.md) 与 [Android 交接](docs/HANDOFF.md)。
+
 ## 2026-12-29 · 0.9.7 正式签名包
 
 基于 `dev/android-097` 的 `db487da`，由构建任务 `52405699579` 生成未签名包。经本地原证书签名后发布 `downloads/Flow-0.9.7.apk`，包名 `studio.flow.music`，版本码 24，大小 8,738,144 字节。SHA-256 为 `7bc046a0c1d5ec51b82655c373a3c90313f05be6876e3925dcf9acccca8b771a`。具体变更和测试入口见 [Android 交接](docs/HANDOFF.md)。
