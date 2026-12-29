@@ -100,7 +100,7 @@ final class CollectionView {
     }
     void draw(Studio u,String name,float y,float foot){
         update(u);
-        float height=name.equals("calendar")?523:name.equals("records")?(u.sleeves.isEmpty()?400:side(u)+224+Math.max(u.sleeves.size()>1?81:12,extra())):615;
+        float height=name.equals("calendar")?523:name.equals("records")?(u.sleeves.isEmpty()?400:side(u)+Spring.lerp(u.sleeves.size()>1?253f:184f,224f,pull())+extra()):615;
         u.upper=y-8;u.lower=u.h-foot-12;
         u.sheetMax=Math.max(0,y+height-u.lower);
         u.g.save();u.g.clip(0,u.upper,u.w,Math.max(1,u.lower-u.upper),0);
@@ -277,11 +277,9 @@ final class CollectionView {
             u.button(22,controls,w*.39f,"收回唱片","sleeve:"+id,false);
             if(!tracks.isEmpty())u.button(w*.39f+32,controls,w*.61f-54,"播放全部 · "+tracks.size(),"album:"+id,true);
         }else{
-            u.button(22,controls,w-44,"抽出黑胶","sleeve:"+id,false);
-            u.center(count>1?"左右滑动浏览专辑，点封套抽出唱片":"向右轻拖封套，抽出唱片",w/2,controls+69,12,false,TEXT_TERTIARY,w-44);
-        }
-        if(amount<=.5f){
-            if(count>1&&controls+98<u.lower){
+            u.center(count>1?"左右滑动浏览专辑，点封面抽出唱片":"点封面抽出唱片",w/2,controls+16,12,false,TEXT_TERTIARY,w-44);
+            float stripTop=controls+42;
+            if(count>1&&stripTop<u.lower){
                 int visible=Math.min(count,(int)((w-40)/48));
                 int start=Math.min(count-visible,Math.max(0,center-visible/2));
                 float x=(w-visible*48)/2;
@@ -291,9 +289,9 @@ final class CollectionView {
                     if(item.art<0&&u.coverHook!=null)u.coverHook.needSong(cover);
                     float left=x+j*48,active=Spring.clamp(1-Math.abs(rack.value-n),0,1);
                     float size=33+6*active;
-                    g.art(item.art,left+24-size/2,controls+119-size/2,size,size,6);
-                    if(active>0)g.edge(left+3,controls+98,42,42,8,1.2f,Spring.withAlpha(u.accent(),active));
-                    u.hit(left,controls+95,48,48,"focusAlbum:"+n,"定位 "+item.album);
+                    g.art(item.art,left+24-size/2,stripTop+24-size/2,size,size,6);
+                    if(active>0)g.edge(left+3,stripTop+3,42,42,8,1.2f,Spring.withAlpha(u.accent(),active));
+                    u.hit(left,stripTop,48,48,"focusAlbum:"+n,"定位 "+item.album);
                 }
             }
             return;
