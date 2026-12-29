@@ -114,11 +114,16 @@ public final class FlowTest {
         HashSet<String> impKeys=new HashSet<>();
         for(Studio.Hit t:ui.hits){
             impKeys.add(t.key);
-            if(t.key.equals("playlist")||t.key.equals("importLyrics"))check(t.y>=ui.top&&t.y+t.h<=h,"import button visible "+t.key);
+            if(t.key.equals("importList")||t.key.equals("importLyrics"))check(t.y>=ui.top&&t.y+t.h<=h,"import button visible "+t.key);
         }
-        check(impKeys.contains("audio")&&impKeys.contains("playlist")&&impKeys.contains("importLyrics")
-            &&impKeys.contains("newPlaylist")&&impKeys.contains("netease")&&impKeys.contains("qq")
-            &&impKeys.contains("accounts")&&impKeys.contains("downloads"),"unified import Bento grid exposes all actions");
+        check(impKeys.contains("audio")&&impKeys.contains("importList")&&impKeys.contains("importLyrics")
+            &&impKeys.contains("newPlaylist")&&!impKeys.contains("netease")&&!impKeys.contains("qq")
+            &&!impKeys.contains("accounts")&&!impKeys.contains("downloads"),"import limited to four actions");
+        ui.menus.transition("import","importList");ui.sheet="importList";
+        Preview.screen(ui,w,h,1);
+        for(String key:Arrays.asList("playlist","qq","netease"))
+            check(ui.hits.stream().anyMatch(t->t.key.equals(key)),"playlist import "+key);
+        check(ui.menus.back(ui)&&ui.sheet.equals("import"),"return to import menu");
         ui.sheet="";ui.tab=0;
     }
     static void verifyInsets(int top,int bottom){

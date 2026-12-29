@@ -24,6 +24,17 @@ final class ProfileTest {
                 u.sheet="profile";u.draw(brush,w,h,26,34);
                 check(has(u,"profileAvatar")&&has(u,"profileCover")&&has(u,"profileName"),"all fields editable");
                 check(!has(u,"tab:0")&&u.hits.stream().noneMatch(t->t.key.startsWith("profile")&&t.y+t.h>h-34),"profile respects safe area");
+                u.sheet="tools";u.draw(brush,w,h,26,34);
+                check(has(u,"devices")&&has(u,"accounts")&&has(u,"calendar")&&has(u,"custom"),"toolbox");
+                u.sheet="";u.navigation.openToolsDevice(u);u.navigation.back(u);
+                check(u.sheet.equals("tools")&&u.tab==Navigation.MINE,"return to toolbox");
+                u.sheet="recent";u.lib.remember(1);u.draw(brush,w,h,26,34);
+                check(has(u,"history:1"),"recent playback");
+                u.sheet="";u.filter=2;u.playlistPlatform=3;u.qqBound=true;
+                u.foldedPlaylists=2;u.foldGroups();
+                check(u.allCollapsed()&&u.foldedPlaylists==26,"only fold QQ groups");
+                u.foldGroups();
+                check(!u.allCollapsed()&&u.foldedPlaylists==2,"preserve other platform folds");
             }
         }finally{brush.g.dispose();}
     }

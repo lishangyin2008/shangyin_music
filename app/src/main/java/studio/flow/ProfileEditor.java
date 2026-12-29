@@ -46,11 +46,14 @@ final class ProfileEditor {
         host.styleGlassDialog(new AlertDialog.Builder(host,android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("编辑昵称").setView(box).setNegativeButton("取消",null)
             .setPositiveButton("保存",(dialog,which)->{
-                String name=ProfilePage.cleanName(input.getText().toString());
-                host.getSharedPreferences("profile",0).edit().putString("name",name).apply();
-                host.ui.profile.nickname=name;
-                host.canvas.invalidate();
+                saveName(input.getText().toString());
             }).create());
+    }
+    void saveName(String raw){
+        String name=ProfilePage.cleanName(raw);
+        host.getSharedPreferences("profile",0).edit().putString("name",name).apply();
+        host.ui.profile.nickname=name;
+        host.canvas.invalidate();
     }
     void choose(boolean cover){
         AndroidBrush brush=host.canvas.brush;

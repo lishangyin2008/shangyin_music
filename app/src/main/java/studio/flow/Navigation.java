@@ -29,7 +29,14 @@ final class Navigation {
     }
     private int previous=HOME_PAGE;
     private int deviceOrigin=-1;
+    private String deviceParent;
+    void openToolsDevice(Studio u){
+        deviceParent="tools";
+        deviceOrigin=u.tab;
+        go(u,DEVICES);
+    }
     void openSettingsDevice(Studio u){
+        deviceParent="settings";
         deviceOrigin=u.tab;
         go(u,DEVICES);
     }
@@ -49,7 +56,7 @@ final class Navigation {
     void back(Studio u){
         if(u.tab==DEVICES&&deviceOrigin>=0){
             go(u,deviceOrigin);
-            u.sheet=u.renderSheet="settings";
+            u.sheet=u.renderSheet=deviceParent;
             u.sheetScroll=0;
             return;
         }

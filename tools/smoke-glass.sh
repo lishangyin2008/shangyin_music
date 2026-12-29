@@ -6,7 +6,7 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=studio.flow.music
 version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
 apk="downloads/Flow-$version.apk"
-if [[ "${GITHUB_REF_NAME:-}" == "feat/v0142-settings-preview" || "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
+if [[ "${GITHUB_REF_NAME:-}" == "feat/v0143-profile-preview" || "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
     source tools/preview-version.sh
     pkg=$preview_package
     bash tools/build.sh
@@ -77,7 +77,7 @@ adb shell 'input motionevent MOVE 188 1640; input motionevent UP 142 1640'
 capture released
 java -Djava.awt.headless=true -cp out/verify CheckGlass out/glass
 
-if [[ "$pkg" == studio.flow.music.preview0142 ]]; then
+if [[ "$pkg" == studio.flow.music.preview0143 ]]; then
     adb shell input tap 412 1640
     capture shelf
     adb shell input tap 330 224
@@ -90,25 +90,34 @@ if [[ "$pkg" == studio.flow.music.preview0142 ]]; then
     sleep 1
     adb shell input tap 746 113
     capture searchReturn
-    adb shell input tap 184 1640
-    sleep 2
-    adb shell input tap 748 110
-    capture settings
-    adb shell input tap 300 423
-    capture appearance
-    adb shell input keyevent 4
-    capture directoryReturn
-    adb shell input tap 300 578
-    capture playbackOptions
-    adb shell input tap 300 350
-    capture lyricsOptions
-    adb shell input keyevent 4
-    capture playbackReturn
+    adb shell input tap 654 1640
+    capture mine
+    adb shell input tap 78 107
+    capture identity
     adb shell input keyevent 4
     sleep 2
-    adb shell input tap 300 760
-    capture storage
+    adb shell input tap 687 236
+    capture tools
+    adb shell input keyevent 4
+    sleep 2
+    adb shell input tap 556 106
+    capture add
+    adb shell input tap 588 1382
+    capture importList
+    adb shell input keyevent 4
+    capture addReturn
+    adb shell input keyevent 4
+    sleep 2
+    adb shell input tap 412 356
+    capture libraryGroups
+    adb shell pidof "$pkg"
+    bash tools/probe-playback.sh --profile
+    adb shell am start -W -n "$pkg/studio.flow.Main"
+    sleep 3
+    adb shell input tap 654 1640
+    capture afterRestart
+    adb shell input tap 78 107
+    capture profileRestart
     adb logcat -b crash -d >out/glass/crash.txt
     if grep -F "$pkg" out/glass/crash.txt; then exit 1; fi
-    adb shell pidof "$pkg"
 fi

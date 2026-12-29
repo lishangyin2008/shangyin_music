@@ -534,7 +534,7 @@ public final class Main extends Activity {
         else im.hideSoftInputFromWindow(field.getWindowToken(),0);
     }
     private void closeLevel(){
-        if(ui.preferences.back(ui)){
+        if(ui.menus.back(ui)||ui.preferences.back(ui)){
             syncPrefsToUi();
             canvas.scroller.forceFinished(true);
             canvas.syncTargets();
@@ -542,6 +542,7 @@ public final class Main extends Activity {
     }
     void showSheet(String name){
         if(canvas!=null)canvas.scroller.forceFinished(true);
+        ui.menus.transition(ui.sheet,name);
         ui.preferences.transition(ui,name);
         if(!name.isEmpty()){ui.sheet=name;ui.renderSheet=name;ui.sheetScroll=0;ui.sheetMax=0;}
         else{ui.sheet="";}
@@ -880,7 +881,10 @@ public final class Main extends Activity {
                     ui.query=ui.recentQueries.get(value);ui.scroll=0;rememberQuery();scheduleOnlineSearch();
                 }break;
             case "search":ui.navigation.go(ui,Navigation.SEARCH);input();break;
-            case "devices":ui.navigation.go(ui,Navigation.DEVICES);break;
+            case "devices":
+                if("tools".equals(ui.sheet)){showSheet("");ui.navigation.openToolsDevice(ui);}
+                else ui.navigation.go(ui,Navigation.DEVICES);
+                break;
             case "shelfMode":case "shelfTools":case "shelfFilter":showSheet(key);break;
             case "section":ui.shelf.change(ui,value);break;
             case "shelfGroup":
@@ -979,7 +983,7 @@ public final class Main extends Activity {
             case "back":handleBack();break;
             case "all":ui.navigation.filter(ui,0,true);break;
             case "input":input();break;
-            case "accounts":if(!ui.sheet.equals("settings"))showSheet("");dialogs.accountsPrompt();break;
+            case "accounts":if(!ui.sheet.equals("settings")&&!ui.sheet.equals("tools"))showSheet("");dialogs.accountsPrompt();break;
             case "profile":showSheet("profile");break;
             case "profileName":profileEditor.rename();break;
             case "profileAvatar":case "profileCover":profileEditor.choose(key.equals("profileCover"));break;
@@ -1195,6 +1199,9 @@ public final class Main extends Activity {
                     ui.playlistPlatform=value;ui.scroll=0;
                     sp.edit().putInt("playlistPlatform",value).apply();
                 }break;
+            case "foldGroups":
+                ui.foldGroups();
+                sp.edit().putInt("foldedPlaylists",ui.foldedPlaylists).apply();break;
             case "plFold":
                 if(value>=0&&value<6){
                     ui.foldedPlaylists^=1<<value;
@@ -1320,6 +1327,7 @@ public final class Main extends Activity {
             case "clear":clearSearch();break;
             case "like":
                 if(value>=0&&value<lib.songs.size()){Song s=lib.songs.get(value);s.liked=!s.liked;lib.mark(value);media.store();}break;
+            case "recent":case "tools":case "importList":
             case "queue":case "custom":case "import":case "quality":showSheet(key);break;
             case "tier":closeLevel();media.changeQuality(value);break;
             case "mode":

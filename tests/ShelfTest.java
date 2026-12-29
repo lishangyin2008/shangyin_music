@@ -52,7 +52,7 @@ final class ShelfTest {
                 check(day.equals(u.shelf.daily),"daily order stable");
                 u.navigation.go(u,Navigation.MINE);
                 u.draw(brush,w,h,26,34);
-                check(has(u,"devices")&&has(u,"queue")&&has(u,"import"),"utility routes retained");
+                check(has(u,"tools")&&has(u,"recent")&&has(u,"queue")&&has(u,"downloads")&&has(u,"import"),"utility routes retained");
                 u.navigation.go(u,Navigation.DEVICES);u.navigation.back(u);
                 check(u.tab==Navigation.MINE,"device return");
                 u.scroll=122;

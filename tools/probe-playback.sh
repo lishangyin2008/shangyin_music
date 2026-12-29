@@ -11,7 +11,15 @@ ks="${FLOW_DEBUG_KEY:-$HOME/.android/flow-debug.jks}"
 test "${FLOW_KEY_ALIAS:-androiddebugkey}" = androiddebugkey
 test -f "$ks"
 export STORE_PASS="${FLOW_STORE_PASS:-android}" KEY_PASS="${FLOW_KEY_PASS:-android}"
-mkdir -p out/api28
+testClass=PlaybackProbe
+sdkLevel=28
+output=out/api28
+if [[ "${1:-}" == --profile ]]; then
+  testClass=ProfileProbe
+  sdkLevel=35
+  output=out/glass
+fi
+mkdir -p "$output"
 tmp=$(mktemp -d "$PWD/out/probe.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/classes" "$tmp/dex"
@@ -20,12 +28,12 @@ cat > "$tmp/AndroidManifest.xml" <<MANIFEST
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$probe">
   <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
   <application android:label="ShangyinMusic Playback Probe" />
-  <instrumentation android:name="studio.flow.probe.PlaybackProbe" android:targetPackage="$preview_package" />
+  <instrumentation android:name="studio.flow.probe.$testClass" android:targetPackage="$preview_package" />
 </manifest>
 MANIFEST
 "$bt/aapt2" link -o "$tmp/app.apk" -I "$plat" --manifest "$tmp/AndroidManifest.xml"
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 \
-  -bootclasspath "$plat" -classpath "$bt/core-lambda-stubs.jar" -d "$tmp/classes" tests/android/PlaybackProbe.java
+  -bootclasspath "$plat" -classpath "$bt/core-lambda-stubs.jar" -d "$tmp/classes" "tests/android/$testClass.java"
 "$bt/d8" --min-api 28 --lib "$plat" --output "$tmp/dex" "$tmp"/classes/studio/flow/probe/*.class
 (cd "$tmp/dex" && zip -q -0 "$tmp/app.apk" classes*.dex)
 "$bt/zipalign" -f 4 "$tmp/app.apk" "$tmp/aligned.apk"
@@ -33,10 +41,19 @@ java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-
   --key-pass env:KEY_PASS --out "$tmp/test.apk" "$tmp/aligned.apk"
 "$bt/apksigner" verify "$tmp/test.apk"
 if [[ "${1:-}" == --build-only ]]; then echo 'PASS probe APK build and signature'; exit 0; fi
-test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 28
+test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "$sdkLevel"
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 adb shell pm path "$preview_package" | grep -F 'package:'
 adb install -r "$tmp/test.apk"
-timeout 150s adb shell am instrument -w -r "$probe/studio.flow.probe.PlaybackProbe" | tee out/api28/probe.txt
-grep -F 'INSTRUMENTATION_RESULT: probe=FLOW_PROBE_PASS' out/api28/probe.txt
-grep -F 'INSTRUMENTATION_CODE: -1' out/api28/probe.txt
+run_probe(){
+    timeout 150s adb shell am instrument -w -r -e phase "$1" "$probe/studio.flow.probe.$testClass" | tee "$output/$2.txt"
+    grep -F 'INSTRUMENTATION_RESULT: probe=FLOW_PROBE_PASS' "$output/$2.txt"
+    grep -F 'INSTRUMENTATION_CODE: -1' "$output/$2.txt"
+}
+if [[ "$testClass" == ProfileProbe ]]; then
+    run_probe write profile-write
+    adb shell am force-stop "$preview_package"
+    run_probe read profile-read
+else
+    run_probe playback probe
+fi

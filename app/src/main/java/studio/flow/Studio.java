@@ -39,6 +39,7 @@ final class Studio {
     }
 
     final ArrayList<Hit> hits = new ArrayList<>();
+    final LibraryMenus menus=new LibraryMenus();
     final ProfilePage profile=new ProfilePage();
     final SettingsPage preferences=new SettingsPage();
     final Navigation navigation=new Navigation();
@@ -880,16 +881,25 @@ final class Studio {
         if(group==5&&bookmarks.items.isEmpty())return 0;
         int platform=group==0||group==5?1:group<=2?2:3;
         if(playlistPlatform!=0&&platform!=playlistPlatform)return 0;
-        if((group==2||group==4)&&!bound(group))return 0;
-        return 44+(expanded(group)?Math.max(52,groupCount(group)*64f)+8:0);
+        if(!bound(group)&&(playlistPlatform==0||group==2||group==4))return 0;
+        return 44+(expanded(group)&&bound(group)?Math.max(52,groupCount(group)*64f)+8:0);
+    }
+    int visibleGroups(){
+        int mask=0;
+        for(int i=0;i<GROUPS.length;i++)if(groupHeight(i)>0)mask|=1<<i;
+        return mask;
+    }
+    boolean allCollapsed(){
+        int mask=visibleGroups();
+        return (foldedPlaylists&mask)==mask;
+    }
+    void foldGroups(){
+        int mask=visibleGroups();
+        if(allCollapsed())foldedPlaylists&=~mask;else foldedPlaylists|=mask;
+        scroll=0;
     }
     private void playlistBrowser(float y){
-        // 统一收藏空间：我的专辑 + 听歌日历收敛至此，去掉顶部与设置页重复入口
-        float tileGap=10f,tw=(w-40-tileGap)/2f;
-        quickTile(20,y,tw,54,STAR,"我的专辑 · "+albums.size()+" 张",accent(),"records");
-        quickTile(20+tw+tileGap,y,tw,54,CALENDAR,"听歌日历 · "+collection.today(this),Theme.SUCCESS,"calendar");
-        y+=66;
-        float cell=(w-40)/4;
+        float cell=(w-100)/4;
         for(int i=0;i<PLATFORMS.length;i++){
             float x=20+i*cell;
             boolean active=playlistPlatform==i;
@@ -897,7 +907,10 @@ final class Studio {
             center(PLATFORMS[i],x+cell/2,y+17,13,active,active?accent():Theme.TEXT_SECONDARY,cell-6);
             hit(x,y-4,cell,42,"plPlatform:"+i,PLATFORMS[i]);
         }
-        y+=42;
+        String foldLabel=allCollapsed()?"展开":"收起";
+        right(foldLabel,w-24,y+17,12,true,Theme.TEXT_SECONDARY,50);
+        hit(w-76,y-4,56,42,"foldGroups",foldLabel+"当前分组");
+        y+=46;
         if(fusion.size()>0){
             button(20,y,w-120,"融合预览 · "+fusion.size()+" 首","reviewMix",true);
             button(w-92,y,72,"清空","clearMix",false);
@@ -929,7 +942,7 @@ final class Studio {
                     hit(w-90,header,70,44,group==0?"newPlaylist":bound(group)?"refreshExtPl":"accounts",title);
                 }
             }
-            if(!open)continue;
+            if(!open||!bound(group))continue;
             float base=header+44;
             if(count==0){
                 String msg=group==0?"新建歌单，收进喜欢的歌曲":!bound(group)?"绑定账号后同步歌单":
@@ -1074,16 +1087,7 @@ final class Studio {
             return;
         }
 
-        String[] actions={"queue","downloads","devices","calendar"};
-        String[] symbols={LIST,DOWN,DEVICE,CALENDAR};
-        String[] names={"播放队列","下载管理","设备","听歌日历"};
-        float cell=(w-40)/4;
-        for(int i=0;i<4;i++){
-            float x=20+i*cell;
-            icon(symbols[i],x+cell/2,y+14,20,1.8f,Theme.TEXT_PRIMARY);
-            center(names[i],x+cell/2,y+40,12,false,Theme.TEXT_SECONDARY,cell-2);
-            hit(x,y-4,cell,56,actions[i],names[i]);
-        }
+        menus.shortcuts(this,y);
         y+=66;
         // 资料库：全部 / 喜欢 / 歌单 / 本地
         String[] f = {"全部", "喜欢", "歌单", "本地", "离线"};
@@ -1184,7 +1188,9 @@ final class Studio {
 
         float foot = h - nav - 70;
         float wanted;
-        if(name.equals("profile"))wanted=478;
+        String menuTitle=menus.title(name);
+        if(menuTitle!=null)wanted=menus.height(this,name);
+        else if(name.equals("profile"))wanted=478;
         else if(shelf.isPanel(name))wanted=shelf.panelHeight(name);
         else if(collection.handles(name))wanted=h-top-44;
         else if (name.equals("sound")) wanted = 760;
@@ -1195,7 +1201,7 @@ final class Studio {
         else if (downloads) wanted = Math.min(h - top - 64, 210 + 70 * Math.max(2, downloadQueue.items.size()));
         else if (extPlaylist) wanted = extTracksLoading?h-top-72:Math.min(h - top - 72, 320 + 66 * Math.max(2, activeExtPlaylist == null ? 2 : activeExtPlaylist.tracks.size()));
         else if (queue || custom || playlistView) wanted = 176 + 66 * Math.max(1, items.size());
-        else wanted = 456; // import 统一添加中心（2×2 Bento + 2-up CSV + 2 行入口）
+        else wanted = 456;
 
         float targetY = Math.max(top + 34, h - foot - wanted);
         sheetY = targetY;
@@ -1210,7 +1216,7 @@ final class Studio {
         glass(0, y, w, h - y + 40, 28,frosted?0x66182132:0xde141721,frosted?0x9e0a0f1b:0xee0e1019,true);
         g.edgeDiag(.6f,y+.6f,w-1.2f,h-y+36,28,1.1f,0x68ffffff,0x0cffffff);
         g.fill(w / 2 - 18, y + 10, 36, 4, 2, 0x48ffffff);
-        String title = name.equals("profile")?"个人主页":shelf.isPanel(name)?shelf.title(name):collection.handles(name)?collection.title(name):custom ? "更换首页卡片"
+        String title = menuTitle!=null?menuTitle:name.equals("profile")?"个人主页":shelf.isPanel(name)?shelf.title(name):collection.handles(name)?collection.title(name):custom ? "更换首页卡片"
             : queue ? "播放队列"
             : name.equals("sound") ? "听感与输出" : quality ? "音质与菜单"
             : artist ? (activeArtist == null || activeArtist.name.isEmpty() ? "歌手主页" : activeArtist.name)
@@ -1233,7 +1239,8 @@ final class Studio {
         hit(w - 64, y + 22, 52, 48, "dismiss", "关闭");
         y += 80;
 
-        if(name.equals("profile"))profile.draw(this,y,foot);
+        if(menuTitle!=null)menus.draw(this,name,y,foot);
+        else if(name.equals("profile"))profile.draw(this,y,foot);
         else if(shelf.isPanel(name))shelf.panel(this,name,y,foot);
         else if(collection.handles(name))collection.draw(this,name,y,foot);
         else if(name.equals("sound"))audio.draw(this,y,foot);
@@ -1412,24 +1419,6 @@ final class Studio {
             for (int i = Math.max(0,(int)((upper-y)/66)); i < items.size() && y+66*i<lower; i++) row(items.get(i), y + 66 * i, "plRow", false, i < items.size() - 1);
             if (items.isEmpty()) center("歌单为空，去搜索页添加歌曲", w / 2, y + 38, 13, false, Theme.TEXT_TERTIARY, w - 44);
             g.restore(); upper = 0; lower = h;
-        } else {
-            // 统一「＋」添加中心：2×2 Bento 网格 + 2-up CSV + 2 行 Inset Grouped 入口
-            float gap = 10f, tw = (w - 40 - gap) / 2f;
-            bentoTile(20, y, tw, 88, MUSIC, "本地音频", "多选导入设备文件", 0x20ffffff, "audio", true);
-            bentoTile(20 + tw + gap, y, tw, 88, PLUS, "歌单下载", "链接 / 自动转码", 0x22ffffff, "playlist", false);
-            y += 98;
-            bentoTile(20, y, tw, 88, LIB, "导入歌词", "关联当前歌曲 · LRC", 0x22ffffff, "importLyrics", false);
-            bentoTile(20 + tw + gap, y, tw, 88, STAR, "新建歌单", "创建自建合集", 0x22ffffff, "newPlaylist", false);
-            y += 98;
-            quickTile(20, y, tw, 58, LIST, "网易云 CSV", 0xffd08898, "netease");
-            quickTile(20 + tw + gap, y, tw, 58, LIST, "QQ 音乐 CSV", 0xff7cc8a8, "qq");
-            y += 70;
-            glass(20, y, w - 40, 100, 18, Theme.SURFACE_CARD, 0x10141418, false);
-            settingsRow(20, y, w - 40, "双平台账号与登录", neteaseBound || qqBound ? "已绑定" : "未绑定", "accounts", true, true);
-            int dqActive = downloadQueue.activeCount();
-            int dqFail = downloadQueue.failedCount();
-            String qStat = dqActive > 0 ? dqActive + " 进行中" : (dqFail > 0 ? dqFail + " 项失败" : downloadQueue.items.size() + " 项记录");
-            settingsRow(20, y + 50, w - 40, "下载任务队列", qStat, "downloads", false, true);
         }
         g.restore();
     }
