@@ -1,3 +1,22 @@
+# 0.13.0 正式版验收记录（路线 B：Compose + Media3）
+
+2026-12-29 · `versionCode 27` · `studio.flow.music` · Android 9 起 · 目标 API 35
+
+- **云端 Gradle 组装与纯 Java 回归（`ci/v130-gradle`，Run `52460844864`）**：
+  - `PASS 1001 assertions including five viewports`
+  - `PASS PlaybackMetricsTest 136 checks`
+  - `PASS crossfade bounds and constant power, 0–12s`
+  - `SegmentCacheTest: 601 checks passed (synthetic byte streams)`
+  - `ResolverTest passed 32 checks including 200 rapid cancellations`
+  - `PASS V120Test 61 checks`
+  - `:app:assembleRelease`（Gradle 8.9 + AGP 8.7.3 + Kotlin 2.0.21 + Compose BOM `2025.01.00` + Media3 `1.5.1`）编译成功。
+- **正式签名与包校验**：`unsigned.apk` SHA-256 `941198bdc2a3c840ca4327864bedc255a8a7e6607b7fdf01d086e3cd47cac290` 核对一致；`apksigner.jar verify --verbose --print-certs` 通过（APK Signature Scheme v3 `true`，证书 `CN=ShangyinMusic, O=Shangyin Studio`，SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`）；ZIP CRC、`classes.dex`、`ZIP_STORED` 音频与字节一致全部通过。
+- **安装包体积说明**：`downloads/Flow-0.13.0.apk` 为 `56,168,236` 字节（`53.6 MiB`），系未开启 R8 混淆且全量引入 `material-icons-extended` 所致，后续可专项瘦身。
+- **模拟器回归**：`tools/smoke-api28.sh` 已升级为 10 步签名覆盖升级链（`0.8.0 → … → 0.12.0 → 0.13.0`）并验证 `media_session` 播放状态与 Compose 界面零崩溃；`tools/smoke-glass.sh` 已切换至 Android 15 Compose 界面冒烟检查（不再依赖旧版 Canvas `AGSL ready` 日志与 `CheckGlass` 旧坐标）。待本分支 push 触发 `Build & Verify Flow` CI 结果核验。
+- **待真机与授权账号实测**：三星 S23 Ultra 120Hz 下实时封面模糊帧时间与功耗、独立黑胶唱片唱臂过渡与 3D 专辑架手势体验、网易云/QQ 真实账号扫码登录与歌曲/歌单/歌手融合页加载、`0.12.0 → 0.13.0` 真机覆盖升级与数据保留、`Media3Engine` 后续切换实测。
+
+---
+
 # 0.12.0 正式版验收记录
 
 2026-12-29 · `versionCode 26` · `studio.flow.music` · Android 9 起 · 目标 API 35

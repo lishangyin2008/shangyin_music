@@ -1,5 +1,13 @@
 # 商隐音乐同步记录
 
+## 2026-12-29 · 0.13.0 正式签名包（路线 B：Jetpack Compose + Liquid Glass + Media3 架构）
+
+基于 `origin/main`（`2cc5e6d`，`0.12.0`），在 `feat/v130-compose-b` 引入 Gradle 8.9 + Kotlin 2.0.21 + Jetpack Compose BOM `2025.01.00` + AndroidX Media3 `1.5.1`，保留全部 Java 业务层、包名 `studio.flow.music` 与原发布证书，升版至 `0.13.0`（`versionCode 27`）。由云端任务 `52460844864`（`ci/v130-gradle`，`8b9872c`）通过全部纯 Java 回归测试并生成 `app-release-unsigned.apk`（SHA-256 `941198bdc2a3c840ca4327864bedc255a8a7e6607b7fdf01d086e3cd47cac290`），经本机原正式证书（SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`，`CN=ShangyinMusic, O=Shangyin Studio`）执行 APK Signature Scheme v3 签名发布。
+
+- 安装包：`downloads/Flow-0.13.0.apk`，`56,168,236` 字节（`53.6 MiB`，含 `material-icons-extended` 与未开启 R8 混淆的 Compose/Media3 依赖），SHA-256 为 `e276e0d04afff87b7b17c872286b614ae59bcf1df1d8e2e505bdadcadb915444`。
+- 核心更新：真实封面放大模糊背景与感知取色（修复黑封面哈希变紫）、3-Tab 极简液态玻璃底栏（搜索收进顶栏）、独立顶级 `专辑架`（3D 透视 + 抽出黑胶 + 网格墙）、播放页独立 `唱片` 转盘页（同心密纹 + 旋转唱臂）、歌词时间指示线与虚影预览进度条、可拆卸/排序的 6 模块首页、以及 `docs/FUTURE_2_0.md` 路线 C 参考文档。
+- 升级链与 CI：`tools/smoke-api28.sh` 升级为十步链（`0.8.0 → 0.8.2 → 0.8.3 → 0.9.0 → 0.9.2 → 0.9.6 → 0.9.6.1 → 0.9.7 → 0.9.8 → 0.12.0 → 0.13.0`）；`tools/smoke-glass.sh` 切换为 Android 15 Compose 界面冒烟检查；`.github/workflows/build.yml` 切换至 `./gradlew :app:assembleDebug`。
+
 ## 2026-12-29 · 0.12.0 正式签名包（合入 0.9.9 / 0.10.0 / 0.10.1 / 0.12.0 与布局精简）
 
 基于 `origin/main`（`156b841`，`0.9.8`），在 `feat/v120-unified` 完成 `0.9.9` 统一曲库、`0.10.0` 液态玻璃 SDF 与布局精简、`0.10.1` 跨平台歌手融合与 TTML 歌词、`0.12.0` RBJ 双二阶 DSP 与 AutoEq 预设，升版至 `0.12.0`（`versionCode 26`）。由云端任务 `52455103912`（`ci/v120-assemble`，`ec3a85e`）通过全部测试并生成 `unsigned.apk`（SHA-256 `45e61bf02222346774cd3bfacb6cd0f9f1ee01d4a1dd39597faaa03f199d9524`），经本机原正式证书（SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`，`CN=ShangyinMusic, O=Shangyin Studio`）使用 `apksigner.jar` 执行 APK Signature Scheme v3 签名发布。

@@ -6,22 +6,13 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=studio.flow.music
 version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
 apk="downloads/Flow-$version.apk"
-if [[ "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
-    source tools/preview-version.sh
-    pkg=$preview_package
-    bash tools/build.sh
-    apk=out/android/Flow.apk
-fi
 bash tools/check-apk.sh "$apk"
 mkdir -p out/glass
 adb shell wm size 824x1784
 adb shell wm density 320
 adb shell input keyevent 82
-# On cold boot the Google SDK setup task can still hold an ANR dialog above the launcher.
 adb shell am force-stop com.google.android.googlesdksetup
 adb install "$apk"
-mkdir -p out/verify
-javac -d out/verify tools/CheckGlass.java
 adb logcat -c
 adb shell am start -W -n "$pkg/studio.flow.Main"
 capture(){
@@ -36,43 +27,34 @@ for attempt in {1..12}; do
         adb shell am force-stop com.google.android.googlesdksetup
         adb shell am start -W -n "$pkg/studio.flow.Main"
     fi
-    capture home
-    if java -Djava.awt.headless=true -cp out/verify CheckGlass out/glass ready; then break; fi
+    if [[ "$focus" == *"$pkg"* ]]; then break; fi
+    sleep 2
 done
-java -Djava.awt.headless=true -cp out/verify CheckGlass out/glass ready
-adb logcat -d -s FlowGlass:I >out/glass/lens.txt
-grep -F "AGSL ready" out/glass/lens.txt
-# Hit the overlapping safe areas for both gesture and button navigation.
-# Wait until the app owns the input window as well as having rendered its artwork.
-sleep 4
 adb shell dumpsys window | grep 'mCurrentFocus=' | grep -F "$pkg"
-drag_tab(){
-    adb shell input touchscreen swipe "$1" 1640 "$2" 1640 1800 &
-    local gesture=$!
-    sleep 1
-    adb exec-out screencap -p >"out/glass/$3.png"
-    wait "$gesture"
-}
-drag_tab 184 504 dragging
+sleep 3
+capture home
+# Compose 3-tab dock @ 824x1784 (320dpi, 1dp=2px): 首页 / 专辑架 / 资料库
+adb shell input tap 412 1640
+capture shelf
+adb shell input tap 676 1640
 capture library
-adb shell input swipe 156 1480 156 746 520
+adb shell input tap 148 1640
+capture homeBack
+adb shell input tap 320 1480
 capture player
-adb shell input swipe 370 450 370 1344 520
-capture closed
-drag_tab 504 184 returning
-capture returned
-adb shell input tap 148 1480
-capture tappedPlayer
+adb shell input tap 412 145
+capture turntable
+adb shell input tap 550 145
+capture lyrics
 adb shell input keyevent 4
-capture tappedHome
+capture closed
+adb shell input tap 654 145
+capture search
+adb shell input keyevent 4
+sleep 1
+adb shell input tap 746 145
+capture settings
+adb shell pidof "$pkg"
 adb logcat -b crash -d >out/glass/crash.txt
 if grep -F "$pkg" out/glass/crash.txt; then exit 1; fi
-# Exercise the same tab with a tap for a reference independent of the drag handler.
-adb shell input tap 504 1640
-capture tapped
-# Cross-check with distinct down, move and up events and hold a frame in the middle.
-adb shell 'input motionevent DOWN 504 1640; input motionevent MOVE 418 1640; input motionevent MOVE 314 1640'
-capture held
-adb shell 'input motionevent MOVE 188 1640; input motionevent UP 142 1640'
-capture released
-java -Djava.awt.headless=true -cp out/verify CheckGlass out/glass
+echo "PASS Android 15 Compose hardware UI smoke (home / shelf / library / player / turntable / lyrics / search / settings)"

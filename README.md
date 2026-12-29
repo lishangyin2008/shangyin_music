@@ -1,13 +1,22 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.12.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.12.0.apk)
+## [下载安卓安装包 · Flow-0.13.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.13.0.apk)
 
-Android 9 及以上　·　8.4 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.12.0.apk)
-<!-- SHA-256 c6ccdfaa56af7f63653365e3c40183be6fcf47e1c1d6d5ee54f54c375cbedba2 -->
+Android 9 及以上　·　53.6 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.13.0.apk)
+<!-- SHA-256 e276e0d04afff87b7b17c872286b614ae59bcf1df1d8e2e505bdadcadb915444 -->
 <!-- flow-apk:end -->
 
-**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7 或 0.9.8 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 26`）。
+**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8 或 0.12.0 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 27`）。
+
+### 0.13.0 · 路线 B 界面大重构（Jetpack Compose + Liquid Glass + Media3 封装）
+
+- **真实专辑封面模糊背景与感知取色**：全面接入 `CoverPaletteCache` + 修复 `PerceptualPalette` 灰阶回退（消除此前按歌名哈希导致纯黑封面变紫的问题），提供「放大模糊封面 / 真实色系渐变 / 极简纯黑」三种背景模式；Android 12+ 启用原生 `Modifier.blur` 硬件模糊，Android 9–11 自动使用预模糊缩略图降级。
+- **底部 3-Tab 极简液态玻璃导航 + 搜索收进顶栏**：底部悬浮坞精简为 **`首页` · `专辑架` · `资料库`**，搜索按钮收至各页右上角 `🔍`，点击呼出全屏液态玻璃搜索（本地 / 网易云 / QQ 音乐歌曲与双平台合并歌手）。
+- **独立顶级「专辑架」页面**：支持 **3D 透视翻阅唱片架**（居中吸附、点击抽出旋转黑胶与专辑曲目列表）与 **双列网格唱片墙** 切换，支持一键收藏/移出与底部缩略定位条。
+- **独立黑胶唱片转盘播放模式**：播放页顶部提供 **`封面` | `唱片` | `歌词`** 三段切换；独立 `唱片` 页绘制同心密纹黑胶、双侧高光反光带、中心封面圆标与播放联动金属唱臂；`歌词` 页保留逐字高亮、翻译、自动沉浸与手动滚动时间指示线 + 虚影预览进度条。
+- **可拆卸模块化首页**：点击右上角编辑按钮或页尾「拆卸或调整主页模块」，可自由隐藏、恢复与上下排序 `焦点叠卡`、`接着听`、`我的唱片架`、`为你推荐`、`今日听歌日历`、`快捷工具` 六个模块。
+- **架构与说明**：切换至 Gradle 8.9 + Kotlin 2.0.21 + Jetpack Compose BOM `2025.01.00` + AndroidX Media3 `1.5.1`（`Media3Engine` 封装已就绪，核心播放暂继续兼容现有 `Playback` 服务；因未开启 R8 混淆且引入 `material-icons-extended`，安装包体积为 `53.6 MiB`，后续版本可按需瘦身）。路线 C 调研方案已写入 [docs/FUTURE_2_0.md](docs/FUTURE_2_0.md) 作为未来可选方向；关于此前反馈的切歌现象，已按你后续说明暂不改动旧 `Playback` 逻辑。
 
 ### 0.12.0 · 统一曲库、歌手主页、DSP 音频处理与液态玻璃精简改版（含 0.9.9 / 0.10.0 / 0.10.1）
 
@@ -53,7 +62,7 @@ Android 9 及以上　·　8.4 MiB　·　正式签名版　·　[打开文件�
 
 <img src="docs/ui/app-icon.png" width="72" align="left" alt="商隐音乐">
 
-**商隐音乐 0.12.0**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
+**商隐音乐 0.13.0**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，也有独立黑胶唱片页和 3D 专辑架。
 
 [查看 0.9.0 无声动效演示](docs/ui/motion.mp4)　·　[验收与性能](docs/QA.md)　·　[开发交接](docs/HANDOFF.md)　·　[路线图](docs/PLAN.md)　·　[同步记录](SYNC.md)
 
