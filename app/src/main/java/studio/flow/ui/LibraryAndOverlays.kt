@@ -1234,7 +1234,7 @@ fun PickPlaylistSheet(state: AppState, actions: AppActions) {
             item {
                 PillActionButton("＋ 新建本机歌单", true, state.accentColor(), state.onAccentColor(), state.reduceMotion, { state.showPickPlaylist = false; actions.onCreatePlaylist() }, Modifier.fillMaxWidth())
             }
-            items(locals, key = { it.id }) { pl ->
+            items(lib.playlists.toList(), key = { it.id }) { pl ->
                 val contains = songIdx in pl.songIds
                 GlassSurface(
                     shape = RoundedCornerShape(16.dp), alphaTop = 0.14f, alphaBot = 0.08f,
