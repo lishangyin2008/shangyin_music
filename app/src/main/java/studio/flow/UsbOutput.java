@@ -15,6 +15,7 @@ final class UsbOutput {
         enabled=p.rack.sp.getBoolean("usbDirect",false);reset();
     }
     void enable(boolean on){
+        if(host.ready&&!host.switching)host.handoff.cancel();
         enabled=on;host.rack.sp.edit().putBoolean("usbDirect",on).apply();
         reset();if(host.ready&&host.playing)apply(host.player);
         host.refresh();
@@ -29,7 +30,10 @@ final class UsbOutput {
     }
     void observe(MediaPlayer player){
         player.addOnRoutingChangedListener((AudioRouting.OnRoutingChangedListener)r->{
-            if(player==host.player&&host.playing)apply(player);
+            if(player==host.player&&host.playing){
+                apply(player);
+                host.refresh();
+            }
         },host.main);
     }
     void apply(MediaPlayer player){

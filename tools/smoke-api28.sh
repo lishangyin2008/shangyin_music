@@ -113,7 +113,7 @@ adb logcat -b crash -d >out/api28/crash.txt
 if grep -F "$pkg" out/api28/crash.txt; then exit 1; fi
 echo "PASS API 28 upgrade, stable package identity, playback session and UI smoke"
 # A preview is isolated from the release. Exercise its decoder and new rack too.
-if [[ "${GITHUB_REF_NAME:-}" == "feat/android-096" ]]; then
+if [[ "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
     adb shell am force-stop "$pkg"
     source tools/preview-version.sh
     pkg=$preview_package

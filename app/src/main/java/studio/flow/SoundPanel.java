@@ -4,13 +4,13 @@ import static studio.flow.Theme.*;
 
 /** Pure UI and bounded parameter edits. Effects are committed on gesture release. */
 final class SoundPanel {
-    float mid,left,right;
+    float mid,left,right,fadeLeft,fadeRight;
     private static final String[] TITLE={"频率","增益","Q 值"};
     void draw(Studio u,float y,float foot){
         Brush g=u.g;
         SoundProfile p=u.sound;
         float w=u.w;
-        u.upper=y;u.lower=u.h-foot-6;u.sheetMax=Math.max(0,y+660-u.lower);
+        u.upper=y;u.lower=u.h-foot-6;u.sheetMax=Math.max(0,y+722-u.lower);
         g.save();g.clip(0,y,w,u.lower-y,0);
         y-=Math.min(u.sheetScroll,u.sheetMax);
         u.left(u.output+"   ·   "+u.effects,26,y+6,12,true,TEXT_SECONDARY,w-52);
@@ -65,10 +65,21 @@ final class SoundPanel {
         u.toggleRow(20,y+100,w-40,"切歌淡入",p.fade,"audioFade",true);
         u.toggleRow(20,y+150,w-40,"黑胶唱片",p.vinyl,"audioVinyl",true);
         u.toggleRow(20,y+200,w-40,"减少动态效果",p.reduceMotion,"audioMotion",false);
+        y+=262;
+        u.left("交叉淡化",26,y+8,13,true,TEXT_PRIMARY,96);
+        u.right(!p.gapless?"需开启下一首预载":p.crossfade==0?"关闭 · 无缝衔接":p.crossfade+" 秒",w-26,y+8,12,true,acc,w-150);
+        fadeLeft=34;fadeRight=w-34;
+        float thumb=fadeLeft+(fadeRight-fadeLeft)*p.crossfade/12f;
+        g.fill(fadeLeft,y+31,fadeRight-fadeLeft,4,2,0x35ffffff);
+        if(p.crossfade>0)g.fill(fadeLeft,y+31,thumb-fadeLeft,4,2,acc);
+        g.fill(thumb-7,y+26,14,14,7,TEXT_PRIMARY);
+        u.hit(20,y+16,w-40,35,"crossfade","交叉淡化 0 到 12 秒");
         g.restore();u.upper=0;u.lower=u.h;
     }
     void drag(SoundProfile p,String k,float x,float y){
-        if(k.equals("balance")){
+        if(k.equals("crossfade")){
+            p.crossfade=Overlap.seconds(Math.round(12*(x-fadeLeft)/Math.max(1,fadeRight-fadeLeft)));
+        }else if(k.equals("balance")){
             p.balance=Math.round(clamp((x-left)/(right-left)*200-100,-100,100));
             if(Math.abs(p.balance)<5)p.balance=0;
         }else{

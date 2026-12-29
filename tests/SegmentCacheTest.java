@@ -217,6 +217,55 @@ public final class SegmentCacheTest {
         } finally { NetworkGate.offline(false); }
     }
 
+    private static void verifyBytes(AudioWindow w, int pos) throws IOException {
+        byte[] buffer = new byte[32];
+        if (w.read(pos, buffer, 0, 32) != 32 ||
+                !Arrays.equals(buffer, Arrays.copyOfRange(AUDIO, pos, pos + 32)))
+            throw new AssertionError("concurrent mismatch at " + pos);
+    }
+
+    private static void concurrentReads() throws Exception {
+        int readers = 5;
+        ExecutorService pool = Executors.newFixedThreadPool(readers);
+        CountDownLatch started = new CountDownLatch(1), ready = new CountDownLatch(1);
+        // A partial network read on the prefetch worker must not monopolise cached reads.
+        try (AudioWindow w = new AudioWindow(start -> new AudioWindow.Part(
+                new ByteArrayInputStream(AUDIO, (int)start, 16 * B - (int)start) {
+                    public int read(byte[] data, int offset, int length) {
+                        if (pos == B) {
+                            started.countDown();
+                            try {
+                                if (!ready.await(5, TimeUnit.SECONDS)) throw new AssertionError("prefetch stalled");
+                            } catch (InterruptedException e) { throw new AssertionError(e); }
+                        }
+                        return super.read(data, offset, length);
+                    }
+                }, 16 * B, 16 * B))) {
+            verifyBytes(w, 0);
+            Future<?> ahead = pool.submit(() -> { w.readAhead(0); return null; });
+            check(started.await(5, TimeUnit.SECONDS), "prefetch entered read");
+            try {
+                pool.submit(() -> { verifyBytes(w, 123); return null; }).get(3, TimeUnit.SECONDS);
+            } finally { ready.countDown(); }
+            ahead.get();
+            Future<?>[] tasks = new Future<?>[readers];
+            for (int i = 0; i < readers; i++) {
+                final int seed = i;
+                tasks[i] = pool.submit(() -> {
+                    Random random = new Random(seed);
+                    for (int j = 0; j < 1000; j++) {
+                        int start = B * random.nextInt(16);
+                        verifyBytes(w, start + random.nextInt(B - 32));
+                        if (j % 25 == 0) w.readAhead(start);
+                    }
+                    return null;
+                });
+            }
+            for (Future<?> task : tasks) task.get(8, TimeUnit.SECONDS);
+            check(w.networkBytes == 16L * B, "concurrent access reads each resident block once");
+        } finally { pool.shutdownNow(); }
+    }
+
     private static void remove(File dir) throws IOException {
         File[] children = dir.listFiles();
         if (children != null) for (File f : children) remove(f);
@@ -226,7 +275,7 @@ public final class SegmentCacheTest {
     public static void main(String[] args) throws Exception {
         File root = Files.createTempDirectory("flow-segment-test-").toFile();
         try {
-            ranges(); recovery(); disk(root); storage(root); pressure();
+            ranges(); recovery(); disk(root); storage(root); pressure(); concurrentReads();
             System.out.println("SegmentCacheTest: " + checks + " checks passed (synthetic byte streams)");
         } finally { remove(root); }
     }

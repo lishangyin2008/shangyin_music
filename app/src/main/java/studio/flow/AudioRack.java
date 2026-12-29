@@ -16,6 +16,7 @@ final class AudioRack {
         SoundProfile p=profile;
         p.eq=sp.getBoolean("eq",false);p.balance=sp.getInt("balance",0);p.preset=sp.getInt("preset",0);
         p.autoLevel=sp.getBoolean("level",false);p.fade=sp.getBoolean("fade",false);
+        p.crossfade=Overlap.seconds(sp.getInt("crossfadeSeconds",0));
         p.gapless=sp.getBoolean("gap",true);p.skip=sp.getBoolean("skip",false);
         p.vinyl=sp.getBoolean("vinyl",false);p.reduceMotion=sp.getBoolean("reduce",false);
         p.peakHz=sp.getInt("peak",1000);p.peakDb=sp.getInt("db",0);p.q10=sp.getInt("q",10);
@@ -23,7 +24,7 @@ final class AudioRack {
     }
     void save(){
         SoundProfile p=profile;
-        SharedPreferences.Editor e=sp.edit().putBoolean("eq",p.eq).putBoolean("gap",p.gapless)
+        SharedPreferences.Editor e=sp.edit().putBoolean("eq",p.eq).putBoolean("gap",p.gapless).putInt("crossfadeSeconds",Overlap.seconds(p.crossfade))
             .putBoolean("level",p.autoLevel).putBoolean("fade",p.fade).putBoolean("skip",p.skip)
             .putBoolean("vinyl",p.vinyl).putBoolean("reduce",p.reduceMotion).putInt("balance",p.balance).putInt("preset",p.preset)
             .putInt("peak",p.peakHz).putInt("db",p.peakDb).putInt("q",p.q10);

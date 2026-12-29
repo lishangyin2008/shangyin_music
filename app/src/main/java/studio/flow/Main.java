@@ -121,6 +121,7 @@ public final class Main extends Activity {
         syncPrefsToUi();
         long syncKey=am.accountRevision();
         if(media!=null&&!media.offline()&&syncKey!=lastExtSyncKey){
+            if(lastExtSyncKey>=0)media.accountChanged();
             lastExtSyncKey=syncKey;
             invalidateOnline();
             ui.extPlaylistStatus="";

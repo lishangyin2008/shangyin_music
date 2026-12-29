@@ -7,7 +7,7 @@ final class SoundProfile {
     static final int[][] CURVES={{0,0,0,0,0,0,0,0,0,0},{3,3,2,0,-1,0,1,2,2,1},{-2,-1,0,1,2,3,2,1,0,0},{2,2,1,0,-1,-1,-1,-1,-2,-2}};
     static final String[] NAMES={"原声","律动","人声","暖夜"};
     final int[] gains=new int[10];
-    int balance, peakHz=1000, peakDb, q10=10, preset;
+    int crossfade, balance, peakHz=1000, peakDb, q10=10, preset;
     boolean vinyl,eq, autoLevel, fade, gapless=true, skip, reduceMotion;
     void choose(int n){preset=n;eq=n!=0;System.arraycopy(CURVES[n],0,gains,0,10);peakDb=0;}
     float channel(boolean left){return 1-Math.max(0,(left?balance:-balance))/100f;}

@@ -46,7 +46,19 @@ public final class Playback extends Service {
     private volatile int playToken;
     private MediaSession session;
     MediaPlayer player;
+    final PlaybackMetrics metrics=new PlaybackMetrics();
+    long requestId;
+    int recoveries;
+    private int lastPosition;
     final Handoff handoff=new Handoff(this);
+    void beginRequest(){
+        handoff.sampleTraffic();
+        requestId=metrics.begin(lib.prefer);recoveries=0;lastPosition=0;
+    }
+    @Override protected void dump(FileDescriptor fd,PrintWriter out,String[] args){
+        handoff.sampleTraffic();
+        metrics.dump(out);
+    }
     AudioRack rack;
     boolean online,switching,guide;
     float duck=1;
@@ -56,7 +68,7 @@ public final class Playback extends Service {
     private AudioManager manager;
     private AudioFocusRequest focus;
     AudioAttributes attrs;
-    boolean ready,requested,playing,interrupted,hasFocus,foreground;
+    boolean ready,requested,playing,interrupted,hasFocus,focusRegistered,buffering,foreground;
     int pendingSeek;
     private final Bitmap[] album=new Bitmap[4];
     final Handler main=new Handler(Looper.getMainLooper());
@@ -92,13 +104,15 @@ public final class Playback extends Service {
         attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
             .setOnAudioFocusChangeListener(change->{
+                if(!focusRegistered)return;
                 if(change==AudioManager.AUDIOFOCUS_GAIN){
-                    duck=1;rack.volume(player,duck);
+                    hasFocus=true;
+                    duck=1;handoff.volume();
                     if(interrupted){interrupted=false;resume();}
                 }else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK){
-                    duck=.22f;rack.volume(player,duck);
+                    duck=.22f;handoff.volume();
                 }else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){
-                    boolean active=isPlaying();pauseInternal(false);interrupted=active;
+                    boolean active=isPlaying()||interrupted;hasFocus=false;pauseInternal(false);interrupted=active;
                 }else if(change==AudioManager.AUDIOFOCUS_LOSS)pause();
             },main).build();
         session=new MediaSession(this,"ShangyinMusic");
@@ -145,7 +159,7 @@ public final class Playback extends Service {
         CatalogDb.get(this).save(lib,structure);
     }
     private final Runnable heartbeat=new Runnable(){
-        public void run(){if(playing){if(!switching)handoff.preload();log.sample(pos(),false);checkpoint(false);refresh();main.postDelayed(this,5000);}}
+        public void run(){if(playing){if(!switching)handoff.preload();handoff.sampleTraffic();lastPosition=pos();log.sample(lastPosition,false);checkpoint(false);refresh();main.postDelayed(this,5000);}}
     };
     boolean isPlaying(){return playing||requested;}
     int duration(){
@@ -158,23 +172,27 @@ public final class Playback extends Service {
         return pendingSeek;
     }
     void seek(int ms){
+        if(ready&&!switching)handoff.cancel();
         if(playing)log.sample(pos(),true);
         pendingSeek=Math.min(Math.max(ms,0),duration());
         if(ready&&player!=null)try{seekUntil=SystemClock.uptimeMillis()+350;player.seekTo(pendingSeek,MediaPlayer.SEEK_CLOSEST);}catch(IllegalStateException ignored){}
-        lib.resumeMs=pendingSeek;CatalogDb.get(this).save(lib,false);
+        lastPosition=pendingSeek;lib.resumeMs=pendingSeek;CatalogDb.get(this).save(lib,false);
         if(session.isActive())publish();else refresh();
     }
-    void next(int by){if(by==1&&handoff.takeOnline())return;play(lib.adjacent(by));}
+    void next(int by){if(by==1&&handoff.takeNext())return;play(lib.adjacent(by));}
     void toggle(){if(isPlaying())pause();else resume();}
     private void resume(){
         interrupted=false;
         if(player==null){play(lib.current,pendingSeek);return;}
         requested=true;promote();
-        if(!getFocus()){pause();return;}
+        if(!getFocus()){metrics.fail(requestId,PlaybackMetrics.Failure.FOCUS);pause();return;}
         if(ready)startReady();else publish();
     }
     private boolean getFocus(){
-        if(!hasFocus)hasFocus=manager.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        if(!hasFocus){
+            hasFocus=manager.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            if(hasFocus){focusRegistered=true;duck=1;}
+        }
         if(!hasFocus)Toast.makeText(this,"音频被占用，请稍后再试",Toast.LENGTH_SHORT).show();
         return hasFocus;
     }
@@ -184,12 +202,12 @@ public final class Playback extends Service {
     }
     void startTrack(int id,int startPos){
         if(id<0||id>=lib.songs.size()||!lib.songs.get(id).playable())return;
-        handoff.cancel();releasePlayer();requested=true;interrupted=false;
+        beginRequest();handoff.cancel();releasePlayer();requested=true;interrupted=false;
         pendingSeek=Math.max(0,startPos);lib.current=id;lib.activeFile=0;
         if(!lib.queue.contains(id)){lib.queue.add(id);lib.queueVersion++;}
         trackMetadata(id);
         promote();
-        if(!getFocus()){pause();return;}
+        if(!getFocus()){metrics.fail(requestId,PlaybackMetrics.Failure.FOCUS);pause();return;}
         publish();if(!(scanning&&offline()&&lib.now().files.isEmpty()))handoff.begin(false);
     }
     void trackMetadata(int id){
@@ -198,6 +216,7 @@ public final class Playback extends Service {
         fetchArt(id);reloadLyrics();
     }
     void changeQuality(int tier){
+        if(ready&&!switching)handoff.cancel();
         lib.prefer=Math.max(1,Math.min(3,tier));checkpoint(false);
         if(!lib.now().playable())return;
         if(offline()&&online){pendingSeek=pos();requested=isPlaying();handoff.cancel();releasePlayer();}
@@ -215,12 +234,21 @@ public final class Playback extends Service {
         qualityToast=Toast.makeText(this,text,Toast.LENGTH_SHORT);qualityToast.show();refresh();
         if(playing)handoff.preload();
     }
+    void accountChanged(){
+        handoff.cancel();stopWarm();reloadLyrics();
+        if(online||requested){
+            int keep=pos();boolean run=isPlaying();releasePlayer();pendingSeek=keep;
+            if(run)play(lib.current,keep);else refresh();
+        }else if(playing)handoff.preload();
+    }
     void soundChanged(){
         rack.save();rack.bind(player);rack.volume(player,duck);
         if(!switching&&ready){handoff.cancel();handoff.preload();}
         refresh();
     }
     void unavailable(){
+        metrics.fail(requestId,handoff.lastError.contains("超时")?PlaybackMetrics.Failure.TIMEOUT:PlaybackMetrics.Failure.SOURCE);
+        final long failedRequest=requestId;
         boolean skip=requested&&rack.profile.skip&&++failed<lib.queue.size();
         if(skip){
             int i=lib.queue.indexOf(lib.current);
@@ -228,7 +256,7 @@ public final class Playback extends Service {
                 int id=lib.queue.get((i+j)%lib.queue.size());
                 Song next=lib.songs.get(id);
                 if(next.playable()&&(!offline()||!next.files.isEmpty()||StreamCache.get(next)!=null)){
-                    main.post(()->{if(requested&&!dead&&player==null)startTrack(id,0);});
+                    main.post(()->{if(requestId==failedRequest&&requested&&!dead&&player==null)startTrack(id,0);});
                     return;
                 }
             }
@@ -255,18 +283,41 @@ public final class Playback extends Service {
                 break;
             }
         }catch(RuntimeException ignored){}
+        final long id=requestId;
+        mp.setOnInfoListener((m,what,extra)->{
+            if(player!=m||requestId!=id||!playing)return false;
+            if(what==MediaPlayer.MEDIA_INFO_BUFFERING_START||what==MediaPlayer.MEDIA_INFO_BUFFERING_END){
+                buffering=what==MediaPlayer.MEDIA_INFO_BUFFERING_START;
+                metrics.buffering(id,buffering);
+                if(buffering&&!switching)handoff.cancel();
+                if(!buffering&&playing&&!switching)handoff.preload();
+                if(session.isActive())publish();
+                return true;
+            }
+            return false;
+        });
         mp.setOnErrorListener((m,a,b)->{
-            if(player==m){pendingSeek=pos();requested=isPlaying();handoff.cancel();releasePlayer();handoff.recover();}
+            if(player==m){
+                pendingSeek=lastPosition;
+                requested=isPlaying();
+                boolean reconnect=online&&!offline()&&recoveries++==0;
+                metrics.buffering(id,true);
+                handoff.cancel();releasePlayer();
+                if(!requested){metrics.end(id);refresh();return true;}
+                publish();
+                if(reconnect)handoff.begin(false);else handoff.recover();
+            }
             return true;
         });
-        mp.setOnSeekCompleteListener(m->{if(m==player){seekUntil=0;if(playing)log.start(pos());refresh();}});
+        mp.setOnSeekCompleteListener(m->{if(m==player){seekUntil=0;if(playing){log.start(pos());if(!switching)handoff.preload();}refresh();}});
         mp.setOnCompletionListener(m->{
-            if(m!=player)return;
+            if(m!=player||!playing)return;
             log.sample(duration(),true);
             if(lib.mode==1){seek(0);if(playing)startReady();return;}
             if(!handoff.takeNext())next(1);
         });
         if(!gapless)rack.bind(mp);
+        buffering=false;metrics.buffering(requestId,false);
         if(run)startReady(!hot&&!gapless&&rack.profile.fade);else{rack.volume(mp,duck);if(session.isActive())publish();else refresh();}
         if(hot)changedQuality(true);
         else if(!gapless&&run&&rack.profile.fade)fadeIn(mp,0);
@@ -290,7 +341,7 @@ public final class Playback extends Service {
         lyricRequest=null;lyricJob=null;lyricsLoading=false;
     }
     private void warmNext(){
-        if(dead||!playing||offline()||lib.mode!=0||lib.queue.size()<2)return;
+        if(dead||!playing||buffering||offline()||lib.mode!=0||lib.queue.size()<2)return;
         if(!switching)handoff.preload();
         Song next=lib.songs.get(lib.adjacent(1));
         if(next==lib.now()||next.demo())return;
@@ -380,7 +431,7 @@ public final class Playback extends Service {
         }));
     }
     long cacheSizeBytes(){
-        long sum=0;
+        long sum=SegmentSource.diskBytes(getCacheDir());
         File[] files=getCacheDir().listFiles();
         if(files!=null)for(File f:files)if(f.isFile()&&f.getName().startsWith("online_stream_"))sum+=f.length();
         File covers=new File(getCacheDir(),"covers");
@@ -392,7 +443,7 @@ public final class Playback extends Service {
         return StreamCache.totalBytes(this);
     }
     int clearStreamCache(){
-        int count=0;
+        int count=SegmentSource.clearDisk(getCacheDir());
         File[] files=getCacheDir().listFiles();
         if(files!=null){
             for(File f:files){
@@ -421,24 +472,25 @@ public final class Playback extends Service {
         if(player==null)return;
         try{
             rack.volume(player,fade?0:duck);
-            player.start();
+            if(!player.isPlaying())player.start();
+            metrics.started(requestId);
             if(manager!=null&&manager.getStreamVolume(AudioManager.STREAM_MUSIC)==0){
                 Toast.makeText(this,"提示：当前媒体音量为 0，请按音量 + 键调大",Toast.LENGTH_SHORT).show();
             }
-        }catch(RuntimeException e){pause();return;}
-        playing=true;requested=false;log.start(pos());usb.apply(player);
+        }catch(RuntimeException e){metrics.fail(requestId,PlaybackMetrics.Failure.START);pause();return;}
+        playing=true;requested=false;lastPosition=pos();log.start(lastPosition);usb.apply(player);
         main.removeCallbacks(lookAhead);main.postDelayed(lookAhead,1800);
         if(lib.history.isEmpty()||lib.history.get(0)!=lib.current)lib.remember(lib.current);
         main.removeCallbacks(heartbeat);main.postDelayed(heartbeat,5000);
         checkpoint(false);publish();if(!switching)handoff.preload();
     }
     private void pauseInternal(boolean abandon){
-        stopWarm();
+        stopWarm();buffering=false;metrics.buffering(requestId,false);
         requested=false;interrupted=false;
         if(playing&&ready&&player!=null)try{player.pause();}catch(Exception ignored){}
         log.sample(pos(),true);playing=false;usb.reset();main.removeCallbacks(heartbeat);checkpoint(false);
         handoff.cancel();
-        if(hasFocus&&abandon){manager.abandonAudioFocusRequest(focus);hasFocus=false;}
+        if(focusRegistered&&abandon){manager.abandonAudioFocusRequest(focus);hasFocus=focusRegistered=false;duck=1;}
         if(session.isActive())publish();
         if(foreground&&abandon){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
@@ -446,11 +498,12 @@ public final class Playback extends Service {
     private void releasePlayer(){
         log.sample(pos(),true);usb.reset();usingCache=false;
         main.removeCallbacks(heartbeat);seekUntil=0;
-        ready=false;playing=false;
+        ready=false;playing=false;buffering=false;
         MediaPlayer prior=player;player=null;if(prior!=null)handoff.releaseActive(prior);
         online=false;rack.detach();
     }
     private void finishPlayback(){
+        handoff.sampleTraffic();metrics.end(requestId);
         playToken++;stopLyric();
         handoff.cancel();pause();releasePlayer();pendingSeek=0;checkpoint(false);session.setActive(false);
         getSystemService(NotificationManager.class).cancel(NOTE);stopSelf();
@@ -479,21 +532,21 @@ public final class Playback extends Service {
     }
     private void publish(){
         Song s=lib.now();
-        int st=playing?PlaybackState.STATE_PLAYING:requested?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED;
+        int st=buffering?PlaybackState.STATE_BUFFERING:playing?PlaybackState.STATE_PLAYING:requested?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED;
         session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,s.name)
             .putString(MediaMetadata.METADATA_KEY_ARTIST,s.artist).putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,image())
             .putLong(MediaMetadata.METADATA_KEY_DURATION,duration()).build());
         session.setPlaybackState(new PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PLAY_PAUSE|
                 PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP)
-            .setState(st,pos(),playing?1f:0f).build());
+            .setState(st,pos(),playing&&!buffering?1f:0f).build());
         getSystemService(NotificationManager.class).notify(NOTE,notification());
         if(changed!=null)changed.run();
     }
     @Override public void onDestroy(){
         dead=true;stopLyric();stopWarm();changed=null;CoverLoader.detach(coverNotify);downloads.close();lyricWork.shutdownNow();maintenance.shutdownNow();
         try{unregisterReceiver(unplug);}catch(IllegalArgumentException ignored){}
-        if(hasFocus)manager.abandonAudioFocusRequest(focus);
+        if(focusRegistered)manager.abandonAudioFocusRequest(focus);
         ++playToken;checkpoint(false);handoff.cancel();releasePlayer();handoff.close();main.removeCallbacksAndMessages(null);session.release();getSystemService(NotificationManager.class).cancel(NOTE);
         super.onDestroy();
     }
