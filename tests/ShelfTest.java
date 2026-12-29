@@ -74,6 +74,19 @@ final class ShelfTest {
                 u.keyboardHeight=0;
                 u.draw(brush,w,h,26,34);
                 check(u.scroll<=u.maxScroll&&u.contentBottom()<u.mini,"keyboard dismissal clamps list");
+                u.navigation.go(u,Navigation.HOME_PAGE);
+                u.sheet="settings";u.preferences.open();
+                u.draw(brush,w,h,26,34);
+                check(has(u,"settingsSection:5")&&!has(u,"tab:0"),"directory blocks dock");
+                u.preferences.select(u,4);
+                u.draw(brush,w,h,26,34);
+                check(has(u,"downloadFormat")&&!has(u,"playlist"),"download settings independent of playlist import");
+                u.sheet="";
+                u.navigation.openSettingsDevice(u);
+                u.navigation.back(u);
+                u.draw(brush,w,h,26,34);
+                check(u.tab==Navigation.HOME_PAGE&&has(u,"settingsDevice"),"device returns to settings section");
+                check(u.preferences.back(u)&&!u.preferences.back(u),"return to directory then close");
             }
         }finally{brush.g.dispose();}
     }

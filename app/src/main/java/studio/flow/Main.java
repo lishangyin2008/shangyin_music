@@ -981,7 +981,7 @@ public final class Main extends Activity {
             case "settings":syncPrefsToUi();ui.preferences.open();showSheet("settings");break;
             case "settingsSection":ui.preferences.select(ui,value);break;
             case "downloadQuality":case "downloadFormat":dialogs.downloadDefault(key.equals("downloadQuality"));break;
-            case "settingsDevice":showSheet("");ui.navigation.go(ui,Navigation.DEVICES);break;
+            case "settingsDevice":showSheet("");ui.navigation.openSettingsDevice(ui);break;
             case "downloads":syncPrefsToUi();showSheet("downloads");break;
             case "toggleLyrics":ui.stage.jump();ui.lyricsOpen=!ui.lyricsOpen;break;
             case "wakeLyrics":break;

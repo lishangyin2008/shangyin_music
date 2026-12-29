@@ -28,12 +28,18 @@ final class Navigation {
         return Math.min(mini,height-ime)-8;
     }
     private int previous=HOME_PAGE;
+    private int deviceOrigin=-1;
+    void openSettingsDevice(Studio u){
+        deviceOrigin=u.tab;
+        go(u,DEVICES);
+    }
     int slot(int page){
         if(page==SEARCH)page=previous;
         return page==HOME_PAGE?0:page==SHELF?1:2;
     }
     void go(Studio u,int page){
         if(page==u.tab)return;
+        if(u.tab==DEVICES)deviceOrigin=-1;
         positions[u.tab]=Math.max(0,u.scroll);
         if(page==SEARCH)previous=u.tab;
         u.tab=page;
@@ -41,6 +47,12 @@ final class Navigation {
         u.overscrollY=0;
     }
     void back(Studio u){
+        if(u.tab==DEVICES&&deviceOrigin>=0){
+            go(u,deviceOrigin);
+            u.sheet=u.renderSheet="settings";
+            u.sheetScroll=0;
+            return;
+        }
         go(u,u.tab==SEARCH?previous:u.tab==DEVICES?MINE:HOME_PAGE);
     }
     static void header(Studio u,String name,boolean main){
