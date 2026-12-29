@@ -52,8 +52,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import android.content.Context
+import org.json.JSONArray
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -336,17 +340,6 @@ private fun RemotePlaylistRow(state: AppState, rp: RemotePlaylist, onClick: () -
 
 @Composable
 private fun OfflineSubView(state: AppState, lib: Library, actions: AppActions) {
-    var removing by remember { mutableStateOf<Int?>(null) }
-    removing?.let { index ->
-        androidx.compose.material3.AlertDialog(onDismissRequest = { removing = null },
-            title = { Text("移除离线音频？") },
-            text = { Text(lib.songs.getOrNull(index)?.name.orEmpty()) },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = {
-                removing = null
-                if (index in state.offlineIds) actions.onRemoveOffline(index)
-            }) { Text("移除", color = DangerRed) } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { removing = null }) { Text("取消") } })
-    }
     LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 166.dp), modifier = Modifier.fillMaxSize()) {
         item {
             Text(
@@ -364,7 +357,7 @@ private fun OfflineSubView(state: AppState, lib: Library, actions: AppActions) {
                 isCurrent = songIdx == state.currentSongIndex,
                 trailingText = state.offlineSizes[songIdx] ?: "",
                 onClick = { actions.onPlaySong(songIdx, state.offlineIds.toList()) },
-                onMore = { removing = songIdx },
+                onMore = { actions.onRemoveOffline(songIdx) },
             )
         }
     }
@@ -427,11 +420,36 @@ private fun DeviceExportSubView(state: AppState, lib: Library, actions: AppActio
 /** 顶部搜索图标唤起的全屏液态玻璃搜索页（同步搜索本地 + 网易云 + QQ 音乐 + 歌手聚合）。 */
 @Composable
 fun SearchOverlay(state: AppState, actions: AppActions) {
+    val context = LocalContext.current
+    val focus = LocalFocusManager.current
+    val prefs = remember(context) { context.getSharedPreferences("search_history", Context.MODE_PRIVATE) }
+    var history by remember {
+        mutableStateOf(runCatching {
+            val array = JSONArray(prefs.getString("terms", "[]") ?: "[]")
+            List(array.length().coerceAtMost(20)) { array.getString(it) }
+        }.getOrDefault(emptyList()))
+    }
+    fun record(raw: String) {
+        val term = raw.trim()
+        if (term.isBlank() || term.length > 96) return
+        history = (listOf(term) + history.filterNot { it.equals(term, ignoreCase = true) }).take(20)
+        prefs.edit().putString("terms", JSONArray(history).toString()).apply()
+    }
+    fun submit(raw: String) {
+        val term = raw.trim()
+        if (term.isBlank()) return
+        record(term)
+        state.searchQuery = term
+        focus.clearFocus()
+        actions.onSearchSubmit(term)
+    }
+    val results = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(state.searchQuery, state.searchSourceMask) { results.scrollToItem(0) }
     val lib = state.libRef
     val localMatches = remember(state.libRevision, state.searchQuery, state.searchSourceMask) {
         if (lib == null || state.searchSourceMask == Library.NETEASE || state.searchSourceMask == Library.QQ) emptyList()
         else if (state.searchQuery.isBlank()) emptyList()
-        else lib.shown(state.searchQuery, 0)
+        else lib.shown(state.searchQuery, if (state.searchSourceMask == Library.LOCAL) 3 else 0)
     }
     val shownOnline = state.onlineResults.filter {
         state.searchSourceMask != Library.LOCAL && (state.searchSourceMask == 0 || (it.origins and state.searchSourceMask) != 0)
@@ -442,11 +460,13 @@ fun SearchOverlay(state: AppState, actions: AppActions) {
 
     Box(modifier = Modifier.fillMaxSize()) {
         BlurredArtworkBackdrop(state = state)
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 8.dp)) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(top = 8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Icon(Icons.Rounded.ArrowBack, "关闭搜索", tint = TextPrimary,
+                    modifier = Modifier.size(42.dp).clickable { state.showSearch = false }.padding(10.dp))
                 GlassSurface(
                     shape = CircleShape, alphaTop = 0.28f, alphaBot = 0.18f,
                     modifier = Modifier.weight(1f).height(46.dp),
@@ -468,53 +488,65 @@ fun SearchOverlay(state: AppState, actions: AppActions) {
                                 textStyle = TextStyle(color = TextPrimary, fontSize = 14.5.sp),
                                 cursorBrush = SolidColor(state.accentColor()),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = { actions.onSearchSubmit(state.searchQuery) }),
+                                keyboardActions = KeyboardActions(onSearch = { submit(state.searchQuery) }),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
                         if (state.searchQuery.isNotEmpty()) {
                             Icon(
                                 Icons.Rounded.Close, "清空", tint = TextSecondary,
-                                modifier = Modifier.size(19.dp).clickable { actions.onClearSearch() },
+                                modifier = Modifier.size(40.dp).clickable { actions.onClearSearch() }.padding(10.dp),
                             )
                         }
                     }
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "取消", color = state.accentColor(), fontSize = 14.5.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clickable { state.showSearch = false }.padding(horizontal = 6.dp, vertical = 8.dp),
+                    "搜索", color = if (state.searchQuery.isBlank()) TextTertiary else state.accentColor(), fontSize = 14.5.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable(enabled = state.searchQuery.isNotBlank()) { submit(state.searchQuery) }.padding(horizontal = 6.dp, vertical = 12.dp),
                 )
             }
 
-            // 来源筛选
             val sources = listOf(0 to "全部", Library.LOCAL to "本地", Library.NETEASE to "网易云", Library.QQ to "QQ 音乐")
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
                 sources.forEach { (mask, label) ->
                     val active = state.searchSourceMask == mask
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (active) state.accentColor().copy(alpha = 0.24f) else Color(0x14FFFFFF))
-                            .clickable { state.searchSourceMask = mask }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(label, color = if (active) state.accentColor() else TextSecondary, fontSize = 12.sp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f).clickable {
+                            if (!active) {
+                                val needsQuery = mask == Library.LOCAL || state.searchSourceMask == Library.LOCAL
+                                state.searchSourceMask = mask
+                                if (needsQuery) actions.onSearchQueryChanged(state.searchQuery)
+                            }
+                        }.padding(vertical = 10.dp)) {
+                        Text(label, color = if (active) TextPrimary else TextSecondary, fontSize = 14.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                        Spacer(Modifier.height(6.dp))
+                        Box(Modifier.size(19.dp, 2.dp).clip(CircleShape)
+                            .background(if (active) state.accentColor() else Color.Transparent))
                     }
                 }
             }
-
-            if (state.onlineStatus.isNotBlank()) {
-                Text(state.onlineStatus, color = TextTertiary, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+            if (state.searchQuery.isBlank()) {
+                SearchStart(state, history, ::submit, {
+                    history = emptyList()
+                    prefs.edit().remove("terms").apply()
+                }, Modifier.weight(1f))
+                MiniPlayerPill(state, actions, onExpand = { state.showSearch = false; state.playerExpanded = true },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                return@Column
             }
-
-            LazyColumn(
-                contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp),
-                modifier = Modifier.weight(1f),
-            ) {
+            LazyColumn(state = results, contentPadding = PaddingValues(top = 8.dp, bottom = 80.dp),
+                modifier = Modifier.weight(1f)) {
+                if (state.onlineStatus.isNotBlank() && state.searchSourceMask != Library.LOCAL) {
+                    item { Text(state.onlineStatus, color = TextTertiary, fontSize = 11.5.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
+                }
+                if (localMatches.isEmpty() && shownOnline.isEmpty() && shownArtists.isEmpty() &&
+                    !state.onlineStatus.endsWith("…")) {
+                    item { Text("没有匹配结果，换个关键词或来源试试", color = TextSecondary, fontSize = 14.sp,
+                        modifier = Modifier.padding(24.dp)) }
+                }
                 // 双平台聚合歌手横向条
                 if (shownArtists.isNotEmpty()) {
                     item {
@@ -526,7 +558,7 @@ fun SearchOverlay(state: AppState, actions: AppActions) {
                             items(shownArtists) { art ->
                                 GlassSurface(
                                     shape = RoundedCornerShape(18.dp), alphaTop = 0.20f, alphaBot = 0.12f,
-                                    modifier = Modifier.width(172.dp).clickable { actions.onOpenArtist(art) },
+                                    modifier = Modifier.width(172.dp).clickable { record(state.searchQuery); focus.clearFocus(); actions.onOpenArtist(art) },
                                 ) {
                                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                         if (art.avatarUrl.isNotBlank()) {
@@ -560,7 +592,7 @@ fun SearchOverlay(state: AppState, actions: AppActions) {
                             songIndex = idx,
                             song = s,
                             isCurrent = idx == state.currentSongIndex,
-                            onClick = { actions.onPlaySong(idx, localMatches); state.showSearch = false },
+                            onClick = { record(state.searchQuery); actions.onPlaySong(idx, localMatches); state.showSearch = false },
                             onLike = { actions.onToggleLike(idx) },
                         )
                     }
@@ -568,13 +600,13 @@ fun SearchOverlay(state: AppState, actions: AppActions) {
 
                 if (shownOnline.isNotEmpty()) {
                     item {
-                        Text("双平台在线结果（已合并去重）", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+                        Text("在线歌曲", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
                     }
                     itemsIndexed(shownOnline, key = { idx, t -> "${t.neteaseId}:${t.qqMid}:$idx" }) { _, track ->
                         OnlineTrackRow(
                             state = state,
                             track = track,
-                            onPlay = { actions.onPlayOnlineTrack(track, null, false) },
+                            onPlay = { record(state.searchQuery); focus.clearFocus(); actions.onPlayOnlineTrack(track, null, false) },
                             onQuickAdd = { actions.onQuickSaveOnline(track) },
                             onMore = { actions.onPlayOnlineTrack(track, null, true) },
                         )
@@ -1255,6 +1287,64 @@ fun OnlineActionSheet(state: AppState, actions: AppActions) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SearchStart(state: AppState, history: List<String>, submit: (String) -> Unit,
+                        clear: () -> Unit, modifier: Modifier) {
+    val lib = state.libRef ?: return
+    val localOnly = state.searchSourceMask == Library.LOCAL
+    val pool = remember(state.libRevision, localOnly) {
+        (lib.history.asSequence() + lib.songs.indices.asSequence())
+            .mapNotNull { lib.songs.getOrNull(it) }
+            .filter { !localOnly || (it.origins and Library.LOCAL) != 0 }
+            .flatMap { sequenceOf(it.artist, it.name) }.map { it.trim() }
+            .filter { it.isNotBlank() }.distinct().take(36).toList()
+    }
+    var start by remember(pool) { mutableIntStateOf(0) }
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmClear = false }, title = { Text("清空搜索历史？") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { clear(); confirmClear = false }) { Text("清空") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmClear = false }) { Text("取消") } })
+    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (history.isNotEmpty()) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("搜索历史", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                    Icon(Icons.Rounded.Delete, "清空搜索历史", tint = TextTertiary, modifier = Modifier.size(44.dp)
+                        .clickable { confirmClear = true }.padding(12.dp))
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(history) { term ->
+                        Text(term, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clip(CircleShape).border(1.dp, Color(0x20FFFFFF), CircleShape)
+                                .clickable { submit(term) }.padding(horizontal = 14.dp, vertical = 9.dp))
+                    }
+                }
+            }
+        }
+        if (pool.isNotEmpty()) item {
+            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("从曲库找灵感", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                if (pool.size > 6) Icon(Icons.Rounded.Refresh, "换一批", tint = TextSecondary,
+                    modifier = Modifier.size(44.dp).clickable { start = (start + 6) % pool.size }.padding(12.dp))
+            }
+            (pool.drop(start) + pool.take(start)).take(6).chunked(2).forEach { terms ->
+                Row(Modifier.fillMaxWidth()) {
+                    terms.forEach { term ->
+                        Text(term, color = TextSecondary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).clickable { submit(term) }.padding(end = 14.dp, top = 11.dp, bottom = 11.dp))
+                    }
+                    if (terms.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        if (pool.isEmpty() && history.isEmpty()) item {
+            Text("输入歌名、专辑或歌手开始搜索", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(vertical = 16.dp))
         }
     }
 }

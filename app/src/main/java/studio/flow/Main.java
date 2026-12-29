@@ -428,8 +428,10 @@ public final class Main extends androidx.activity.ComponentActivity {
     }
     void scheduleOnlineSearch(){
         main.removeCallbacks(searchDebounce);
-        if(ui==null||ui.query.trim().isEmpty()||media==null||media.offline()){
-            searchGen.incrementAndGet();
+        searchGen.incrementAndGet();
+        if(ui!=null){ui.onlineResults.clear();ui.artistResults.clear();}
+        if(ui==null||ui.query.trim().isEmpty()||media==null||media.offline()||
+            (appState!=null&&appState.getSearchSourceMask()==Library.LOCAL)){
             if(ui!=null){ui.onlineResults.clear();ui.artistResults.clear();ui.onlineStatus="";}
             refreshUi();
             return;
@@ -439,7 +441,11 @@ public final class Main extends androidx.activity.ComponentActivity {
         main.postDelayed(searchDebounce,350);
     }
     void runOnlineSearch(){
-        if(media==null||media.offline())return;
+        main.removeCallbacks(searchDebounce);
+        if(media==null||media.offline()||(appState!=null&&appState.getSearchSourceMask()==Library.LOCAL)){
+            scheduleOnlineSearch();
+            return;
+        }
         if(ui==null||isDestroyed())return;
         final String q=ui.query.trim();
         if(q.isEmpty())return;
@@ -450,7 +456,9 @@ public final class Main extends androidx.activity.ComponentActivity {
         ui.onlineStatus="正在同时搜索歌曲与歌手…";
         refreshUi();
         search.execute(NetworkGate.scoped(()->{
+            if(gen!=searchGen.get())return;
             UnifiedSearch.Result res=UnifiedSearch.searchBoth(q,15,Netease.provider(),nCookie,QqMusic.provider(),qCookie);
+            if(gen!=searchGen.get())return;
             List<studio.flow.provider.ArtistInfo> arts=UnifiedSearch.searchArtistsBoth(q,6,
                 (kw,lim)->Netease.searchArtists(kw,lim,nCookie),
                 (kw,lim)->QqMusic.searchArtists(kw,lim,qCookie));
