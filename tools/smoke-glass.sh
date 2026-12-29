@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
-# Signed release on an empty Android 15 virtual device. No accounts or external tracks.
+# Test a preview or signed release on an empty Android 15 virtual device. No accounts or external tracks.
 set -euo pipefail
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=studio.flow.music
 version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
 apk="downloads/Flow-$version.apk"
-bash tools/check-apk.sh "$apk"
+if [[ "${GITHUB_REF_NAME:-}" == feat/v131-quiet-ui || "${FLOW_UI_PREVIEW:-}" == 1 ]]; then
+    ./gradlew :app:assembleDebug --no-daemon
+    apk=app/build/outputs/apk/debug/app-debug.apk
+    pkg=studio.flow.music.preview131
+else
+    bash tools/check-apk.sh "$apk"
+fi
 mkdir -p out/glass
 adb shell wm size 824x1784
 adb shell wm density 320
@@ -47,6 +53,9 @@ adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' | tee -a out/gl
 adb shell pidof "$pkg"
 test "$focused" = 1
 sleep 3
+if [[ "$pkg" == studio.flow.music.preview131 ]]; then
+    python3 tools/smoke-ui.py
+else
 capture home
 # Compose 3-tab dock @ 824x1784 (320dpi, 1dp=2px): 首页 / 专辑架 / 资料库
 adb shell input tap 412 1640
@@ -69,7 +78,8 @@ adb shell input keyevent 4
 sleep 1
 adb shell input tap 746 145
 capture settings
+fi
 adb shell pidof "$pkg"
 adb logcat -b crash -d >out/glass/crash.txt
 if grep -F "$pkg" out/glass/crash.txt; then exit 1; fi
-echo "PASS Android 15 Compose hardware UI smoke (home / shelf / library / player / turntable / lyrics / search / settings)"
+echo "PASS Android 15 Compose hardware UI smoke"

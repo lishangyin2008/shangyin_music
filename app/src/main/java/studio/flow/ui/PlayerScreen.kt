@@ -394,7 +394,7 @@ fun PlayerScreen(
             }
         }
         // A first tap wakes controls without seeking, including taps over a lyric.
-        if (focused) Box(Modifier.fillMaxSize().clickable(
+        if (focused) Box(Modifier.fillMaxSize().semantics { contentDescription = "显示播放控制" }.clickable(
             interactionSource = remember { MutableInteractionSource() }, indication = null,
             onClickLabel = "显示播放控制", onClick = touchWake))
     }

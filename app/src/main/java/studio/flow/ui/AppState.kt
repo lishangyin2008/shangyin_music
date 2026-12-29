@@ -55,6 +55,7 @@ class AppState {
     var showLocalPlaylist by mutableStateOf(false)
     var showPickPlaylist by mutableStateOf(false)
     var showOnlineAction by mutableStateOf(false)
+    var focusedAlbum by mutableStateOf("")
     var shelfGridMode by mutableStateOf(false)
 
     // 播放核心状态

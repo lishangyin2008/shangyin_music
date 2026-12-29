@@ -10,6 +10,18 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -235,7 +247,7 @@ private fun HeroDeckModule(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.92f))
+                            .border(1.dp, Color(0x50FFFFFF), CircleShape)
                             .springClickable(state.reduceMotion) {
                                 if (state.currentSongIndex == songIdx) actions.onTogglePlay()
                                 else actions.onPlaySong(songIdx, deck)
@@ -245,7 +257,7 @@ private fun HeroDeckModule(
                         Icon(
                             imageVector = if (isThisPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (isThisPlaying) "暂停" else "播放",
-                            tint = Color(0xFF0A0B0F),
+                            tint = TextPrimary,
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -343,7 +355,7 @@ private fun VinylShelfPreviewModule(
     onOpenShelf: () -> Unit,
     actions: AppActions,
 ) {
-    val savedIndices = remember(state.libRevision, state.savedAlbumKeys.size) {
+    val savedIndices = remember(state.libRevision, state.savedAlbumKeys.toList()) {
         val target = state.savedAlbumKeys.toMutableSet()
         val res = mutableListOf<Int>()
         for (i in lib.songs.indices) {
@@ -377,7 +389,7 @@ private fun VinylShelfPreviewModule(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("把当前专辑摆上唱片架", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("在顶部「专辑架」页支持 3D 翻阅与黑胶抽出", color = TextSecondary, fontSize = 11.5.sp)
+                        Text("轻点收藏，再到唱片架翻阅", color = TextSecondary, fontSize = 11.5.sp)
                     }
                     Icon(Icons.Rounded.ChevronRight, null, tint = TextTertiary)
                 }
@@ -390,7 +402,10 @@ private fun VinylShelfPreviewModule(
                 items(savedIndices, key = { it }) { songIdx ->
                     val song = lib.songs[songIdx]
                     Column(
-                        modifier = Modifier.width(114.dp).springClickable(state.reduceMotion, onOpenShelf)
+                        modifier = Modifier.width(114.dp).springClickable(state.reduceMotion) {
+                            state.focusedAlbum = CollectionView.key(song)
+                            onOpenShelf()
+                        }
                     ) {
                         CoverArtImage(
                             state = state,
@@ -630,7 +645,7 @@ fun AlbumShelfScreen(
     onOpenSettings: () -> Unit,
 ) {
     val lib = state.libRef
-    val savedIndices = remember(state.libRevision, state.savedAlbumKeys.size) {
+    val savedIndices = remember(state.libRevision, state.savedAlbumKeys.toList()) {
         if (lib == null) emptyList()
         else {
             val target = state.savedAlbumKeys.toMutableSet()
@@ -650,11 +665,11 @@ fun AlbumShelfScreen(
             .padding(top = topPadding.calculateTopPadding()),
     ) {
         TopHeaderBar(
-            title = "专辑架",
+            title = "唱片架",
             state = state,
             extraActionIcon = if (state.shelfGridMode) Icons.Rounded.ViewCarousel else Icons.Rounded.GridView,
             extraActionDesc = "切换视图",
-            onExtraAction = { state.shelfGridMode = !state.shelfGridMode },
+            onExtraAction = { pulledOut = false; state.shelfGridMode = !state.shelfGridMode },
             onSearch = onOpenSearch,
             onSettings = onOpenSettings,
         )
@@ -736,7 +751,20 @@ fun AlbumShelfScreen(
                 }
             }
         } else {
-            val pagerState = rememberPagerState(initialPage = 0, pageCount = { savedIndices.size })
+            val initial = remember(savedIndices) {
+                savedIndices.indexOfFirst { CollectionView.key(lib.songs[it]) == state.focusedAlbum }.coerceAtLeast(0)
+            }
+            val pagerState = rememberPagerState(initialPage = initial, pageCount = { savedIndices.size })
+            val thumbs = rememberLazyListState()
+            LaunchedEffect(pagerState.isScrollInProgress) {
+                if (pagerState.isScrollInProgress) pulledOut = false
+            }
+            LaunchedEffect(pagerState.settledPage, savedIndices) {
+                val page = pagerState.settledPage.coerceIn(savedIndices.indices)
+                state.focusedAlbum = CollectionView.key(lib.songs[savedIndices[page]])
+                val start = (page - 2).coerceAtLeast(0)
+                if (state.reduceMotion) thumbs.scrollToItem(start) else thumbs.animateScrollToItem(start)
+            }
             val scope = rememberCoroutineScope()
             val curSongIdx = savedIndices[pagerState.currentPage.coerceIn(0, savedIndices.lastIndex)]
             val curSong = lib.songs[curSongIdx]
@@ -746,7 +774,7 @@ fun AlbumShelfScreen(
             }
             val pullAnim by animateFloatAsState(
                 targetValue = if (pulledOut) 1f else 0f,
-                animationSpec = if (state.reduceMotion) tween(0) else spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                animationSpec = if (state.reduceMotion) tween(0) else spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
                 label = "sleevePull",
             )
 
@@ -756,74 +784,77 @@ fun AlbumShelfScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item(key = "stage") {
-                    HorizontalPager(
-                        state = pagerState,
-                        contentPadding = PaddingValues(horizontal = 66.dp),
-                        pageSpacing = 12.dp,
-                        modifier = Modifier.fillMaxWidth().height(252.dp),
-                    ) { page ->
-                        val idx = savedIndices[page]
-                        val song = lib.songs[idx]
-                        val isCenter = page == pagerState.currentPage
-                        val pageOff = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                        val dist = pageOff.absoluteValue
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    val s = (1f - dist * 0.14f).coerceIn(0.76f, 1f)
-                                    scaleX = s
-                                    scaleY = s
-                                    if (!state.reduceMotion) {
-                                        rotationY = (pageOff * -24f).coerceIn(-38f, 38f)
-                                        cameraDistance = 11f * density
+                    // Match the original CollectionView proportions. Keep the spines on a
+                    // common baseline and layer the focused sleeve above its neighbours.
+                    BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
+                        val edge = minOf(maxWidth * .56f, 262.dp)
+                        val inset = (maxWidth - edge) / 2
+                        val rail = edge + 31.dp
+                        Box(Modifier.fillMaxWidth().height(edge + 64.dp).background(
+                            Brush.radialGradient(listOf(state.glowColor().copy(alpha = .16f), Color.Transparent))))
+                        Box(Modifier.offset(y = rail).fillMaxWidth().height(30.dp).background(
+                            Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color.Transparent))))
+                        HorizontalPager(
+                            state = pagerState,
+                            pageSize = PageSize.Fixed(edge),
+                            contentPadding = PaddingValues(horizontal = inset),
+                            pageSpacing = edge * -.36f,
+                            beyondViewportPageCount = 2,
+                            key = { savedIndices[it] },
+                            modifier = Modifier.fillMaxWidth().height(edge + 64.dp),
+                        ) { page ->
+                            val id = savedIndices[page]
+                            val center = page == pagerState.currentPage
+                            val offset = page - pagerState.currentPage - pagerState.currentPageOffsetFraction
+                            val distance = offset.absoluteValue
+                            val tilt = distance.coerceAtMost(1f)
+                            val side = if (offset < 0) -1f else 1f
+                            val pull = if (center) pullAnim.coerceIn(0f, 1f) else 0f
+                            val name = lib.songs[id].album.ifBlank { lib.songs[id].name }
+                            Box(Modifier.size(edge).zIndex(5f - distance).graphicsLayer {
+                                transformOrigin = TransformOrigin(.5f, 1f)
+                                val extra = (distance - 1f).coerceAtLeast(0f)
+                                scaleY = (1f - .18f * tilt - .068f * extra - .06f * pull).coerceAtLeast(.58f)
+                                scaleX = scaleY * (if (state.reduceMotion) 1f - .63f * tilt else 1f)
+                                rotationY = if (state.reduceMotion) 0f else -side * tilt * 68f
+                                cameraDistance = 9f * size.width
+                                translationX = -size.width * (side * extra * .425f + .19f * pull)
+                                translationY = -tilt * 5.dp.toPx()
+                                alpha = (1f - tilt * (.15f + .46f * pullAnim) - extra * .14f).coerceIn(.12f, 1f)
+                            }.semantics { contentDescription = name }
+                                .clickable(onClickLabel = if (!center) "居中" else if (pulledOut) "收回唱片" else "抽出黑胶") {
+                                    if (center) pulledOut = !pulledOut
+                                    else scope.launch {
+                                        if (state.reduceMotion) pagerState.scrollToPage(page)
+                                        else pagerState.animateScrollToPage(page)
                                     }
-                                    alpha = (1f - dist * 0.34f).coerceIn(0.42f, 1f)
+                                }, contentAlignment = Alignment.Center) {
+                                if (pull > .001f) Box(Modifier.graphicsLayer {
+                                    translationX = size.width * .46f * pull
+                                    rotationZ = if (state.reduceMotion) 0f else 117f * pull
+                                }) {
+                                    MiniVinylDisc(state, id, edge.value * .97f,
+                                        pulledOut && state.isPlaying && !state.reduceMotion && state.currentSongIndex in albumTracks)
                                 }
-                                .clickable {
-                                    if (isCenter) pulledOut = !pulledOut
-                                    else scope.launch { pagerState.animateScrollToPage(page) }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            // 抽出的黑胶唱片盘（位于封套右侧）
-                            if (isCenter && pullAnim > 0.01f) {
-                                Box(
-                                    modifier = Modifier.graphicsLayer {
-                                        translationX = pullAnim * 92f * density
-                                        rotationZ = if (state.reduceMotion) 0f else pullAnim * 120f
-                                    }
-                                ) {
-                                    MiniVinylDisc(state = state, songIndex = idx, sizeDp = 198f, spin = pulledOut && state.isPlaying && !state.reduceMotion)
+                                CoverArtImage(state, id, large = center, cornerRadius = 5.dp,
+                                    modifier = Modifier.fillMaxSize())
+                                val spine = 4.dp + 10.dp * tilt
+                                Box(Modifier.align(if (side > 0) Alignment.CenterStart else Alignment.CenterEnd)
+                                    .fillMaxHeight(.99f).width(spine).background(Brush.horizontalGradient(listOf(
+                                        Color(0x99000000), Color(0x55FFFFFF), Color(0x39000000), Color.Transparent))))
+                                if (center) Box(Modifier.align(Alignment.BottomCenter).offset(y = 26.dp)
+                                    .fillMaxWidth().height(24.dp).clipToBounds().graphicsLayer { alpha = .14f * (1 - tilt) }) {
+                                    CoverArtImage(state, id, cornerRadius = 4.dp, modifier = Modifier
+                                        .requiredSize(edge).graphicsLayer {
+                                            scaleY = -1f
+                                            translationY = (edge - 24.dp).toPx() / 2f
+                                        })
                                 }
                             }
-                            // 前层专辑封套（抽出时微微向左让出黑胶）
-                            CoverArtImage(
-                                state = state,
-                                songIndex = idx,
-                                url = song.coverUrl ?: "",
-                                large = true,
-                                cornerRadius = 18.dp,
-                                modifier = Modifier
-                                    .size(214.dp)
-                                    .graphicsLayer {
-                                        if (isCenter) translationX = -pullAnim * 42f * density
-                                    },
-                            )
                         }
+                        Box(Modifier.offset(y = rail).fillMaxWidth().height(3.dp)
+                            .background(Brush.verticalGradient(listOf(Color(0x54FFFFFF), Color(0x80000000)))))
                     }
-                    // 唱片架金属搁板反光细线
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp)
-                            .height(2.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color.Transparent, Color(0x48FFFFFF), Color.Transparent)
-                                )
-                            )
-                    )
                 }
 
                 item(key = "meta") {
@@ -846,7 +877,7 @@ fun AlbumShelfScreen(
                                 )
                             }
                             Text(
-                                "移出",
+                                "${pagerState.currentPage + 1} / ${savedIndices.size}   移出",
                                 color = TextTertiary,
                                 fontSize = 12.5.sp,
                                 modifier = Modifier
@@ -869,7 +900,7 @@ fun AlbumShelfScreen(
                                 onClick = { pulledOut = !pulledOut },
                                 modifier = Modifier.weight(1f),
                             )
-                            PillActionButton(
+                            if (pulledOut && albumTracks.isNotEmpty()) PillActionButton(
                                 text = "播放专辑 · ${albumTracks.size}",
                                 primary = true,
                                 accent = state.accentColor(),
@@ -885,9 +916,10 @@ fun AlbumShelfScreen(
                 }
 
                 // 缩略定位条
-                if (savedIndices.size > 1) {
+                if (!pulledOut && savedIndices.size > 1) {
                     item(key = "thumbs") {
                         LazyRow(
+                            state = thumbs,
                             contentPadding = PaddingValues(horizontal = 24.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -902,7 +934,10 @@ fun AlbumShelfScreen(
                                             color = if (active) state.accentColor() else Color.Transparent,
                                             shape = RoundedCornerShape(9.dp),
                                         )
-                                        .clickable { scope.launch { pagerState.animateScrollToPage(page) } }
+                                        .clickable { scope.launch {
+                                            if (state.reduceMotion) pagerState.scrollToPage(page)
+                                            else pagerState.animateScrollToPage(page)
+                                        } }
                                 ) {
                                     CoverArtImage(state = state, songIndex = id, cornerRadius = 8.dp, modifier = Modifier.fillMaxSize())
                                 }
@@ -912,7 +947,10 @@ fun AlbumShelfScreen(
                 }
 
                 // 专辑曲目
-                itemsIndexed(albumTracks, key = { _, sid -> "s:$sid" }) { idx, sid ->
+                if (pulledOut && albumTracks.isEmpty()) item {
+                    Text("曲库里还没有可播放的曲目", color = TextSecondary, modifier = Modifier.padding(horizontal = 24.dp))
+                }
+                if (pulledOut) itemsIndexed(albumTracks, key = { _, sid -> "s:$sid" }) { idx, sid ->
                     val s = lib.songs[sid]
                     Row(
                         modifier = Modifier
@@ -954,18 +992,16 @@ fun AlbumShelfScreen(
 /** 通用旋转黑胶小盘组件（用于唱片架预览）。 */
 @Composable
 fun MiniVinylDisc(state: AppState, songIndex: Int, sizeDp: Float, spin: Boolean) {
-    val inf = rememberInfiniteTransition(label = "miniSpin")
-    val angle by inf.animateFloat(
+    val angle = if (spin) rememberInfiniteTransition(label = "miniSpin").animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(22000, easing = LinearEasing), RepeatMode.Restart),
         label = "miniVinylAngle",
-    )
-    val rot = if (spin) angle else 0f
+    ) else null
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
-            .graphicsLayer { rotationZ = rot },
+            .graphicsLayer { rotationZ = angle?.value ?: 0f },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {

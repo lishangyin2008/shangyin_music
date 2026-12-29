@@ -500,7 +500,7 @@ fun FloatingDock(
 ) {
     val items = listOf(
         Triple(0, "首页", Icons.Rounded.Home),
-        Triple(1, "专辑架", Icons.Rounded.Album),
+        Triple(1, "唱片架", Icons.Rounded.Album),
         Triple(2, "资料库", Icons.Rounded.LibraryMusic),
     )
     GlassSurface(
