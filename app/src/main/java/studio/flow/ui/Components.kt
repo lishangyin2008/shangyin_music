@@ -724,7 +724,7 @@ fun SectionHeader(
 }
 
 @Composable
-fun SongListRow(
+internal fun SongListRow(
     state: AppState,
     songIndex: Int,
     song: Library.Song,

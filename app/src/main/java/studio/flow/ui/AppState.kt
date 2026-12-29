@@ -114,19 +114,19 @@ class AppState {
     var extPlaylistStatus by mutableStateOf("")
 
     // 歌词
-    var lyricsSheet by mutableStateOf(Lyrics.EMPTY)
+    internal var lyricsSheet by mutableStateOf(Lyrics.EMPTY)
     var lyricsLoading by mutableStateOf(false)
     var lyricsIsGuide by mutableStateOf(false)
 
     // 音质 / 音效
-    var soundProfile by mutableStateOf(SoundProfile())
+    internal var soundProfile by mutableStateOf(SoundProfile())
     var soundVersion by mutableIntStateOf(0)
 
     // 数据刷新版本与回调
     var libRevision by mutableLongStateOf(0L)
     var listeningRevision by mutableLongStateOf(0L)
-    var libRef: Library? = null
-    var listeningRef: Listening = Listening()
+    internal var libRef: Library? = null
+    internal var listeningRef: Listening = Listening()
     var coverLookup: ((Int, Boolean) -> Bitmap?)? = null
     var urlCoverLookup: ((String, Boolean) -> Bitmap?)? = null
     var fusionContains: ((OnlineTrack) -> Boolean)? = null
@@ -164,7 +164,7 @@ class AppState {
     val qqSubscribed = mutableStateListOf<RemotePlaylist>()
     val bookmarks = mutableStateListOf<RemotePlaylist>()
     val feed = mutableStateListOf<RemotePlaylist>()
-    val downloadTasks = mutableStateListOf<DownloadQueue.Task>()
+    internal val downloadTasks = mutableStateListOf<DownloadQueue.Task>()
     val offlineIds = mutableStateListOf<Int>()
     val offlineSizes = mutableMapOf<Int, String>()
     val savedAlbumKeys = mutableStateListOf<String>()
