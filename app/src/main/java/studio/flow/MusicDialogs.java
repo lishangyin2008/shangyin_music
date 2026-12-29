@@ -174,7 +174,7 @@ final class MusicDialogs {
                         nTitle.setText("网易云音乐  ·  "+am.badge(OnlineTrack.Platform.NETEASE));
                         Toast.makeText(host,fErr.isEmpty()?"已保存凭证（未读到昵称，可能需检查 Cookie）":"已保存凭证："+fErr,Toast.LENGTH_LONG).show();
                     }
-                    host.syncAccountFlag();if(host.canvas!=null)host.canvas.invalidate();
+                    host.syncAccountFlag();host.refreshUi();
                 });
             });
         });
@@ -182,7 +182,7 @@ final class MusicDialogs {
             am.clear(OnlineTrack.Platform.NETEASE);
             nInput.setText("");
             nTitle.setText("网易云音乐  ·  未绑定");
-            host.syncAccountFlag();if(host.canvas!=null)host.canvas.invalidate();
+            host.syncAccountFlag();host.refreshUi();
         });
         qSave.setOnClickListener(v->{
             String raw=qInput.getText().toString().trim();
@@ -194,14 +194,14 @@ final class MusicDialogs {
             am.save(OnlineTrack.Platform.QQ,cookie,nick,!"0".equals(uin),remember.isChecked());
             qInput.setText("");
             qTitle.setText("QQ 音乐  ·  "+am.badge(OnlineTrack.Platform.QQ));
-            host.syncAccountFlag();if(host.canvas!=null)host.canvas.invalidate();
+            host.syncAccountFlag();host.refreshUi();
             Toast.makeText(host,"已保存 QQ 音乐绑定",Toast.LENGTH_SHORT).show();
         });
         qClear.setOnClickListener(v->{
             am.clear(OnlineTrack.Platform.QQ);
             qInput.setText("");
             qTitle.setText("QQ 音乐  ·  未绑定");
-            host.syncAccountFlag();if(host.canvas!=null)host.canvas.invalidate();
+            host.syncAccountFlag();host.refreshUi();
         });
         host.styleGlassDialog(dialog);
     }
@@ -230,7 +230,7 @@ final class MusicDialogs {
                     host.ui.tab=2;host.ui.filter=2;host.ui.scroll=0;host.ui.activePlaylistId=p.id;
                     host.notice("已创建歌单「"+p.name+"」");
                 }
-                host.canvas.syncTargets();
+                host.refreshUi();
             }).create();
         host.styleGlassDialog(dialog);
     }
@@ -248,7 +248,7 @@ final class MusicDialogs {
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(host).setTitle("重命名歌单").setView(wrap)
             .setNegativeButton("取消",null).setPositiveButton("保存",(di,w)->{
                 if(host.lib.renamePlaylist(p.id,name.getText().toString())){
-                    host.media.store();host.canvas.invalidate();host.notice("已重命名为「"+p.name+"」");
+                    host.media.store();host.refreshUi();host.notice("已重命名为「"+p.name+"」");
                 }
             }).create();
         host.styleGlassDialog(dialog);

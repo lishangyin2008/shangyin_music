@@ -531,6 +531,9 @@ public final class Playback extends Service {
     private Bitmap image(){
         Song s=lib.now();return s.demo()?album[Math.max(0,Math.min(3,s.art))]:Files.art.get(s);
     }
+    Bitmap demoCover(int i){
+        return album[Math.max(0,Math.min(3,i))];
+    }
     private Notification notification(){
         Song s=lib.now();
         return new Notification.Builder(this,CHANNEL).setContentTitle(s.name).setContentText(s.artist)

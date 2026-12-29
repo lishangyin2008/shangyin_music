@@ -23,7 +23,7 @@ fi
 for mark in "name='$package'" "versionCode='$code'" "versionName='$version'" "targetSdkVersion:'35'" "launchable-activity: name='studio.flow.Main'"; do
     grep -Fq "$mark" <<<"$meta" || { echo "Missing $mark" >&2; exit 1; }
 done
-if grep "uses-permission" <<<"$meta" | grep -Ev "name='android.permission.(FOREGROUND_SERVICE|FOREGROUND_SERVICE_MEDIA_PLAYBACK|FOREGROUND_SERVICE_DATA_SYNC|MODIFY_AUDIO_SETTINGS|WAKE_LOCK|INTERNET|POST_NOTIFICATIONS)'"; then
+if grep "uses-permission" <<<"$meta" | grep -Ev "name='(android\.permission\.(FOREGROUND_SERVICE|FOREGROUND_SERVICE_MEDIA_PLAYBACK|FOREGROUND_SERVICE_DATA_SYNC|MODIFY_AUDIO_SETTINGS|WAKE_LOCK|INTERNET|ACCESS_NETWORK_STATE|POST_NOTIFICATIONS)|${package}\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)'"; then
     echo "Unexpected permission" >&2
     exit 1
 fi

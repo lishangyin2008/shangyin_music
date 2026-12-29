@@ -21,11 +21,15 @@ import studio.flow.provider.OnlineTrack;
 import studio.flow.provider.RemotePlaylist;
 import studio.flow.provider.UnifiedSearch;
 
-public final class Main extends Activity {
+public final class Main extends androidx.activity.ComponentActivity {
     Playback media;
     Library lib;
     FlowView canvas;
     Studio ui;
+    AppState appState;
+    androidx.compose.ui.platform.ComposeView composeView;
+    studio.flow.media.Media3Engine media3Engine;
+    long coverTick;
     FrameLayout root;
     EditText field;
     boolean resumed,transferring;
@@ -36,15 +40,23 @@ public final class Main extends Activity {
     DownloadOptions.Quality pendingQuality=DownloadOptions.Quality.EXHIGH;
     DownloadOptions.Format pendingFormat=DownloadOptions.Format.ORIGINAL;
     private final AtomicInteger searchGen=new AtomicInteger(0);
-    private final Runnable clearStatus=()->{if(ui!=null&&canvas!=null){ui.status="";canvas.syncTargets();}};
+    private final Runnable clearStatus=()->{if(ui!=null){ui.status="";if(appState!=null)appState.setStatusBanner("");if(canvas!=null)canvas.syncTargets();}};
     private final Runnable searchDebounce=this::runOnlineSearch;
+    void refreshUi(){
+        if(canvas!=null)canvas.syncTargets();
+        if(appState!=null&&media!=null&&ui!=null){
+            coverTick++;
+            MainComposeAdapter.syncFull(this,appState);
+        }
+    }
     final Runnable downloadTick=new Runnable(){public void run(){
         main.removeCallbacks(this);
-        if(!resumed||ui==null||canvas==null)return;
+        if(!resumed||ui==null)return;
         if(DownloadService.running){
             main.removeCallbacks(clearStatus);
             ui.status=DownloadService.status==null?"":DownloadService.status;
-            canvas.syncTargets();
+            if(appState!=null)appState.setStatusBanner(ui.status);
+            refreshUi();
             main.postDelayed(this,400);
         }else if(DownloadService.generation>DownloadService.handled){
             DownloadService.handled=DownloadService.generation;
@@ -52,10 +64,10 @@ public final class Main extends Activity {
         }
     }};
     private final Runnable tick=new Runnable(){public void run(){
-        if(!resumed||media==null||canvas==null)return;
-        canvas.syncTargets();
-        canvas.invalidate();
-        if(media.isPlaying()&&ui.player&&ui.sound.reduceMotion)main.postDelayed(this,125);
+        if(!resumed||media==null)return;
+        if(canvas!=null){canvas.syncTargets();canvas.invalidate();}
+        if(appState!=null)MainComposeAdapter.syncTick(Main.this,appState);
+        if(media.isPlaying())main.postDelayed(this,160);
     }};
     final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName n,IBinder binder){
@@ -66,11 +78,17 @@ public final class Main extends Activity {
             MotionEditor.load(ui,media.rack.sp);
             ui.folderId=media.rack.sp.getString("quickFolder","");
             BookmarkStore.load(media.rack.sp,ui.bookmarks);
-            canvas=new FlowView(Main.this,ui);
+            appState=new AppState();
+            appState.setCoverLookup((idx,big)->MainComposeAdapter.resolveSongBitmap(Main.this,idx,big));
+            appState.setUrlCoverLookup((url,big)->MainComposeAdapter.resolveUrlBitmap(url,big));
+            appState.setFusionContains(t->ui!=null&&ui.fusion.contains(t));
+            AppActions actions=MainComposeAdapter.createActions(Main.this,appState);
+            composeView=MainComposeHost.attach(Main.this,appState,actions);
             syncAccountFlag();
-            root.removeAllViews();root.addView(canvas);
-            media.changed=()->{if(ui.tab==2&&ui.filter==4&&lastCacheRevision!=StreamCache.revision)rebuildOffline();main.removeCallbacks(tick);tick.run();};
-            canvas.requestApplyInsets();
+            rebuildOffline();
+            root.removeAllViews();root.addView(composeView);
+            media.changed=()->{if(lastCacheRevision!=StreamCache.revision)rebuildOffline();main.removeCallbacks(tick);refreshUi();tick.run();};
+            refreshUi();
             main.removeCallbacks(downloadTick);downloadTick.run();
             if(!State.lastLoadMessage.isEmpty()){
                 String msg=State.lastLoadMessage;State.lastLoadMessage="";
@@ -140,7 +158,7 @@ public final class Main extends Activity {
         pageRequests=null;loading=null;
     }
     private int syncGeneration,pageGeneration,syncPending;
-    private RemotePlaylist inFlight,queueOrigin,pendingOrigin;
+    RemotePlaylist inFlight,queueOrigin,pendingOrigin;
     private int queued;
     private long queueRevision;
     private final Set<RemotePlaylist> finished=Collections.newSetFromMap(new WeakHashMap<>());
@@ -156,7 +174,7 @@ public final class Main extends Activity {
     private boolean validSync(int generation){
         return generation==syncGeneration&&!isDestroyed()&&media!=null&&!media.offline();
     }
-    private void loadExternalPlaylists(boolean force){
+    void loadExternalPlaylists(boolean force){
         if(media==null||media.offline()||ui==null||isDestroyed()||ui.extLoading)return;
         if(force)recentTracks=new Netease.Recent();
         final int generation=++syncGeneration;
@@ -178,7 +196,7 @@ public final class Main extends Activity {
                     }else notice((ne?"网易云":"QQ 音乐")+"未返回歌单，请检查登录状态");
                     ui.extLoading=--syncPending>0;
                     ui.extPlaylistStatus=ui.extLoading?"正在同步…":"";
-                    canvas.invalidate();
+                    refreshUi();
                 });
             }));
             feeds.execute(NetworkGate.scoped(()->{
@@ -187,13 +205,13 @@ public final class Main extends Activity {
                     if(!validSync(generation)||picks.isEmpty())return;
                     ui.feed.removeIf(p->p.platform==platform);ui.feed.addAll(picks);
                     ui.feed.sort(Comparator.comparingInt(p->p.id==0?0:1));
-                    canvas.invalidate();
+                    refreshUi();
                 });
             }));
         }
         ui.extLoading=syncPending>0;ui.extPlaylistStatus=ui.extLoading?"正在同步外部歌单…":"";
         if(!ui.extLoading&&force)notice("先绑定网易云或 QQ 音乐");
-        canvas.invalidate();
+        refreshUi();
     }
     void openExternalPlaylist(String spec){
         if(media.offline()){notice("仅本地模式已开启");return;}
@@ -208,7 +226,7 @@ public final class Main extends Activity {
         if(inFlight==rp||(finished.contains(rp)&&!"saved".equals(group))||("feed".equals(group)&&rp.id==0))return;
         loadTracks(rp);
     }
-    private void loadTracks(RemotePlaylist rp){
+    void loadTracks(RemotePlaylist rp){
         if(media==null||media.offline()||rp==null||rp==inFlight)return;
         ui.extRetry=false;finished.remove(rp);
         stopPages();
@@ -233,7 +251,7 @@ public final class Main extends Activity {
                             if(ui.bookmarks.update(rp))BookmarkStore.save(media.rack.sp,ui.bookmarks);
                         }
                         if(queueOrigin==rp)extendQueue(rp);
-                        canvas.invalidate();
+                        refreshUi();
                     });
                 }
             };
@@ -252,19 +270,19 @@ public final class Main extends Activity {
                     ui.extRetry=!error.isEmpty();
                     if(ui.extRetry)notice(error+" · 可点重试");
                     else if(rp.tracks.size()<rp.trackCount)notice("平台返回 "+rp.tracks.size()+" / "+rp.trackCount+" 首");
-                    canvas.invalidate();
+                    refreshUi();
                 }
             });
         }));
     }
-    private void chooseTrack(OnlineTrack track,RemotePlaylist origin,boolean menu){
+    void chooseTrack(OnlineTrack track,RemotePlaylist origin,boolean menu){
         pendingOrigin=origin;ui.pendingOnlineTrack=track;
         SharedPreferences sp=media.rack.sp;
         boolean first=!sp.getBoolean("seenPlaybackOptions",false);
         if(!menu&&first)sp.edit().putBoolean("seenPlaybackOptions",true).apply();
         if(menu||first||!ui.directPlay)showSheet("onlineAction");else playOnline();
     }
-    private void playOnline(){
+    void playOnline(){
         if(ui.pendingOnlineTrack==null)return;
         int id=lib.addOnline(ui.pendingOnlineTrack);if(id<0)return;
         lib.setQueue(Collections.singletonList(id));queueRevision=lib.queueVersion;
@@ -325,9 +343,11 @@ public final class Main extends Activity {
         if(pos!=null)pos.setPadding((int)(14*d),(int)(8*d),(int)(14*d),(int)(8*d));
     }
     int lyricSong=-1;
+    void onCreateMedia3(){media3Engine=new studio.flow.media.Media3Engine(this);}
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         AuthManager.get(this);
+        onCreateMedia3();
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|
@@ -369,44 +389,56 @@ public final class Main extends Activity {
             backCallback=null;
         }
         if(media!=null)media.changed=null;
+        if(media3Engine!=null){media3Engine.release();media3Engine=null;}
         unbindService(connection);super.onDestroy();
     }
     void handleBack(){
+        if(field!=null){endInput();return;}
+        if(appState!=null){
+            if(!appState.closeTopOverlay())finish();
+            return;
+        }
         if(ui==null){finish();return;}
-        if(field!=null)endInput();
-        else if(!ui.sheet.isEmpty())showSheet("");
+        if(!ui.sheet.isEmpty())showSheet("");
         else if(ui.player)ui.player=false;
         else if(ui.tab==1&&!ui.query.isEmpty()){clearSearch();}
         else if(ui.tab!=0){ui.tab=0;ui.scroll=0;}
         else{finish();return;}
-        if(canvas!=null)canvas.syncTargets();
+        refreshUi();
     }
     @Override public void onBackPressed(){
+        if(field!=null){endInput();return;}
+        if(appState!=null){
+            if(!appState.closeTopOverlay())super.onBackPressed();
+            return;
+        }
         if(ui==null){super.onBackPressed();return;}
-        if(field!=null||!ui.sheet.isEmpty()||ui.player||(ui.tab==1&&!ui.query.isEmpty())||ui.tab!=0){
+        if(!ui.sheet.isEmpty()||ui.player||(ui.tab==1&&!ui.query.isEmpty())||ui.tab!=0){
             handleBack();
         }else{
             super.onBackPressed();
         }
     }
     private final java.util.concurrent.atomic.AtomicInteger artistGen=new java.util.concurrent.atomic.AtomicInteger();
-    private void clearSearch(){
+    void clearSearch(){
         searchGen.incrementAndGet();
         main.removeCallbacks(searchDebounce);
         ui.query="";ui.scroll=0;ui.onlineResults.clear();ui.artistResults.clear();ui.onlineStatus="";
+        refreshUi();
     }
-    private void scheduleOnlineSearch(){
+    void scheduleOnlineSearch(){
         main.removeCallbacks(searchDebounce);
         if(ui==null||ui.query.trim().isEmpty()||media==null||media.offline()){
             searchGen.incrementAndGet();
             if(ui!=null){ui.onlineResults.clear();ui.artistResults.clear();ui.onlineStatus="";}
-            if(canvas!=null)canvas.invalidate();
+            refreshUi();
             return;
         }
         ui.onlineStatus="准备同步检索网易云与 QQ 音乐…";
+        refreshUi();
         main.postDelayed(searchDebounce,350);
     }
-    private void runOnlineSearch(){
+    void runOnlineSearch(){
         if(media==null||media.offline())return;
         if(ui==null||isDestroyed())return;
         final String q=ui.query.trim();
@@ -416,7 +448,7 @@ public final class Main extends Activity {
         final String nCookie=am.cookie(OnlineTrack.Platform.NETEASE);
         final String qCookie=am.cookie(OnlineTrack.Platform.QQ);
         ui.onlineStatus="正在同时搜索歌曲与歌手…";
-        if(canvas!=null)canvas.invalidate();
+        refreshUi();
         search.execute(NetworkGate.scoped(()->{
             UnifiedSearch.Result res=UnifiedSearch.searchBoth(q,15,Netease.provider(),nCookie,QqMusic.provider(),qCookie);
             List<studio.flow.provider.ArtistInfo> arts=UnifiedSearch.searchArtistsBoth(q,6,
@@ -429,11 +461,11 @@ public final class Main extends Activity {
                 ui.artistResults.clear();
                 ui.artistResults.addAll(arts);
                 ui.onlineStatus=res.statusLine()+(arts.isEmpty()?"":"  ·  歌手 "+arts.size()+" 位");
-                if(canvas!=null)canvas.invalidate();
+                refreshUi();
             });
         }));
     }
-    private void openArtistPage(studio.flow.provider.ArtistInfo seed){
+    void openArtistPage(studio.flow.provider.ArtistInfo seed){
         if(seed==null){notice("暂无歌手信息");return;}
         if(media==null||media.offline()){notice("离线模式无法加载在线歌手详情");return;}
         final int gen=artistGen.incrementAndGet();
@@ -462,11 +494,12 @@ public final class Main extends Activity {
                 if(isDestroyed()||ui==null||gen!=artistGen.get())return;
                 ui.activeArtist=detail;
                 ui.artistLoading=false;
-                if(canvas!=null)canvas.invalidate();
+                refreshUi();
             });
         }));
     }
     private void input(){
+        if(canvas==null){if(appState!=null)appState.setShowSearch(true);return;}
         if(field!=null){field.requestFocus();keyboard(true);return;}
         field=new EditText(this);field.setSingleLine();field.setHint("同时搜索本地、网易云与 QQ 音乐");
         field.setTextColor(Color.WHITE);field.setHintTextColor(Studio.SECOND);field.setBackgroundColor(0);
@@ -507,11 +540,28 @@ public final class Main extends Activity {
     void showSheet(String name){
         if(!name.isEmpty()){ui.sheet=name;ui.renderSheet=name;ui.sheetScroll=0;ui.sheetMax=0;}
         else{ui.sheet="";}
-        if(canvas!=null)canvas.syncTargets();
+        if(appState!=null){
+            appState.setShowSettings("settings".equals(name));
+            appState.setShowSound("sound".equals(name));
+            appState.setShowDownloads("downloads".equals(name));
+            appState.setShowQueue("queue".equals(name));
+            appState.setShowQuality("quality".equals(name));
+            appState.setShowArtist("artist".equals(name));
+            appState.setShowCalendar("calendar".equals(name));
+            appState.setShowImportHub("import".equals(name));
+            appState.setShowExtPlaylist("extPlaylist".equals(name));
+            appState.setShowLocalPlaylist("playlistView".equals(name));
+            appState.setShowPickPlaylist("pickPlaylist".equals(name));
+            appState.setShowOnlineAction("onlineAction".equals(name));
+            if("records".equals(name)){appState.setSelectedTab(1);}
+        }
+        refreshUi();
     }
     void notice(String message){
-        if(ui==null||canvas==null)return;
-        ui.status=message;canvas.syncTargets();
+        if(ui==null)return;
+        ui.status=message;
+        if(appState!=null)appState.setStatusBanner(message);
+        refreshUi();
         main.removeCallbacks(clearStatus);main.postDelayed(clearStatus,3000);
     }
     void finishDownload(){
@@ -525,12 +575,16 @@ public final class Main extends Activity {
         }
         media.store();
         ui.status="";
-        if(!done.isEmpty()&&ui.tab!=3){ui.tab=2;ui.filter=0;ui.scroll=0;}
-        canvas.syncTargets();
+        if(appState!=null)appState.setStatusBanner("");
+        if(!done.isEmpty()){
+            ui.tab=2;ui.filter=0;ui.scroll=0;
+            if(appState!=null){appState.setSelectedTab(2);appState.setLibraryFilter(0);}
+        }
+        refreshUi();
         String title=DownloadService.reportTitle.isEmpty()?"任务完成":DownloadService.reportTitle;
         String message=DownloadService.report.isEmpty()?"任务已结束":DownloadService.report;
-        new android.app.AlertDialog.Builder(this).setTitle(title).setMessage(message)
-            .setPositiveButton("知道了",null).show();
+        styleGlassDialog(new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert).setTitle(title).setMessage(message)
+            .setPositiveButton("知道了",null).create());
     }
     private void retryDownloads(String id,boolean resume){
         if(media.offline()){notice("仅本地模式已开启");return;}
@@ -591,12 +645,12 @@ public final class Main extends Activity {
         chooseTrack(shown.get(idx),null,menu);
     }
 
-    private void openQueue(int id,List<Integer> from){
+    void openQueue(int id,List<Integer> from){
         if(id<0||id>=lib.songs.size()||!lib.songs.get(id).playable()){notice("清单记录还没有匹配的本地或在线音源");return;}
         lib.setQueue(from);media.play(id);showSheet("");
     }
     private long lastCacheRevision=-1;
-    private void rebuildOffline(){
+    void rebuildOffline(){
         lastCacheRevision=StreamCache.revision;
         ui.offlineIds.clear();ui.sizes.clear();
         for(int i=0;i<lib.songs.size();i++){
@@ -689,7 +743,7 @@ public final class Main extends Activity {
             }
         });
     }
-    private void syncLocalPlaylist(){
+    void syncLocalPlaylist(){
         Playlist pl=lib.findPlaylist(ui.activePlaylistId);
         if(pl==null)return;
         String[] opts={"歌单内去重（按精确匹配）","写回到网易云自建歌单","导出清单（UTF-8 CSV）"};
@@ -697,7 +751,7 @@ public final class Main extends Activity {
             .setTitle("整合与同步 · "+pl.name).setItems(opts,(d,i)->{
                 if(i==0){
                     int removed=lib.dedupePlaylist(pl);
-                    if(removed>0){media.store();canvas.invalidate();notice("已移除 "+removed+" 首重复曲目");}
+                    if(removed>0){media.store();refreshUi();notice("已移除 "+removed+" 首重复曲目");}
                     else notice("歌单内没有重复曲目");
                 }else if(i==1){
                     ArrayList<OnlineTrack> tracks=PlaylistMix.fromSongs(lib,pl.songIds);
@@ -714,7 +768,7 @@ public final class Main extends Activity {
         if(media==null||p==null||lib.findPlaylist(p.id)!=p)return;
         ui.folderId=p.id;
         media.rack.sp.edit().putString("quickFolder",p.id).apply();
-        canvas.invalidate();
+        refreshUi();
     }
     private void folderPicker(){
         ArrayList<Playlist> targets=new ArrayList<>(lib.playlists);
@@ -737,7 +791,7 @@ public final class Main extends Activity {
                     }).create());
             }).setNegativeButton("取消",null).create());
     }
-    private void quickSave(OnlineTrack t,boolean search){
+    void quickSave(OnlineTrack t,boolean search){
         if(PlaylistMix.key(t).isEmpty()||t.title==null||t.title.trim().isEmpty()){notice("缺少曲目信息，未收藏");return;}
         int before=search?ui.browseItems().size():0;
         int id=lib.addOnline(t);
@@ -752,7 +806,7 @@ public final class Main extends Activity {
         if(search)ui.scroll=Math.max(0,ui.scroll+66*(ui.browseItems().size()-before));
         notice((added?"已收藏到「":"已在「")+target.name+"」");
     }
-    private void reviewMix(){
+    void reviewMix(){
         if(ui.fusion.size()==0){notice("先勾选歌曲");return;}
         if(preparingMix){notice("正在核对重复曲目");return;}
         ArrayList<Playlist> targets=new ArrayList<>(lib.playlists);
@@ -1235,23 +1289,23 @@ public final class Main extends Activity {
             case "source":ui.source=value;ui.scroll=0;break;
             case "filter":if(value==4)rebuildOffline();ui.filter=value;ui.scroll=0;break;
             case "card":
-                if(value>=0&&value<lib.deck.size())canvas.jumpCard(value);break;
-            case "nextCard":canvas.settle(1,0f);break;
+                if(canvas!=null&&value>=0&&value<lib.deck.size())canvas.jumpCard(value);break;
+            case "nextCard":if(canvas!=null)canvas.settle(1,0f);break;
             case "deck":case "deckPlay":
                 int id=lib.deck.get(ui.index);
                 if(id!=lib.current)openQueue(id,lib.deck);
                 else if(key.equals("deckPlay")||!media.isPlaying()){lib.setQueue(lib.deck);media.toggle();}
-                if(key.equals("deck"))ui.player=true;
+                if(key.equals("deck")){ui.player=true;if(appState!=null)appState.setPlayerExpanded(true);}
                 break;
             case "queued":media.play(value);showSheet("");break;
             case "row":openQueue(value,ui.browseItems());break;
             case "history":openQueue(value,lib.history);break;
             case "tile":openQueue(value,Arrays.asList(0,1,2,3));break;
             case "mix":
-                lib.setQueue(lib.shown("",0));lib.mode=2;media.next(1);canvas.animateTrackSwitch(1);break;
+                lib.setQueue(lib.shown("",0));lib.mode=2;media.next(1);if(canvas!=null)canvas.animateTrackSwitch(1);break;
             case "toggle":media.toggle();break;
-            case "next":media.next(1);canvas.animateTrackSwitch(1);break;
-            case "prev":media.next(-1);canvas.animateTrackSwitch(-1);break;
+            case "next":media.next(1);if(canvas!=null)canvas.animateTrackSwitch(1);break;
+            case "prev":media.next(-1);if(canvas!=null)canvas.animateTrackSwitch(-1);break;
             case "choose":
                 if(lib.deck.contains(value)){
                     if(lib.deck.size()==1){notice("请至少保留一张卡片");break;}
@@ -1294,8 +1348,8 @@ public final class Main extends Activity {
             try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}
             catch(SecurityException e){notice("文件提供方不支持长期访问，重启后可能需要重选");}
             lib.songs.get(lyricSong).lyricUri=uri.toString();lib.mark(lyricSong);media.store();
-            if(lib.current==lyricSong){media.reloadLyrics();ui.player=true;ui.lyricsOpen=true;ui.stage.jump();}
-            lyricSong=-1;canvas.syncTargets();return;
+            if(lib.current==lyricSong){media.reloadLyrics();ui.player=true;ui.lyricsOpen=true;ui.stage.jump();if(appState!=null){appState.setPlayerExpanded(true);appState.setPlayerMode(2);}}
+            lyricSong=-1;refreshUi();return;
         }
         if(code==14){
             Uri dst=intent.getData();
@@ -1401,7 +1455,7 @@ public final class Main extends Activity {
                                     }catch(NumberFormatException ignored){}
                                 }
                             }
-                            media.store();canvas.invalidate();
+                            media.store();refreshUi();
                             notice("已恢复备份："+s.text());
                         }catch(Exception e){notice("备份文件无效或已损坏");}
                     });
@@ -1414,7 +1468,7 @@ public final class Main extends Activity {
         }
         if(code==9){
             syncAccountFlag();
-            if(canvas!=null)canvas.invalidate();
+            refreshUi();
             String p=intent.getStringExtra(LoginActivity.EXTRA_PLATFORM);
             notice("QQ".equalsIgnoreCase(p)?"QQ 音乐账号已绑定":"网易云音乐账号已绑定");
             return;
@@ -1476,8 +1530,8 @@ public final class Main extends Activity {
                     if(bm!=null)Files.art.put(record,bm);
                 }
                 media.store();ui.scroll=0;
-                if(code==5){ui.tab=0;ui.index=Math.max(0,first);}else if(ui.tab!=3){ui.tab=2;ui.filter=code==1?3:0;}
-                canvas.syncTargets();
+                if(code==5){ui.tab=0;ui.index=Math.max(0,first);}else if(ui.tab!=3){ui.tab=2;ui.filter=code==1?3:0;if(appState!=null){appState.setSelectedTab(2);appState.setLibraryFilter(code==1?3:0);}}
+                refreshUi();
                 notice("读取 "+results.size()+" 条，新增 "+(lib.songs.size()-start)+" 首"+(skipped>0?"，跳过 "+skipped+" 项":""));
             });
         });

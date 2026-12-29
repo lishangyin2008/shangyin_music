@@ -40,7 +40,8 @@ final class PerceptualPalette {
             wSum += chromaWeight;
         }
         if (wSum < 0.01) {
-            return new Swatch(Theme.AMBIENT[3], Theme.SILVER, Theme.COVER_GLOW[3]);
+            // 纯黑 / 黑白灰封面严格保持中性深炭灰与银白，严禁回退成紫色
+            return new Swatch(0xff0f1014, Theme.SILVER, 0xff2b2c33);
         }
         float hue = (float) Math.toDegrees(Math.atan2(sinSum, cosSum));
         if (hue < 0) hue += 360f;
