@@ -216,6 +216,12 @@ final class AndroidBrush extends Brush {
         paint(-1,0);p.setShader(ramp(x,y,w,h,a,b));
         cv.drawRoundRect(x,y,x+w,y+h,r,r,p);
     }
+    Bitmap avatarPhoto,backgroundPhoto;
+    @Override boolean profileArt(boolean cover,float x,float y,float w,float h,float r){
+        Bitmap image=cover?backgroundPhoto:avatarPhoto;
+        if(image==null)return false;
+        drawBitmap(image,x,y,w,h,r);return true;
+    }
     private void drawBitmap(Bitmap b,float x,float y,float w,float h,float r){
         float factor=Math.max(w/b.getWidth(),h/b.getHeight());
         matrix.setScale(factor,factor);

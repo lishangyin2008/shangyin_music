@@ -39,6 +39,7 @@ final class Studio {
     }
 
     final ArrayList<Hit> hits = new ArrayList<>();
+    final ProfilePage profile=new ProfilePage();
     final SettingsPage preferences=new SettingsPage();
     final Navigation navigation=new Navigation();
     final ArrayList<String> recentQueries=new ArrayList<>();
@@ -1183,7 +1184,8 @@ final class Studio {
 
         float foot = h - nav - 70;
         float wanted;
-        if(shelf.isPanel(name))wanted=shelf.panelHeight(name);
+        if(name.equals("profile"))wanted=478;
+        else if(shelf.isPanel(name))wanted=shelf.panelHeight(name);
         else if(collection.handles(name))wanted=h-top-44;
         else if (name.equals("sound")) wanted = 760;
         else if (quality) wanted = 514;
@@ -1208,7 +1210,7 @@ final class Studio {
         glass(0, y, w, h - y + 40, 28,frosted?0x66182132:0xde141721,frosted?0x9e0a0f1b:0xee0e1019,true);
         g.edgeDiag(.6f,y+.6f,w-1.2f,h-y+36,28,1.1f,0x68ffffff,0x0cffffff);
         g.fill(w / 2 - 18, y + 10, 36, 4, 2, 0x48ffffff);
-        String title = shelf.isPanel(name)?shelf.title(name):collection.handles(name)?collection.title(name):custom ? "更换首页卡片"
+        String title = name.equals("profile")?"个人主页":shelf.isPanel(name)?shelf.title(name):collection.handles(name)?collection.title(name):custom ? "更换首页卡片"
             : queue ? "播放队列"
             : name.equals("sound") ? "听感与输出" : quality ? "音质与菜单"
             : artist ? (activeArtist == null || activeArtist.name.isEmpty() ? "歌手主页" : activeArtist.name)
@@ -1231,7 +1233,8 @@ final class Studio {
         hit(w - 64, y + 22, 52, 48, "dismiss", "关闭");
         y += 80;
 
-        if(shelf.isPanel(name))shelf.panel(this,name,y,foot);
+        if(name.equals("profile"))profile.draw(this,y,foot);
+        else if(shelf.isPanel(name))shelf.panel(this,name,y,foot);
         else if(collection.handles(name))collection.draw(this,name,y,foot);
         else if(name.equals("sound"))audio.draw(this,y,foot);
         else if (onlineAction && pendingOnlineTrack != null) {

@@ -25,6 +25,7 @@ public final class Main extends Activity {
     Playback media;
     Library lib;
     FlowView canvas;
+    final ProfileEditor profileEditor=new ProfileEditor(this);
     Studio ui;
     FrameLayout root;
     EditText field;
@@ -74,6 +75,7 @@ public final class Main extends Activity {
             ui.folderId=media.rack.sp.getString("quickFolder","");
             BookmarkStore.load(media.rack.sp,ui.bookmarks);
             canvas=new FlowView(Main.this,ui);
+            profileEditor.load();
             syncAccountFlag();
             root.removeAllViews();root.addView(canvas);
             media.changed=()->{if(ui.tab==2&&ui.filter==4&&lastCacheRevision!=StreamCache.revision)rebuildOffline();main.removeCallbacks(tick);tick.run();};
@@ -978,6 +980,9 @@ public final class Main extends Activity {
             case "all":ui.navigation.filter(ui,0,true);break;
             case "input":input();break;
             case "accounts":if(!ui.sheet.equals("settings"))showSheet("");dialogs.accountsPrompt();break;
+            case "profile":showSheet("profile");break;
+            case "profileName":profileEditor.rename();break;
+            case "profileAvatar":case "profileCover":profileEditor.choose(key.equals("profileCover"));break;
             case "settings":syncPrefsToUi();ui.preferences.open();showSheet("settings");break;
             case "settingsSection":ui.preferences.select(ui,value);break;
             case "downloadQuality":case "downloadFormat":dialogs.downloadDefault(key.equals("downloadQuality"));break;
@@ -1376,6 +1381,9 @@ public final class Main extends Activity {
         Runnable r=()->receive(code,data);if(media==null)awaiting=r;else r.run();
     }
     void receive(int code,Intent intent){
+        if(code==ProfileEditor.AVATAR||code==ProfileEditor.COVER){
+            showSheet("profile");profileEditor.receive(code,intent.getData());return;
+        }
         if(code==12){
             Uri uri=intent.getData();
             if(uri==null||lyricSong<0||lyricSong>=lib.songs.size())return;

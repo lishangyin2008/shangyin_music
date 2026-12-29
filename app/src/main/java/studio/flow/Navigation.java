@@ -60,7 +60,8 @@ final class Navigation {
         if(main){
             u.wave(20,y,u.accent());
             u.left(Studio.BRAND,48,y,20.5f,true,Theme.TEXT_PRIMARY,u.w-174);
-        }else u.left(name,22,y,28,true,Theme.TEXT_PRIMARY,u.w-174);
+        }else if(u.tab==MINE)u.profile.header(u,y);
+        else u.left(name,22,y,28,true,Theme.TEXT_PRIMARY,u.w-174);
         if(u.tab==SEARCH||u.tab==DEVICES){
             action(u,u.w-38,y,X,"back","返回");
             return;
