@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 0.14.3 正式发布记录（合入 `dev/android-014`）
+
+- 已将 `origin/dev/android-014`（`e2f97d7`）快进合入 `main`，并采纳 `origin/ci/v0143-assemble`（`76ef534`）的 `app/build.gradle`、`AndroidManifest.xml`、`Studio.java` 三处版本号升级（`versionCode 32` / `versionName 0.14.3`），保持正式 `build.yml` 与 `tools/build.sh` 不变。
+- 使用云端任务 `52536539575`（`unsigned-143`）的 `unsigned.apk`（SHA-256 `496b24aacbcc1e04a88a67560507324ef9f957860e776429704e9a933aa65457`），经本机原正式证书执行 v3 签名，发布 `downloads/Flow-0.14.3.apk`（`8,848,537` B，`8.4 MiB`，SHA-256 `8dbfafb8e7ce9ad25028103042a6a18a669adfd2b90ef9f820bedf1dc852f0c7`）。
+- 后续仍需在真机复核：相册与云文件选图及异形图裁切、双平台大量歌单同步、高刷滚动与 `0.13.1 → 0.14.3` 真机覆盖升级体验；路线后续为 `0.14.4` 搜索改进与 `0.14.5` 转场回弹。
+
 ## 0.14.3-preview1 · 个人主页与资料库
 
 从 `dev/android-014` 的最新提交接续。构建源码 `c5d346b`，基于 0.14.2 预览交付 `2e41f9b`。[界面](ui/Profile-0143.jpg) · [测试任务](https://github.com/lishangyin2008/shangyin_music/actions/runs/52525270226)。正式主线仍为 0.13.1，不要用临时签名预览包作覆盖升级。

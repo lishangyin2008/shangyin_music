@@ -1,30 +1,24 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
-## [下载 0.14.3 预览版 · 独立安装](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/dev/android-014/downloads/ShangyinMusic-0.14.3-preview1.apk) · [文件页](downloads/ShangyinMusic-0.14.3-preview1.apk)
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.13.1.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.13.1.apk)
+## [下载安卓安装包 · Flow-0.14.3.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.14.3.apk)
 
-Android 9 及以上　·　8.4 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.13.1.apk)
-<!-- SHA-256 440bb0137a8e47b45b1a99694f3f4cf2d4194e7f11c050be19cc1a8d8dc79f9e -->
+Android 9 及以上　·　8.4 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.14.3.apk)
+<!-- SHA-256 8dbfafb8e7ce9ad25028103042a6a18a669adfd2b90ef9f820bedf1dc852f0c7 -->
 <!-- flow-apk:end -->
 
-### 0.14.3-preview1 · 个人主页与歌单管理
+**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0 或 0.13.1 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 32`）。
 
-[界面预览](docs/ui/Profile-0143.jpg) · [测试与交接](docs/HANDOFF.md) · [云端构建](https://github.com/lishangyin2008/shangyin_music/actions/runs/52525270226)
+### 0.14.3 · 三栏导航、唱片架 D、全屏分级设置与个人主页
 
-**保留原应用，直接安装「ShangyinMusic 预览」。** Android 9 起，8.4 MiB。独立包名 `studio.flow.music.preview0143`，临时签名。与正式版及早期预览版分开存储，账号、歌单和偏好不会自动带入。若有多个同名图标，可从设置里的「备份与关于」确认版本。
+[界面预览](docs/ui/Profile-0143.jpg) · [分级设置预览](docs/ui/Settings-0142.jpg) · [唱片架预览](docs/ui/Shelf-014-Android15.jpg) · [测试与交接](docs/HANDOFF.md)
 
-- 在「我的」点左上角头像，更换头像、昵称或主页背景。头像和背景居中裁切，点已有图片对应的编辑项可以恢复默认。资料只保存在本机，不随音乐平台同步，也不包含在曲库备份中。
-- 「我的」保留最近播放、队列、下载、工具箱四项快捷入口。「本地」在下方筛选栏，工具箱可打开听歌日历、设备与传输、平台账号、首页卡片。
-- 点「＋」添加音频、歌词或歌单。链接和两种 CSV 都在「导入歌单」内。点「歌单」筛选本机、网易云或 QQ 音乐，右侧可一起收起或展开当前平台的分组。
+- **个人主页（`ProfilePage` / `ProfileEditor`）**：在「我的」点左上角头像，可修改本机昵称（最多 20 字）、头像（缩至最长边 512 px）与主页背景（1280 px），支持恢复默认。仅存本机私有文件，不随平台账号同步、不写入曲库备份。
+- **精简「我的」与歌单管理**：保留「最近播放、播放队列、下载管理、工具箱」四项快捷入口（工具箱收纳听歌日历、设备与传输、平台账号、首页卡片）；「＋」整合添加入口与导入歌单（链接与网易云 / QQ CSV），支持按平台筛选并一键收起/展开分组。
+- **三栏主导航与唱片架 D（合入 `0.14.0`–`0.14.2`）**：底栏统一为 `首页` · `唱片架` · `我的`，全局搜索收至右上角（保留最近 6 条搜索历史与清空）；唱片架提供专辑黑胶、歌单 CD、每日磁带三视图及经典/陈列/平面模式记忆；全屏五分类嵌套设置页支持返回层级记忆与可编辑默认下载参数；输入法与底栏安全边界及各分类滚动位置均独立保留。
+- **测试基线**：`FlowTest` `1181` 项断言（含五种视口）及播放指标、交叉淡化、分段缓存、解析与 `V120Test` 全部通过。
 
-SHA-256 `f0d7539e22513e49cb16c01a9c99b17d870abf436d2455342df5101a279147c2`
-
-[上一版 0.14.2-preview1](downloads/ShangyinMusic-0.14.2-preview1.apk) · [分级设置预览](docs/ui/Settings-0142.jpg)
-
-### 正式版安装说明
-
-**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0 或 0.13.0 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 28`）。
+*历史独立预览包（`studio.flow.music.preview014*`，仅作留档）：[0.14.3-preview1](downloads/ShangyinMusic-0.14.3-preview1.apk) · [0.14.2-preview1](downloads/ShangyinMusic-0.14.2-preview1.apk) · [0.14.0-preview1](downloads/ShangyinMusic-0.14.0-preview1.apk)*
 
 ### 0.13.1 · 恢复 0.12.0 界面与播放逻辑
 
@@ -74,7 +68,7 @@ SHA-256 `f0d7539e22513e49cb16c01a9c99b17d870abf436d2455342df5101a279147c2`
 
 <img src="docs/ui/app-icon.png" width="72" align="left" alt="商隐音乐">
 
-**商隐音乐 0.12.0**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
+**商隐音乐 0.14.3**　把本机歌曲和可用的平台曲目收进同一份收藏。三栏导航、唱片架 D、全屏分级设置与本机个人主页。
 
 [查看 0.9.0 无声动效演示](docs/ui/motion.mp4)　·　[验收与性能](docs/QA.md)　·　[开发交接](docs/HANDOFF.md)　·　[路线图](docs/PLAN.md)　·　[同步记录](SYNC.md)
 

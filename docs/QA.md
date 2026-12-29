@@ -1,3 +1,21 @@
+# 0.14.3 正式版验收记录
+
+2026-12-29 · `versionCode 32` · `studio.flow.music` · Android 9 起 · 目标 API 35
+
+- **云端构建与回归（`ci/v0143-assemble`，Run `52536539575`）**：
+  - `PASS 1181 assertions including five viewports`
+  - `PASS PlaybackMetricsTest 136 checks`
+  - `PASS crossfade bounds and constant power, 0–12s`
+  - `SegmentCacheTest: 601 checks passed (synthetic byte streams)`
+  - `ResolverTest passed 32 checks including 200 rapid cancellations`
+  - `PASS V120Test 61 checks`
+- **正式签名与包校验**：`unsigned.apk`（`8,836,225` B）SHA-256 `496b24aacbcc1e04a88a67560507324ef9f957860e776429704e9a933aa65457` 核对一致；`apksigner.jar verify --verbose --print-certs` 通过（APK Signature Scheme v3 `true`，证书 `CN=ShangyinMusic, O=Shangyin Studio`，SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`）；ZIP CRC、`classes.dex`、`ZIP_STORED` 音频与资源字节一致、`AndroidManifest.xml`（`studio.flow.music` / `0.14.3`，无 `preview` 泄漏）全部通过。
+- **产物**：`downloads/Flow-0.14.3.apk`（`8,848,537` B / `8.4 MiB`，SHA-256 `8dbfafb8e7ce9ad25028103042a6a18a669adfd2b90ef9f820bedf1dc852f0c7`）。
+- **模拟器升级链与 Android 15 回归**：`tools/smoke-api28.sh` 覆盖 `0.8.0 → … → 0.12.0 → 0.13.0 → 0.13.1 → 0.14.3` 十二步签名升级链；`tools/smoke-glass.sh` 增加 `nexuslauncher` ANR 弹窗清理以防模拟器冷启动偶发抢焦。待本次推送 `main` 后核验三项 CI 结论。
+- **待真机与授权账号实测**：厂商相册与云文件选图及异形图裁切、双平台大量歌单同步、S23 Ultra 高刷滚动、蓝牙/USB DAC 路由与 `0.13.1 → 0.14.3` 真机覆盖升级。
+
+---
+
 # 0.12.0 正式版验收记录
 
 2026-12-29 · `versionCode 26` · `studio.flow.music` · Android 9 起 · 目标 API 35

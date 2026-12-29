@@ -17,8 +17,10 @@ mkdir -p out/glass
 adb shell wm size 824x1784
 adb shell wm density 320
 adb shell input keyevent 82
-# On cold boot the Google SDK setup task can still hold an ANR dialog above the launcher.
-adb shell am force-stop com.google.android.googlesdksetup
+# On cold boot the Google SDK setup task or launcher ANR can hold a dialog above the app.
+adb shell am force-stop com.google.android.googlesdksetup || true
+adb shell am force-stop com.google.android.apps.nexuslauncher || true
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
 adb install "$apk"
 mkdir -p out/verify
 javac -d out/verify tools/CheckGlass.java
@@ -30,11 +32,17 @@ capture(){
     test -s "out/glass/$1.png"
     adb shell pidof "$pkg"
 }
-for attempt in {1..12}; do
-    focus=$(adb shell dumpsys window windows | grep -m1 'mCurrentFocus=' || true)
+for attempt in {1..16}; do
+    focus=$(adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' | tr '\n' ' ' || true)
     if [[ "$focus" == *googlesdksetup* ]]; then
-        adb shell am force-stop com.google.android.googlesdksetup
-        adb shell am start -W -n "$pkg/studio.flow.Main"
+        adb shell am force-stop com.google.android.googlesdksetup || true
+        adb shell am start -W -n "$pkg/studio.flow.Main" || true
+    fi
+    if [[ "$focus" == *"Application Not Responding"* ]]; then
+        adb shell am force-stop com.google.android.apps.nexuslauncher || true
+        adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
+        adb shell input keyevent 66 || true
+        adb shell am start -W -n "$pkg/studio.flow.Main" || true
     fi
     capture home
     if java -Djava.awt.headless=true -cp out/verify CheckGlass out/glass ready; then break; fi

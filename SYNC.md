@@ -1,5 +1,13 @@
 # 商隐音乐同步记录
 
+## 2026-12-29 · 0.14.3 正式签名包（合入 `dev/android-014` + `ci/v0143-assemble`）
+
+基于 `origin/main`（`bd675ff`，`0.13.1`），fast-forward 合入 `origin/dev/android-014`（`e2f97d7`）并采纳 `origin/ci/v0143-assemble`（`76ef534`）的三处版本号变更（保留正式 `.github/workflows/build.yml` 与 `tools/build.sh`），升版至 `0.14.3`（`versionCode 32`）。使用 GPT 云端任务 `52536539575`（`unsigned-143`）生成的 `unsigned.apk`（`8,836,225` B，SHA-256 `496b24aacbcc1e04a88a67560507324ef9f957860e776429704e9a933aa65457`），经本机原正式证书（SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`，`CN=ShangyinMusic, O=Shangyin Studio`）使用 `apksigner.jar` 执行 APK Signature Scheme v3 签名发布。
+
+- 安装包：`downloads/Flow-0.14.3.apk`，`8,848,537` 字节（`8.4 MiB`），SHA-256 为 `8dbfafb8e7ce9ad25028103042a6a18a669adfd2b90ef9f820bedf1dc852f0c7`。
+- 校验：`FlowTest` `1181` 项断言及播放指标、交叉淡化、分段缓存、解析、`V120Test` 全部通过；`AndroidManifest.xml` 无 `preview` 泄漏，MP3 `ZIP_STORED` 与资源字节校验一致。
+- 升级链与 CI：`tools/smoke-api28.sh` 新增 `Flow-0.13.1.apk`（十二步升级链 `0.8.0 → 0.8.2 → 0.8.3 → 0.9.0 → 0.9.2 → 0.9.6 → 0.9.6.1 → 0.9.7 → 0.9.8 → 0.12.0 → 0.13.0 → 0.13.1 → 0.14.3`）；`tools/smoke-glass.sh` 补充 Android 15 模拟器 `nexuslauncher` ANR 弹窗清理。
+
 ## 0.14.3-preview1 · 交付
 
 - 开发分支 `dev/android-014`，源码 `c5d346b`。[独立安装包](downloads/ShangyinMusic-0.14.3-preview1.apk)，版本码 31，8,844,640 字节。SHA-256 `f0d7539e22513e49cb16c01a9c99b17d870abf436d2455342df5101a279147c2`。
