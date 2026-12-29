@@ -134,3 +134,7 @@ if [[ "$pkg" == studio.flow.music.preview01430 || "$pkg" == studio.flow.music.pr
     if [[ "$pkg" == studio.flow.music.preview01431 ]]; then bash tools/probe-playback.sh --dock35; fi
     bash tools/probe-playback.sh --export
 fi
+if [[ "$pkg" == studio.flow.music.preview01431 ]]; then
+    adb shell am force-stop "$pkg"
+    bash tools/probe-playback.sh --profile
+fi

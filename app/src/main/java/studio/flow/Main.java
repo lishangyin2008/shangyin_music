@@ -984,8 +984,10 @@ public final class Main extends Activity {
             case "back":handleBack();break;
             case "all":ui.navigation.filter(ui,0,true);break;
             case "input":input();break;
-            case "accounts":if(!ui.sheet.equals("settings")&&!ui.sheet.equals("tools"))showSheet("");dialogs.accountsPrompt();break;
+            case "accounts":if(!ui.sheet.equals("settings"))showSheet("");dialogs.accountsPrompt();break;
             case "profile":showSheet("profile");break;
+            case "profileNetease":dialogs.accountsPrompt(OnlineTrack.Platform.NETEASE);break;
+            case "profileQq":dialogs.accountsPrompt(OnlineTrack.Platform.QQ);break;
             case "profileName":profileEditor.rename();break;
             case "profileAvatar":case "profileCover":profileEditor.choose(key.equals("profileCover"));break;
             case "settings":syncPrefsToUi();ui.preferences.open();showSheet("settings");break;

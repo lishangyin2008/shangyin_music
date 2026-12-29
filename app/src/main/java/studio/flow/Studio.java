@@ -1201,7 +1201,7 @@ final class Studio {
         float wanted;
         String menuTitle=menus.title(name);
         if(menuTitle!=null)wanted=menus.height(this,name);
-        else if(name.equals("profile"))wanted=478;
+        else if(name.equals("profile"))wanted=ProfilePage.HEIGHT;
         else if(shelf.isPanel(name))wanted=shelf.panelHeight(name);
         else if(collection.handles(name))wanted=h-top-44;
         else if (name.equals("sound")) wanted = 760;

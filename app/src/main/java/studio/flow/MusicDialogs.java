@@ -34,7 +34,10 @@ final class MusicDialogs {
     }
 
     /** 账号与音源绑定管理弹窗（网易云 / QQ 音乐独立配置 + 验证 + 加密存储开关）。 */
-    void accountsPrompt(){
+    void accountsPrompt(){accountsPrompt(null);}
+    void accountsPrompt(OnlineTrack.Platform only){
+        boolean showN=only!=OnlineTrack.Platform.QQ,showQ=only!=OnlineTrack.Platform.NETEASE;
+        boolean localOnly=only!=null&&host.ui.globalSourceOrder==3;
         float d=host.getResources().getDisplayMetrics().density;
         AuthManager am=AuthManager.get(host);
         AuthManager.Session ns=am.session(OnlineTrack.Platform.NETEASE);
@@ -50,7 +53,7 @@ final class MusicDialogs {
         nTitle.setText("网易云音乐  ·  "+am.badge(OnlineTrack.Platform.NETEASE));
         nTitle.setTextSize(15);nTitle.setTextColor(Studio.WHITE);
         nTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        box.addView(nTitle);
+        if(showN)box.addView(nTitle);
 
         Button nWeb=new Button(host);
         nWeb.setText("扫码 / 手机号登录（推荐）");nWeb.setAllCaps(false);
@@ -58,11 +61,11 @@ final class MusicDialogs {
         nWeb.setTypeface(Typeface.DEFAULT_BOLD);
         LinearLayout.LayoutParams nwlp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,(int)(44*d));
         nwlp.topMargin=(int)(8*d);nwlp.bottomMargin=(int)(8*d);
-        box.addView(nWeb,nwlp);
+        if(showN)box.addView(nWeb,nwlp);
 
         TextView nHint=new TextView(host);
         nHint.setText("或手动粘贴 Cookie（备用）：");nHint.setTextSize(11.5f);nHint.setTextColor(Studio.SECOND);
-        box.addView(nHint);
+        if(showN)box.addView(nHint);
 
         LinearLayout nRow=new LinearLayout(host);nRow.setOrientation(LinearLayout.HORIZONTAL);
         EditText nInput=new EditText(host);nInput.setSingleLine(true);
@@ -73,26 +76,26 @@ final class MusicDialogs {
         Button nPaste=new Button(host);nPaste.setText("粘贴");nPaste.setAllCaps(false);nPaste.setTextColor(Studio.BLUE);nPaste.setBackgroundColor(0);
         nPaste.setOnClickListener(v->nInput.setText(readClipboard()));
         nRow.addView(nPaste);
-        box.addView(nRow);
+        if(showN)box.addView(nRow);
 
         LinearLayout nActions=new LinearLayout(host);nActions.setOrientation(LinearLayout.HORIZONTAL);
         Button nVerify=new Button(host);nVerify.setText("验证并保存");nVerify.setAllCaps(false);nVerify.setTextColor(Studio.BLUE);nVerify.setBackgroundColor(0);
         Button nClear=new Button(host);nClear.setText("解绑");nClear.setAllCaps(false);nClear.setTextColor(Studio.ROSE);nClear.setBackgroundColor(0);
         nActions.addView(nVerify);nActions.addView(nClear);
-        box.addView(nActions);
+        if(showN)box.addView(nActions);
 
         // 分隔线
         View div=new View(host);div.setBackgroundColor(0x28ffffff);
         LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,(int)Math.max(1,d));
         dlp.topMargin=(int)(10*d);dlp.bottomMargin=(int)(12*d);
-        box.addView(div,dlp);
+        if(only==null)box.addView(div,dlp);
 
         // QQ 音乐区块
         TextView qTitle=new TextView(host);
         qTitle.setText("QQ 音乐  ·  "+am.badge(OnlineTrack.Platform.QQ));
         qTitle.setTextSize(15);qTitle.setTextColor(Studio.WHITE);
         qTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        box.addView(qTitle);
+        if(showQ)box.addView(qTitle);
 
         Button qWeb=new Button(host);
         qWeb.setText("QQ / 微信扫码登录（推荐）");qWeb.setAllCaps(false);
@@ -100,11 +103,11 @@ final class MusicDialogs {
         qWeb.setTypeface(Typeface.DEFAULT_BOLD);
         LinearLayout.LayoutParams qwlp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,(int)(44*d));
         qwlp.topMargin=(int)(8*d);qwlp.bottomMargin=(int)(8*d);
-        box.addView(qWeb,qwlp);
+        if(showQ)box.addView(qWeb,qwlp);
 
         TextView qHint=new TextView(host);
         qHint.setText("或手动粘贴 Cookie（备用）：");qHint.setTextSize(11.5f);qHint.setTextColor(Studio.SECOND);
-        box.addView(qHint);
+        if(showQ)box.addView(qHint);
 
         LinearLayout qRow=new LinearLayout(host);qRow.setOrientation(LinearLayout.HORIZONTAL);
         EditText qInput=new EditText(host);qInput.setSingleLine(true);
@@ -115,28 +118,35 @@ final class MusicDialogs {
         Button qPaste=new Button(host);qPaste.setText("粘贴");qPaste.setAllCaps(false);qPaste.setTextColor(Studio.BLUE);qPaste.setBackgroundColor(0);
         qPaste.setOnClickListener(v->qInput.setText(readClipboard()));
         qRow.addView(qPaste);
-        box.addView(qRow);
+        if(showQ)box.addView(qRow);
 
         LinearLayout qActions=new LinearLayout(host);qActions.setOrientation(LinearLayout.HORIZONTAL);
         Button qSave=new Button(host);qSave.setText("保存绑定");qSave.setAllCaps(false);qSave.setTextColor(Studio.BLUE);qSave.setBackgroundColor(0);
         Button qClear=new Button(host);qClear.setText("解绑");qClear.setAllCaps(false);qClear.setTextColor(Studio.ROSE);qClear.setBackgroundColor(0);
         qActions.addView(qSave);qActions.addView(qClear);
-        box.addView(qActions);
+        if(showQ)box.addView(qActions);
 
         CheckBox remember=new CheckBox(host);
         remember.setText("使用系统 Keystore 加密记住本机（不勾选则仅存本次内存）");
         remember.setTextColor(Studio.WHITE);remember.setTextSize(12.5f);
-        remember.setChecked(ns.persisted||qs.persisted);
+        remember.setChecked((showN&&ns.persisted)||(showQ&&qs.persisted));
         remember.setPadding(0,(int)(8*d),0,0);
         box.addView(remember);
 
         TextView note=new TextView(host);
         note.setText("说明：扫码 / 手机号登录通过应用内官方网页完成，本机仅读取对应官方域名的登录 Cookie，绝不传给音频 CDN 或写入日志。QQ 音乐受平台授权限制，在线播放无直链时将自动切换至已匹配的网易云或本地音源。");
+        if(only!=null)note.setText("平台授权与本机头像、昵称、主页背景相互独立。");
+        if(localOnly){
+            note.setText("仅本地模式下可查看或解除绑定。要登录，请先在设置中更改音源顺序。");
+            for(View v:new View[]{nWeb,nInput,nPaste,nVerify,qWeb,qInput,qPaste,qSave,remember}){
+                v.setEnabled(false);v.setAlpha(.5f);
+            }
+        }
         note.setTextSize(11.5f);note.setTextColor(Studio.SECOND);note.setPadding(0,(int)(8*d),0,(int)(4*d));
         box.addView(note);
 
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(host)
-            .setTitle("账号与音源绑定").setView(scroll).setPositiveButton("完成",null).create();
+            .setTitle(only==null?"账号与音源绑定":showN?"管理网易云音乐":"管理 QQ 音乐").setView(scroll).setPositiveButton("完成",null).create();
 
         nWeb.setOnClickListener(v->{
             dialog.dismiss();

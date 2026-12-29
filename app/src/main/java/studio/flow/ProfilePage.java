@@ -3,8 +3,10 @@ package studio.flow;
 import static studio.flow.Icons.*;
 import static studio.flow.Theme.*;
 
-/** Local identity and listening summaries. No connection to provider accounts. */
+/** Local profile data stays separate from platform sign-in state. */
 final class ProfilePage {
+    private static final int CONTENT_HEIGHT=536;
+    static final int HEIGHT=CONTENT_HEIGHT+96;
     String nickname="";
     static String cleanName(String raw){
         String s=raw==null?"":raw.replaceAll("[\\p{Cc}\\p{Zl}\\p{Zp}]"," ").trim();
@@ -46,12 +48,12 @@ final class ProfilePage {
         portrait(u,20,y-21,42);
         u.left(name(),74,y-9,17,true,TEXT_PRIMARY,u.w-238);
         u.left("个人主页  ›",74,y+12,11,false,TEXT_SECONDARY,u.w-238);
-        u.hit(14,y-25,u.w-174,50,"profile","个人主页与编辑资料");
+        u.hit(14,y-25,u.w-174,50,"profile","个人主页、编辑资料与管理平台账号");
     }
     void draw(Studio u,float y,float foot){
         float b=u.w-40;
         u.upper=y;u.lower=u.h-foot-10;
-        u.sheetMax=Math.max(0,y+382-u.lower);
+        u.sheetMax=Math.max(0,y+CONTENT_HEIGHT-u.lower);
         u.g.save();u.g.clip(0,y,u.w,Math.max(1,u.lower-y),0);
         y-=Math.min(u.sheetScroll,u.sheetMax);
         sky(u,20,y,b,188,22);
@@ -69,8 +71,29 @@ final class ProfilePage {
         u.settingsRow(20,y,b,"昵称",nickname.isEmpty()?"未设置":nickname,"profileName",true,true);
         u.settingsRow(20,y+50,b,"头像","选择图片","profileAvatar",true,true);
         u.settingsRow(20,y+100,b,"主页背景","选择图片","profileCover",false,true);
-        u.center("仅保存在本机，不同步到音乐平台",u.w/2,y+172,11,false,TEXT_TERTIARY,b);
+        u.center("头像、昵称和背景仅保存在本机",u.w/2,y+171,11,false,TEXT_SECONDARY,b);
+        y+=205;
+        u.left("连接平台",24,y,15,true,TEXT_PRIMARY,b/2);
+        if(u.globalSourceOrder==3)u.right("仅本地模式",u.w-24,y,12,false,TEXT_SECONDARY,b/2);
+        y+=22;
+        u.glass(20,y,b,100,20,SURFACE_CARD,0x10141418);
+        platform(u,y,"网易云音乐","profileNetease",u.neteaseBound,true);
+        platform(u,y+50,"QQ 音乐","profileQq",u.qqBound,false);
         u.g.restore();u.upper=0;u.lower=u.h;
+    }
+    private void platform(Studio u,float y,String name,String key,boolean bound,boolean divider){
+        String status=bound?"已绑定":"未绑定";
+        float w=u.w,mid=y+25;
+        u.g.save();
+        float scale=u.pressFactor(key);
+        u.g.scale(scale,scale,w/2,mid);
+        u.left(name,36,mid,14.5f,false,TEXT_PRIMARY,w-172);
+        u.g.fill(w-106,mid-3,6,6,3,bound?SUCCESS:TEXT_TERTIARY);
+        u.right(status,w-52,mid,12.5f,false,bound?TEXT_PRIMARY:TEXT_SECONDARY,46);
+        u.icon(RIGHT,w-39,mid,13,1.9f,TEXT_TERTIARY);
+        u.g.restore();
+        if(divider)u.hairline(36,y+49.4f,w-72);
+        u.hit(20,y,w-40,50,key,name+"，"+status+"，管理账号");
     }
     private void stat(Studio u,float x,float y,String value,String label,float width){
         u.center(value,x,y,15,true,TEXT_PRIMARY,width-4);
