@@ -427,20 +427,24 @@ final class Library {
         }
         return res;
     }
+    final ShuffleHistory shuffle = new ShuffleHistory();
+    void setMode(int value, boolean started) {
+        if (mode == value) return;
+        mode = value;
+        shuffle.clear();
+        if (mode == 2 && started && queue.contains(current)) shuffle.started(now().uid);
+    }
     void setQueue(List<Integer> list){
         ArrayList<Integer> valid=new ArrayList<>();
         for(int id:list)if(id>=0&&id<songs.size()&&songs.get(id).playable())valid.add(id);
-        if(!valid.isEmpty()){queue.clear();queue.addAll(valid);queueVersion++;}
+        if(!valid.isEmpty()){queue.clear();queue.addAll(valid);queueVersion++;if(mode==2)shuffle.queueChanged(this);}
     }
     int adjacent(int dir){
         int size=queue.size();
         if(size==0)return current;
+        if(mode==2)return shuffle.choose(this,dir);
         int index=queue.indexOf(current);
         if(index<0)return queue.get(0);
-        if(mode==2&&size>1){
-            int step=1+(int)(Math.random()*(size-1));
-            return queue.get((index+step)%size);
-        }
         int next=((index+dir)%size+size)%size;
         return queue.get(next);
     }

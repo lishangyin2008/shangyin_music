@@ -1331,7 +1331,7 @@ public final class Main extends Activity {
             case "queue":case "custom":case "import":case "quality":showSheet(key);break;
             case "tier":closeLevel();media.changeQuality(value);break;
             case "mode":
-                lib.mode=(lib.mode+1)%3;media.store();if(media.ready&&!media.switching){media.handoff.cancel();media.handoff.preload();}
+                lib.setMode((lib.mode+1)%3,media.ready);media.store();if(media.ready&&!media.switching){media.handoff.cancel();media.handoff.preload();}
                 notice(new String[]{"列表循环","单曲循环","随机播放"}[lib.mode]);break;
             case "source":ui.source=value;ui.scroll=0;scheduleOnlineSearch();break;
             case "filter":if(value==4)rebuildOffline();ui.navigation.filter(ui,value,false);break;
@@ -1349,7 +1349,7 @@ public final class Main extends Activity {
             case "history":openQueue(value,lib.history);break;
             case "tile":openQueue(value,Arrays.asList(0,1,2,3));break;
             case "mix":
-                lib.setQueue(lib.shown("",0));lib.mode=2;media.next(1);canvas.animateTrackSwitch(1);break;
+                lib.setQueue(lib.shown("",0));lib.setMode(2,media.ready);media.next(1);canvas.animateTrackSwitch(1);break;
             case "toggle":media.toggle();break;
             case "next":media.next(1);canvas.animateTrackSwitch(1);break;
             case "prev":media.next(-1);canvas.animateTrackSwitch(-1);break;

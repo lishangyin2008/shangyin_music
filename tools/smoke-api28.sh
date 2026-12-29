@@ -22,6 +22,15 @@ capture(){
 identity(){
     adb shell dumpsys package "$pkg" | grep -E 'firstInstallTime=|userId=' | tr -d '\r'
 }
+# Exercise this branch in its own sandbox before the historical release checks.
+if [[ "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" ]]; then
+    source tools/preview-version.sh
+    bash tools/build.sh
+    bash tools/check-apk.sh
+    adb install out/android/Flow.apk
+    bash tools/probe-playback.sh
+    adb shell am force-stop "$preview_package"
+fi
 adb install downloads/Flow-0.8.0.apk
 launch
 before=$(identity)

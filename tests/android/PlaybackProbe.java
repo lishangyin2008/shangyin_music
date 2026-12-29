@@ -151,6 +151,32 @@ public final class PlaybackProbe extends Instrumentation {
                 state(0,true) && active()!=successor && active().getCurrentPosition()>200);
             main(() -> { invoke(playback,"pause",new Class<?>[0]); return null; });
             await("final pause", () -> state(0,false) && armed()==null);
+            // Enter through the same action as the player button. MediaSession
+            // transport controls drive both lock-screen and headset navigation.
+            main(() -> {
+                invoke(activity,"act",new Class<?>[]{String.class},"mode");
+                invoke(activity,"act",new Class<?>[]{String.class},"mode");
+                invoke(activity,"act",new Class<?>[]{String.class},"next");
+                return null;
+            });
+            await("shuffle from player", () -> (int)get(library,"mode")==2
+                    && (int)get(library,"current")!=0 && state((int)get(library,"current"),true));
+            int b = main(() -> (int)get(library,"current"));
+            android.media.session.MediaController.TransportControls controls =
+                    main(() -> ((MediaSession)get(playback,"session")).getController().getTransportControls());
+            controls.skipToNext();
+            await("session next", () -> (int)get(library,"current")!=b && state((int)get(library,"current"),true));
+            int c = main(() -> (int)get(library,"current"));
+            controls.skipToPrevious();
+            await("session previous to B", () -> state(b,true));
+            controls.skipToPrevious();
+            await("session previous to A", () -> state(0,true));
+            controls.skipToNext();
+            await("session forward to B", () -> state(b,true));
+            controls.skipToNext();
+            await("session forward to C", () -> state(c,true));
+            controls.pause();
+            await("shuffle pause", () -> state(c,false));
             result.putString("probe","FLOW_PROBE_PASS");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable failure) {

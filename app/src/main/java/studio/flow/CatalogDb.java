@@ -73,7 +73,8 @@ final class CatalogDb extends SQLiteOpenHelper {
             for(int id:l.dirty)rows.put(id,State.songJson(l.songs.get(id)).toString());
             Map<String,String> parts=new LinkedHashMap<>();
             parts.put("session",new JSONObject().put("current",l.current).put("resumeMs",l.resumeMs)
-                .put("count",l.songs.size()).put("mode",l.mode).put("prefer",l.prefer).toString());
+                .put("count",l.songs.size()).put("mode",l.mode).put("prefer",l.prefer)
+                .put("shuffle",new JSONArray(l.shuffle.snapshot())).put("shuffleCursor",l.shuffle.position()).toString());
             parts.put("history",new JSONArray(l.history).toString());
             if(savedQueue!=l.queueVersion||all)parts.put("queue",new JSONArray(l.queue).toString());
             if(structure||all){
