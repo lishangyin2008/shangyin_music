@@ -1,5 +1,13 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-29 · P1 两项验收完成（独立预览，未发布）
+
+- `feat/android-p0-1229-history-export` 基于 P0 `8c22abb`，应用改动见 [悬浮栏](https://github.com/lishangyin2008/shangyin_music/commit/009e11f7eabe33a73b24ede9cc65cfeaadb30c8e)、[个人主页](https://github.com/lishangyin2008/shangyin_music/commit/2a099233350c869c66960dc6c8e0fee1698bc723)。测试到 [2ea1aa8](https://github.com/lishangyin2008/shangyin_music/commit/2ea1aa880add9989c06f38ec3677e0006c99a7e1)，[Actions 构建、Android 9、Android 15 全部成功](https://github.com/lishangyin2008/shangyin_music/actions/runs/52578126278)。此条仅更新交接。
+- [构建](https://github.com/lishangyin2008/shangyin_music/actions/runs/52578126278/job/162687629257) 包含 1466 项断言、三主题与两种留白、模糊开关、末行与热区、P0 随机历史与合成导出等。另做本地 360 组滚动边界检查，覆盖资料库、搜索与设备页。
+- [API 28](https://github.com/lishangyin2008/shangyin_music/actions/runs/52578126278/job/162687629795) 与 [API 35](https://github.com/lishangyin2008/shangyin_music/actions/runs/52578126278/job/162687629909) 用内置封面切换，窗口采样按上缘、迷你栏、间隙、导航分别得到 RGB 绝对差均值 389/17/264/9 与 393/44/267/30。两者均验证末行、点“我的”和迷你栏。API 28 通过随机历史、媒体会话和冷启动。API 35 通过 AGSL、手势、导出取消重试及目录撤权。
+- API 35 点“我的”→ 头像 → 网易云音乐 / QQ 音乐，核对管理窗口及解绑入口隔离，关闭留在个人主页。合成头像、背景和昵称冷启动保留，复测仅本地模式。双平台等绑定组合由本地合成状态验证，未连接真实账号、执行登录、实际解绑或模拟网络中断。
+- `0.14.3-p1-preview1` 用独立包名和预览证书。未改 main、README 或正式包。待真机复核手势与三键、高刷和 Android 12 模糊降级。API 28 历史升级测试止于已发布的 0.14.3，尚无新正式版同签名升级与数据保留验证。没有授权正式签发环境和发布独占确认，不得将预览替作正式升级。本轮至此，未扩展其他 P1 或版本工作。
+
 ## 2026-12-29 · P1 模拟器复跑与个人主页探针
 
 - [2a09923 的 Actions](https://github.com/lishangyin2008/shangyin_music/actions/runs/52577186879) 构建、Android 9 通过。API 28 采样差值 389、17、264、9，API 35 为 393、44、267、30。两个系统的末行与触控检查通过，Android 15 的 AGSL、四组手势和导出通过。另在本地运行 360 组资料库、搜索、设备页滚动与触控检查。
