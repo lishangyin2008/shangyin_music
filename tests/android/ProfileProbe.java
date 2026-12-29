@@ -111,6 +111,80 @@ public final class ProfileProbe extends Instrumentation {
             });
         }
     }
+    private void expectPosition(Activity a,int pos)throws Exception{
+        waitFor(()->{
+            Object u=get(a,"ui"),s=get(u,"shelf");
+            if((boolean)get(u,"playing")||(boolean)get(u,"player")||!"".equals(get(u,"sheet")))
+                throw new AssertionError("locator opened a playlist or started playback");
+            for(Object hit:(java.util.List<?>)get(u,"hits"))
+                if(("shelfPick:"+pos).equals(get(hit,"key"))&&(int)get(s,"filter")==1)return true;
+            return false;
+        },"playlist "+pos);
+    }
+    private <T extends View>T child(View v,Class<T> kind){
+        if(kind.isInstance(v))return kind.cast(v);
+        if(v instanceof ViewGroup){
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++){
+                T result=child(g.getChildAt(i),kind);
+                if(result!=null)return result;
+            }
+        }
+        return null;
+    }
+    private void shelf(Activity a)throws Exception{
+        ui(()->{
+            Object lib=get(get(a,"ui"),"lib");
+            Method create=lib.getClass().getDeclaredMethod("createPlaylist",String.class);
+            create.setAccessible(true);
+            for(int i=150;i>=0;i--)create.invoke(lib,"Fixture-"+i+" · 合成歌单");
+            return true;
+        });
+        tap(a,"tab:1");tap(a,"section:1");tap(a,"shelfFilter");
+        waitFor(()->(float)get(get(a,"ui"),"sheetOpen")>.995f,"group sheet");
+        tap(a,"shelfGroup:1");
+        waitFor(()->(float)get(get(a,"ui"),"sheetOpen")<.01f,"close group sheet");
+        int n=ui(()->(int)get(get(get(a,"ui"),"shelf"),"count"));
+        if(n<151)throw new AssertionError("fixtures");
+        tap(a,"shelfLast");expectPosition(a,n-1);
+        tap(a,"shelfFirst");expectPosition(a,0);
+        float[] bar=ui(()->{
+            View canvas=(View)get(a,"canvas");int[] xy=new int[2];canvas.getLocationOnScreen(xy);
+            float scale=(float)get(canvas,"scale");
+            for(Object hit:(java.util.List<?>)get(get(a,"ui"),"hits"))
+                if("shelfSeek".equals(get(hit,"key")))return new float[]{
+                    xy[0]+scale*((float)get(hit,"x")+14),scale*((float)get(hit,"w")-28),
+                    xy[1]+scale*((float)get(hit,"y")+23)};
+            throw new AssertionError("missing rail");
+        });
+        long t=SystemClock.uptimeMillis();
+        for(int i=0;i<=12;i++){
+            int action=i==0?MotionEvent.ACTION_DOWN:i==12?MotionEvent.ACTION_UP:MotionEvent.ACTION_MOVE;
+            float fraction=i==12?.5f:Math.min(1,i*.1f);
+            MotionEvent e=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,bar[0]+fraction*bar[1],bar[2],0);
+            try{sendPointerSync(e);}finally{e.recycle();}
+            SystemClock.sleep(35);
+            if(i==10)expectPosition(a,0);
+        }
+        expectPosition(a,Math.round((n-1)*.5f));
+        tap(a,"shelfFind");
+        waitFor(()->visible("定位歌单")!=null,"locator dialog");
+        android.widget.ListView list=ui(()->{
+            View root=visible("定位歌单").getRootView();
+            child(root,android.widget.EditText.class).setText("fIxTuRe-137");
+            return child(root,android.widget.ListView.class);
+        });
+        waitFor(()->list.getCount()==1&&list.getHeight()>0&&list.getChildCount()==1,"single visible match");
+        ui(()->list.performItemClick(list.getChildAt(0),0,list.getItemIdAtPosition(0)));
+        waitFor(()->visible("定位歌单")==null,"close finder");
+        expectPosition(a,137);
+        tap(a,"shelfPick:137");
+        waitFor(()->"playlistView".equals(get(get(a,"ui"),"sheet"))
+            &&(float)get(get(a,"ui"),"sheetOpen")>.995f,"explicit open");
+        tap(a,"dismiss");
+        waitFor(()->(float)get(get(a,"ui"),"sheetOpen")<.01f,"return from playlist");
+        expectPosition(a,137);
+    }
     @Override public void onStart(){
         Bundle out=new Bundle();
         try{
@@ -120,6 +194,11 @@ public final class ProfileProbe extends Instrumentation {
             Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));
             waitFor(()->get(a,"canvas")!=null,"binding");
+            if(p1&&"shelf".equals(phase)){
+                shelf(a);
+                out.putString("shelf","151 fixtures, group, endpoints, drag, name, open and return");
+                out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);return;
+            }
             // Photo selection returns to the profile sheet, which covers the tabs.
             if(p1)openProfile(a);
             Object brush=ui(()->get(get(a,"canvas"),"brush"));
