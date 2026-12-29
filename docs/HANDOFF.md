@@ -1,5 +1,12 @@
 # 商隐音乐 Android 开发交接
 
+## 0.12.0 正式发布记录（含 0.9.9 / 0.10.0 / 0.10.1 / 0.12.0 与界面精简）
+
+- 基于 `origin/main`（`156b841`，`0.9.8`）在 `feat/v120-unified` 完成全部四阶段开发与视觉精简重构，升版 `versionCode 26` / `versionName 0.12.0`。
+- 经 `ci/v120-assemble`（Run `52455103912`）通过 `FlowTest` `1001` 项、`V120Test` `61` 项、`PlaybackMetricsTest` `136` 项、`SegmentCacheTest` `601` 项、`ResolverTest` `32` 项与交叉淡化测试后，本机使用 `apksigner.jar`（v3 签名）与原正式证书签发 `downloads/Flow-0.12.0.apk`（`8,811,673` B，SHA-256 `c6ccdfaa56af7f63653365e3c40183be6fcf47e1c1d6d5ee54f54c375cbedba2`）。
+- 主要模块：`TrackMatcher`（词组 + 326 字对港台繁简/新字体归一）、`Library`（`MergeRecord` 撤销合并 + 疑似待确认队列 + `copyForMigration`）、`Backup`（`schema 2` 兼容 `v1`，支持 `UID`、专辑收藏与听歌时长）、`PerceptualPalette`、`AndroidBrush.Lens33`（圆角 SDF 折射 + 微色散 + 双边高光）、`ArtistInfo`（跨平台歌手合并、介绍优先级可调、双平台曲目去重展示）、`Lyrics.parseTtml`、`AudioDsp`（RBJ 双二阶 + AutoEq `.txt` + Headroom + Crossfeed + 旁路）与 `Studio`/`SoundPanel` 布局去重。
+- 后续仍需在真机与授权账号中验证：双平台歌手检索/详情/简介接口实盘返回结构（网易云 `/api/v1/artist/{id}` 与 QQ `music.web_singer_info_svr`）、TTML 歌词实网加载、S23 Ultra 高刷下 SDF AGSL 着色器帧耗时与功耗、AutoEq 预设导入与实际听感、以及 `0.9.8` 遗留的冷热启动与蓝牙/USB DAC 对比测试。
+
 ## 0.9.8 正式发布记录（合入 G1 下载队列面板）
 
 - 基于 `origin/dev/android-098`（`f4e3b5b`）合并 `feat/gemini-android-098`（`ae64684`），升级 `versionCode 25` / `versionName 0.9.8`（并同步设置页版本文字与 `tools/smoke-api28.sh` 中 `Flow-0.9.7.apk` 升级链）。

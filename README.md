@@ -1,13 +1,21 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.9.8.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.9.8.apk)
+## [下载安卓安装包 · Flow-0.12.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.12.0.apk)
 
-Android 9 及以上　·　8.4 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.9.8.apk)
-<!-- SHA-256 96bcd60035472a7a050b7342097a7df7b6736d7a695ce92a1d45db0f874c8a43 -->
+Android 9 及以上　·　8.4 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.12.0.apk)
+<!-- SHA-256 c6ccdfaa56af7f63653365e3c40183be6fcf47e1c1d6d5ee54f54c375cbedba2 -->
 <!-- flow-apk:end -->
 
-**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1 或 0.9.7 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 25`）。
+**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7 或 0.9.8 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 26`）。
+
+### 0.12.0 · 统一曲库、歌手主页、DSP 音频处理与液态玻璃精简改版（含 0.9.9 / 0.10.0 / 0.10.1）
+
+- **0.9.9 统一曲库**：增强 `TrackMatcher` 港台繁简/词组/日本新字体归一（326 字对 + 词组表）；`Library` 新增 `MergeRecord` 撤销误合并（设置内「撤销最近合并」）、疑似匹配留待确认队列及迁移演练副本；`Backup` 升级为 `schema 2`（完整兼容 `v1`），支持 `UID` 精确识别、专辑收藏与听歌时长备份及幂等防重复导入。
+- **0.10.0 玻璃动效与布局精简**：新增 `PerceptualPalette` 感知色彩提取思路；升级 Android 13+ AGSL 圆角矩形 SDF 折射、微色散与双边缘高光着色器；精简重复入口（资料库顶栏改为 2 钮、唱片架与听歌日历收敛至歌单页顶部快捷栏、设置页改为克制玻璃分段胶囊并去除重复的「减少动态效果」「我的专辑」「听歌日历」行）。
+- **0.10.1 歌手搜索、跨平台融合主页与 TTML 逐字歌词**：搜索同步检索网易云与 QQ 歌手并在结果页展示「歌手」入口（歌曲菜单亦支持「查看歌手」）；歌手主页合并双平台曲目去重展示、保留双源自动换源，歌手介绍按「有哪家显示哪家，双平台都有则按设置优先级（网易云优先 / QQ 优先）」呈现并注明来源；`Lyrics` 新增安全纯 Java TTML 逐字与翻译歌词解析。
+- **0.12.0 音频 DSP 与 AutoEq**：新增 `AudioDsp`（RBJ 双二阶 Peak / LowShelf / HighShelf 幅频响应与 EqualizerAPO `.txt` AutoEq 预设解析）；「听感与输出」重构为顶部链路状态 + 一键旁路、防削波增益余量（Headroom）、交叉馈送（0–100%）、导入/清除 AutoEq 与 0–12 秒交叉淡化（未实测设备不宣称 bit-perfect）。
+- **测试基线**：`FlowTest` `1001` 项断言、`V120Test` `61` 项、`PlaybackMetricsTest` `136` 项、`SegmentCacheTest` `601` 项、`ResolverTest` `32` 项与交叉淡化边界测试全部通过。
 
 ### 0.9.8 · 播放引擎升级与下载任务队列重构
 
@@ -45,7 +53,7 @@ Android 9 及以上　·　8.4 MiB　·　正式签名版　·　[打开文件�
 
 <img src="docs/ui/app-icon.png" width="72" align="left" alt="商隐音乐">
 
-**商隐音乐 0.9.8**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
+**商隐音乐 0.12.0**　把本机歌曲和可用的平台曲目收进同一份收藏。点一句歌词就能从那里听，横过手机可以同时看封面和歌词。
 
 [查看 0.9.0 无声动效演示](docs/ui/motion.mp4)　·　[验收与性能](docs/QA.md)　·　[开发交接](docs/HANDOFF.md)　·　[路线图](docs/PLAN.md)　·　[同步记录](SYNC.md)
 

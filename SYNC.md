@@ -1,5 +1,14 @@
 # 商隐音乐同步记录
 
+## 2026-12-29 · 0.12.0 正式签名包（合入 0.9.9 / 0.10.0 / 0.10.1 / 0.12.0 与布局精简）
+
+基于 `origin/main`（`156b841`，`0.9.8`），在 `feat/v120-unified` 完成 `0.9.9` 统一曲库、`0.10.0` 液态玻璃 SDF 与布局精简、`0.10.1` 跨平台歌手融合与 TTML 歌词、`0.12.0` RBJ 双二阶 DSP 与 AutoEq 预设，升版至 `0.12.0`（`versionCode 26`）。由云端任务 `52455103912`（`ci/v120-assemble`，`ec3a85e`）通过全部测试并生成 `unsigned.apk`（SHA-256 `45e61bf02222346774cd3bfacb6cd0f9f1ee01d4a1dd39597faaa03f199d9524`），经本机原正式证书（SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`，`CN=ShangyinMusic, O=Shangyin Studio`）使用 `apksigner.jar` 执行 APK Signature Scheme v3 签名发布。
+
+- 版本：`0.12.0`（`versionCode 26`），包名 `studio.flow.music`，最低 Android 9，目标 API 35，保留 `downloads/Flow-0.9.8.apk` 等全部历史正式包。
+- 安装包：`downloads/Flow-0.12.0.apk`，`8,811,673` 字节（`8.4 MiB`），SHA-256 为 `c6ccdfaa56af7f63653365e3c40183be6fcf47e1c1d6d5ee54f54c375cbedba2`。
+- 升级链：已更新 `tools/smoke-api28.sh`，纳入 `Flow-0.9.8.apk`（九步链 `0.8.0 → 0.8.2 → 0.8.3 → 0.9.0 → 0.9.2 → 0.9.6 → 0.9.6.1 → 0.9.7 → 0.9.8 → 0.12.0`），并同步更新设置页 `动效与玻璃` 与歌单页 `听歌日历` 点击坐标。
+- 测试基线与待真机复核项见 [测试报告](docs/QA.md) 与 [Android 交接](docs/HANDOFF.md)。
+
 ## 2026-12-29 · 0.9.8 正式签名包（合入 Codex `dev/android-098` + Gemini G1）
 
 基于 Codex 未发布的 `origin/dev/android-098`（`f4e3b5b`）与 Gemini 完成的 G1 任务分支 `origin/feat/gemini-android-098`（`ae64684`），在 `feat/v098-release` 合并并升版至 `0.9.8`（`versionCode 25`）。由云端构建任务 `52447906579`（`ci/android-098-assemble`，`05ba98a`）完成测试并生成 `unsigned.apk`（SHA-256 `2ddd7e8b78e85b889080c7a7424051b2c77474753ad10bbd8b16793dc60c3cc7`），经本机原正式发布证书（SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`，`CN=ShangyinMusic, O=Shangyin Studio`）使用 `apksigner.jar` 执行 APK Signature Scheme v3 签名后发布。

@@ -1,3 +1,20 @@
+# 0.12.0 正式版验收记录
+
+2026-12-29 · `versionCode 26` · `studio.flow.music` · Android 9 起 · 目标 API 35
+
+- **桌面回归与组装 CI（`ci/v120-assemble`，Run `52455103912`）**：
+  - `PASS 1001 assertions including five viewports`（覆盖新版精简设置页、歌手融合页、`SoundPanel` 旁路/余量/交叉馈送控件与五种视口）
+  - `PASS V120Test 61 checks`（词组/港台繁简/新字体归一含 `倫→伦`、撤销误合并与疑似匹配队列、`copyForMigration` 副本隔离、歌手合并与单/双边介绍优先级与曲目去重、TTML 逐字与翻译与畸形防护、RBJ Biquad Peak/LowShelf/HighShelf 幅频响应精度、AutoEq `.txt` 解析、旁路/余量/交叉馈送边界、`PerceptualPalette` 明度约束）
+  - `PASS PlaybackMetricsTest 136 checks`
+  - `PASS crossfade bounds and constant power, 0–12s`
+  - `SegmentCacheTest: 601 checks passed (synthetic byte streams)`
+  - `ResolverTest passed 32 checks including 200 rapid cancellations`
+- **视觉截图逐页审查**：已拉取并审查新版 `home`、`library`、`playlists`、`search`、`settings`、`sound`、`downloads`、`playing` 共 8 页渲染图，确认无重叠裁切、设置页玻璃分段胶囊与歌单页「我的专辑 / 听歌日历」快捷栏排版清爽，并修正了「听歌日历」标准日历图标。
+- **正式签名与包校验**：`unsigned.apk` SHA-256 `45e61bf02222346774cd3bfacb6cd0f9f1ee01d4a1dd39597faaa03f199d9524` 核对一致；`apksigner.jar verify` 通过（APK Signature Scheme v3 `true`，证书 SHA-256 等于 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`）；ZIP CRC、`classes.dex`、`ZIP_STORED` 音频与字节一致、二进制 `AndroidManifest.xml`（`studio.flow.music` / `0.12.0`，无 `preview` 泄漏）全部通过。
+- **待真机与授权账号实测**：双平台歌手检索/详情/简介接口实网响应、TTML 歌词实网源、S23 Ultra 高刷下 SDF AGSL 着色器帧耗时与功耗、AutoEq 预设文件选择与听感、蓝牙/USB DAC 交叉淡化与热插拔、以及 `0.9.8` vs `0.12.0` 30 次冷热启动基准。
+
+---
+
 # 0.9.8 正式版验收记录
 
 2026-12-29 · `versionCode 25` · `studio.flow.music` · Android 9 起 · 目标 API 35
