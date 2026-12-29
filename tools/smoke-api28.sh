@@ -110,12 +110,18 @@ sleep 3
 adb shell input tap 374 54
 sleep 3
 capture settings
-adb shell input tap 155 402
+adb shell input tap 155 241
 sleep 2
 capture motionEditor
 adb shell input keyevent 4
 sleep 1
-adb shell input tap 155 295
+adb shell input keyevent 4
+sleep 1
+adb shell input tap 252 805
+sleep 2
+adb shell input tap 206 112
+sleep 2
+adb shell input tap 301 175
 sleep 3
 capture calendar
 adb shell pidof "$pkg"
