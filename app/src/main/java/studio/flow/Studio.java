@@ -133,6 +133,12 @@ final class Studio {
         return progress>=.5f;
     }
     float keyboardHeight;
+    // The list stops and accepts taps above the dock. Its artwork continues behind it.
+    private boolean drawingPage;
+    float paintEnd(){
+        if(!drawingPage)return lower;
+        return tab==Navigation.SEARCH&&keyboardHeight>0?h-keyboardHeight:h;
+    }
     float contentBottom(){return Navigation.listEnd(mini,h,tab==Navigation.SEARCH?keyboardHeight:0);}
     float bgMix = 1f, ambientPhase = 0f;
     float toastAlpha = -1f;
@@ -293,16 +299,16 @@ final class Studio {
                 g.scale(bgScale, bgScale, w / 2, h / 2);
             }
             lower=contentBottom();
+            drawingPage=true;
             if (tab == 0) home();
             else if (tab == 3) devices();
             else if(tab==Navigation.SHELF)shelf.draw(this);
             else browse();
+            drawingPage=false;
             g.restore();
             lower=h;
-            if(lens){
-                g.gradient(0,mini-24,w,h-mini+24,0,0x1009090b,0xf509090b);
-                g.endDock();
-            }
+            if(lens)g.endDock();
+            if(h>nav+62)g.gradient(0,nav+62,w,h-nav-62,0,0x0008090c,0xb008090c);
             dock(foot, 1 - ramp(0,.22f,pOpen), closeRecoil);
             if(pOpen>0)g.fill(0,0,w,h,0,Spring.withAlpha(Theme.BG_VOID,.36f*pOpen));
         }
@@ -389,7 +395,7 @@ final class Studio {
         coverW = w - 76;
         coverH = Math.min(coverW * 1.03f, Math.max(246, (mini - deckY) * .548f));
         float t = deckY - scroll + overscrollY;
-        g.save(); upper = top + 60; g.clip(0, upper, w, contentBottom() - upper, 0);
+        g.save(); upper = top + 60; g.clip(0, upper, w, paintEnd() - upper, 0);
         int n = lib.deck.size();
         float pos = resolvedDeckPos(n);
         int base = (int) Math.floor(pos);
@@ -505,6 +511,11 @@ final class Studio {
     void dock(float foot, float miniAlpha) {
         dock(foot, miniAlpha, 0f);
     }
+    private void dockGlass(float y,float height,float radius){
+        // Tint the two lenses only. Without blur, obscure sharp text behind our labels.
+        g.fill(14,y,w-28,height,radius,lens?0x600c1320:0xd9111723);
+        glass(14,y,w-28,height,radius,Theme.SURFACE_GLASS_TOP,Theme.SURFACE_GLASS_BOT,true);
+    }
     void dock(float foot, float miniAlpha, float closeRecoil) {
         Song s = lib.now();
         int acc = accent();
@@ -520,7 +531,7 @@ final class Studio {
             if (Math.abs(bounceY) > 0.05f) g.translate(0, bounceY);
             if (Math.abs(fullScale - 1f) > 0.002f) g.scale(fullScale, fullScale, w / 2, y);
             // 准确嵌套圆角：外圆角 26 = 内封面圆角 18 + 内边距 8
-            glass(14, mini, w - 28, 60, 26, Theme.SURFACE_GLASS_TOP, Theme.SURFACE_GLASS_BOT, true);
+            dockGlass(mini,60,26);
 
             float cleanSlide = Math.abs(trackSlide) < 0.005f ? 0f : trackSlide;
             float slidePx = cleanSlide * 92f;
@@ -530,7 +541,7 @@ final class Studio {
             g.translate(slidePx, 0);
             if(rawPlayer()<=0)g.art(s.art, 22, y - 22, 44, 44, 18);
             left(s.name, 78, y - 9, 14.5f, true, Theme.TEXT_PRIMARY, w - 210);
-            left(s.artist, 78, y + 11, 11.5f, false, Theme.TEXT_SECONDARY, w - 210);
+            left(s.artist, 78, y + 11, 11.5f, false, 0xffd9dce6, w - 210);
             if (slideAlpha < 0.98f) g.restore();
             g.restore();
 
@@ -556,7 +567,7 @@ final class Studio {
         }
 
         // 更通透液态玻璃底栏（外圆角 31 = 内胶囊圆角 26 + 边距 5）
-        glass(14, nav, w - 28, 62, 31, Theme.SURFACE_GLASS_TOP, Theme.SURFACE_GLASS_BOT, true);
+        dockGlass(nav,62,31);
         float span = Navigation.span(w);
         float pillPos = resolvedTabPill();
         float speed=sound.reduceMotion?0:Spring.clamp(tabStretch,-14,14);
@@ -567,14 +578,14 @@ final class Studio {
         float r=Math.min(w-17,px+span+4*lift+stretch*.5f-speed*.38f);
         float py=nav+5-3*lift+stretch*.06f,ph=52+4*lift-stretch*.12f;
         g.save();g.clip(l,py,r-l,ph,ph/2);
-        g.gradientDiag(l,py,r-l,ph,ph/2,Spring.withAlpha(acc,.17f+lift*.16f),0x07ffffff);
-        g.glow((l+r)/2+speed*2,py-5,span*.66f,Spring.withAlpha(0xffffffff,.14f+.26f*lift));
+        g.gradientDiag(l,py,r-l,ph,ph/2,Spring.withAlpha(acc,.12f+lift*.12f),0x07ffffff);
+        g.glow((l+r)/2+speed*2,py-5,span*.66f,Spring.withAlpha(0xffffffff,.06f+.14f*lift));
         g.restore();
         liquidCapsule(l,py,r-l,ph,ph/2);
         for (int i = 0; i < Navigation.COUNT; i++) {
             float x = Navigation.INSET + span * (i + .5f);
             float activeAmt = Math.max(0f, 1f - Math.abs(pillPos - i));
-            int c = Spring.lerpColor(Theme.TEXT_TERTIARY, activeAmt > 0.5f ? acc : Theme.TEXT_PRIMARY, activeAmt);
+            int c = Spring.lerpColor(0xffd9dce6, Spring.lerpColor(acc,Theme.TEXT_PRIMARY,.42f), activeAmt);
             float ps = pressFactor(NAV_KEYS[i])*(1+lift*activeAmt*.085f);
             g.save(); g.scale(ps, ps, x, nav + 31);
             String symbol = NAV_ICONS[i];
@@ -590,7 +601,7 @@ final class Studio {
     }
     void row(int id, float y, String kind, boolean option, boolean divider) {
         float a = 22;
-        if (y > lower || y + 66 < upper) return;
+        if (y > paintEnd() || y + 66 < upper) return;
         Song s = lib.songs.get(id);
         boolean cur = id == lib.current && playing;
         String key = kind + ":" + id;
@@ -627,7 +638,7 @@ final class Studio {
     }
 
     void onlineRow(OnlineTrack t, String key, float y, boolean divider) {
-        if (y > lower || y + 66 < upper || t == null) return;
+        if (y > paintEnd() || y + 66 < upper || t == null) return;
         float sc = pressFactor(key);
         boolean isN = (t.origins & Library.NETEASE) != 0;
         g.save();
@@ -922,13 +933,13 @@ final class Studio {
         maxScroll=Math.max(0,y+total+16-mini);
         scroll=Math.min(scroll,maxScroll);
         float curY=y-scroll+overscrollY;
-        upper=y;g.save();g.clip(0,y,w,Math.max(1,contentBottom()-y),0);
+        upper=y;g.save();g.clip(0,y,w,Math.max(1,paintEnd()-y),0);
         for(int group:GROUP_ORDER){
             float height=groupHeight(group);
             if(height==0)continue;
             float header=curY;
             curY+=height;
-            if(curY<=upper||header>=contentBottom())continue;
+            if(curY<=upper||header>=paintEnd())continue;
             int count=groupCount(group);
             boolean open=expanded(group);
             boolean action=group==0||group==1||group==3;
@@ -954,10 +965,10 @@ final class Studio {
                 continue;
             }
             // Keep canvas coordinates bounded even for thousands of rows.
-            float start=Math.max(upper-24,base), end=Math.min(contentBottom()+24,base+count*64f);
+            float start=Math.max(upper-24,base), end=Math.min(paintEnd()+24,base+count*64f);
             if(end<=start)continue;
             glass(20,start,w-40,end-start,20,Theme.SURFACE_CARD,0x0c141418,false);
-            for(int i=Math.max(0,(int)((upper-base)/64));i<count&&base+i*64<contentBottom();i++){
+            for(int i=Math.max(0,(int)((upper-base)/64));i<count&&base+i*64<paintEnd();i++){
                 float rowY=base+i*64f;
                 if(group==0){
                     Playlist p = lib.playlists.get(i);
@@ -1011,7 +1022,7 @@ final class Studio {
             if(query.trim().isEmpty()){
                 int rows=(recentQueries.size()+1)/2, recent=Math.min(5,lib.history.size());
                 maxScroll=Math.max(0,y+(rows==0?0:42+rows*46)+(recent==0?0:30+recent*66)-lower+20);
-                upper=y-14;g.save();g.clip(0,upper,w,Math.max(1,lower-upper),0);
+                upper=y-14;g.save();g.clip(0,upper,w,Math.max(1,paintEnd()-upper),0);
                 scroll=Math.min(scroll,maxScroll);
                 float pos=y+8-scroll+overscrollY;
                 if(rows>0){
@@ -1044,7 +1055,7 @@ final class Studio {
             ArrayList<OnlineTrack> online = filteredOnline();
             ArrayList<ArtistInfo> artists = filteredArtists();
             if(!online.isEmpty()){folderBar(y,false);y+=54;}
-            upper = y; g.save(); g.clip(0, y, w, Math.max(1, contentBottom() - y), 0);
+            upper = y; g.save(); g.clip(0, y, w, Math.max(1, paintEnd() - y), 0);
             float artistBlockH = artists.isEmpty() ? 0f : 92f;
             float totalH = artistBlockH + localIds.size() * 66f + (online.isEmpty() ? 0f : 30f + online.size() * 66f);
             maxScroll = Math.max(0, totalH + y - lower + 18);
@@ -1072,7 +1083,7 @@ final class Studio {
                 }
                 curY += 66;
             }
-            for(int i=Math.max(0,(int)((upper-curY)/66));i<localIds.size() && curY+i*66<lower;i++)
+            for(int i=Math.max(0,(int)((upper-curY)/66));i<localIds.size() && curY+i*66<paintEnd();i++)
                 row(localIds.get(i),curY+i*66,"row",false,i<localIds.size()-1);
             curY+=localIds.size()*66;
             if (!online.isEmpty()) {
@@ -1110,12 +1121,12 @@ final class Studio {
         }
 
         ArrayList<Integer> ids = browseItems();
-        upper = y; g.save(); g.clip(0, y, w, Math.max(1, contentBottom() - y), 0);
+        upper = y; g.save(); g.clip(0, y, w, Math.max(1, paintEnd() - y), 0);
         maxScroll = Math.max(0, 66 * ids.size() + y - lower + 18);
         scroll = Math.min(scroll, maxScroll);
         float base = y - scroll + overscrollY;
         int begin = Math.max(0, (int) ((y - base) / 66));
-        for (int k = begin; k < ids.size() && base + k * 66 < contentBottom(); k++) row(ids.get(k), base + k * 66, "row", false, k < ids.size() - 1);
+        for (int k = begin; k < ids.size() && base + k * 66 < paintEnd(); k++) row(ids.get(k), base + k * 66, "row", false, k < ids.size() - 1);
         if (ids.isEmpty()) {
             center("这里还没有歌曲", w / 2, y + 64, 17, true, Theme.TEXT_PRIMARY, w - 50);
             center(filter==4?"播放页点「…」选择下载缓存":filter == 1 ? "点爱心把喜欢的歌收在一起" : "点右上角 ＋ 添加音频、歌单或歌词", w / 2, y + 98, 13, false, Theme.TEXT_TERTIARY, w - 35);
@@ -1127,7 +1138,7 @@ final class Studio {
     void devices() {
         header("设备", false);
         float y = top + 74 - scroll + overscrollY;
-        upper = top + 60; g.save(); g.clip(0, upper, w, contentBottom() - upper, 0);
+        upper = top + 60; g.save(); g.clip(0, upper, w, paintEnd() - upper, 0);
         ArrayList<Integer> items = browseItems();
         int acc = accent();
 
@@ -1157,7 +1168,7 @@ final class Studio {
             y += 30;
             button(20, y, w - 40, "导出设置  ·  " + selected.size() + " 首", "transfer", !selected.isEmpty());
             y += 58;
-            for(int i=Math.max(0,(int)((upper-y)/66));i<items.size()&&y+i*66<lower;i++)
+            for(int i=Math.max(0,(int)((upper-y)/66));i<items.size()&&y+i*66<paintEnd();i++)
                 row(items.get(i),y+i*66,"select",true,i<items.size()-1);
             y+=items.size()*66;
         }

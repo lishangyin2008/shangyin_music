@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run after installing the independent preview on a disposable API 28 emulator.
+# Run after installing the independent preview on a disposable API 28 or 35 emulator.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source tools/preview-version.sh
@@ -14,7 +14,10 @@ export STORE_PASS="${FLOW_STORE_PASS:-android}" KEY_PASS="${FLOW_KEY_PASS:-andro
 testClass=PlaybackProbe
 sdkLevel=28
 output=out/api28
-if [[ "${1:-}" == --export ]]; then
+if [[ "${1:-}" == --dock28 || "${1:-}" == --dock35 ]]; then
+  testClass=DockProbe
+  if [[ "$1" == --dock35 ]]; then sdkLevel=35; output=out/glass; fi
+elif [[ "${1:-}" == --export ]]; then
   testClass=ExportProbe
   sdkLevel=35
   output=out/glass
@@ -54,7 +57,11 @@ run_probe(){
     grep -F 'INSTRUMENTATION_RESULT: probe=FLOW_PROBE_PASS' "$output/$2.txt"
     grep -F 'INSTRUMENTATION_CODE: -1' "$output/$2.txt"
 }
-if [[ "$testClass" == ExportProbe ]]; then
+if [[ "$testClass" == DockProbe ]]; then
+    adb shell am force-stop "$preview_package"
+    run_probe dock dock
+    adb shell am force-stop "$preview_package"
+elif [[ "$testClass" == ExportProbe ]]; then
     adb shell mkdir -p /sdcard/Music/P0Output
     run_probe export local-export
 elif [[ "$testClass" == ProfileProbe ]]; then

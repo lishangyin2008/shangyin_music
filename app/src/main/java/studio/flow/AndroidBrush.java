@@ -87,7 +87,8 @@ final class AndroidBrush extends Brush {
             "c.b=src.eval(uv+ray*1.25).b;"+
             "float topLight=pow(max(0.0,dot(n,float2(-0.45,-0.89))),3.0)*smoothstep(-8.0,0.0,d);"+
             "float botRim=pow(max(0.0,dot(n,float2(0.45,0.89))),4.0)*smoothstep(-6.0,0.0,d);"+
-            "half3 tint=min(c.rgb,half3(0.40));"+
+            "half luma=dot(c.rgb,half3(0.2126,0.7152,0.0722));"+
+            "half3 tint=c.rgb/(1.0+0.75*luma*luma);"+
             "return half4(tint+half3(topLight*0.18+botRim*0.09),1.0);}";
         static RenderEffect create(float w,RenderEffect blur){
             RuntimeShader shader=new RuntimeShader(LENS);

@@ -1,5 +1,12 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-29 · P1 ① 迷你播放栏与导航（独立预览，未发布）
+
+- 从 `8c22abb` 接续，保留两个 P0。预览包 `studio.flow.music.preview01431`、`0.14.3-p1-preview1`、code 32，独立于正式版与 P0 预览。未修改正式安装包、版本或 README。
+- 页面绘制延伸到悬浮栏背后，列表触控和滚动终点仍在栏上方，弹层和输入法保留自身裁剪。移除采样前的整块黑渐变，仅在两条圆角内压暗。Android 12+ 沿用局部模糊，13+ 用保色亮度压缩配合折射，旧系统或关闭模糊时加强文字衬底。
+- 本地通过五尺寸 1186 项断言及播放、缓存、随机、导出等回归。新增三主题、两种底部留白、有无模糊的色块差异、热区、末行和输入法检查。SDK 35 预览和模拟器探针编译、签名与 APK 检查通过。
+- 已接入 API 28/35 预览测试，使用内置封面在内存比较边缘、两条栏及间隙，再点“我的”和迷你播放栏。远端结果待回读。未验 API 31、真机两种系统导航及高刷新率。下一步仅做个人主页平台入口。
+
 ## 2026-12-29 · 两项 P0 已通过独立预览回归，正式版仍为 0.14.3（32）
 
 基线 main `4f7026e`，开发分支 `feat/android-p0-1229-history-export`。下方各检查点的待测状态以本段为准。[随机历史 0126afd](https://github.com/lishangyin2008/shangyin_music/commit/0126afd) → [常驻添加和选曲 202acc2](https://github.com/lishangyin2008/shangyin_music/commit/202acc2) → [文件写入 ae177bb](https://github.com/lishangyin2008/shangyin_music/commit/ae177bb) → [导出向导 e76fb2d](https://github.com/lishangyin2008/shangyin_music/commit/e76fb2d) → [进度和恢复 4ccea60](https://github.com/lishangyin2008/shangyin_music/commit/4ccea60)。每笔提交已对照本地源码树并回读。

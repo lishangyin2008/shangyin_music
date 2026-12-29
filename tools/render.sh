@@ -18,5 +18,6 @@ java -ea -cp out/check studio.flow.ResolverTest
 java -ea -cp out/check studio.flow.V120Test
 java -ea -cp out/check studio.flow.ShuffleTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.ExportPlanTest
+java -ea -Djava.awt.headless=true -cp out/check studio.flow.DockTest
 java -ea -cp "out/check:app/libs/jump3r-1.0.5.jar" studio.flow.ExportBatchTest
 java -Djava.awt.headless=true -cp "out/check:app/libs/jump3r-1.0.5.jar" studio.flow.Preview "$@"

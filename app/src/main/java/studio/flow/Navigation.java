@@ -23,7 +23,7 @@ final class Navigation {
         u.scroll=reset?0:libraryPositions[next];
         u.overscrollY=0;
     }
-    // Exclude both the floating dock and the IME from list drawing and targets.
+    // Keep the final row and active targets above both the floating dock and the IME.
     static float listEnd(float mini,float height,float ime){
         return Math.min(mini,height-ime)-8;
     }

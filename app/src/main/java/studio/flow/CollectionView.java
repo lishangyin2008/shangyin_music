@@ -86,7 +86,7 @@ final class CollectionView {
         return y+size+78;
     }
     void banner(Studio u,float y){
-        if(y>u.contentBottom()||y+55<u.upper)return;
+        if(y-14>u.paintEnd()||y+55<u.upper)return;
         update(u);float w=u.w;
         u.glass(20,y-14,w-40,68,22,0x2058c2af,0x10195446);
         u.left("今日听歌",36,y+5,11.5f,true,TEXT_SECONDARY,118);
@@ -245,7 +245,7 @@ final class CollectionView {
         u.maxScroll=Math.max(0,y+height-bottom);
         u.scroll=Math.min(u.maxScroll,u.scroll);
         u.upper=y-8;u.lower=bottom;
-        u.g.save();u.g.clip(0,u.upper,u.w,Math.max(1,bottom-u.upper),0);
+        u.g.save();u.g.clip(0,u.upper,u.w,Math.max(1,u.paintEnd()-u.upper),0);
         records(u,y-u.scroll+u.overscrollY,height);
         u.g.restore();u.upper=0;u.lower=u.mini;
     }
@@ -294,7 +294,7 @@ final class CollectionView {
         }else{
             u.center(count>1?"左右滑动浏览专辑，点封面抽出唱片":"点封面抽出唱片",w/2,controls+16,12,false,TEXT_TERTIARY,w-44);
             float stripTop=controls+42;
-            if(count>1&&stripTop<u.lower){
+            if(count>1&&stripTop<u.paintEnd()){
                 int visible=Math.min(count,(int)((w-40)/48));
                 int start=Math.min(count-visible,Math.max(0,center-visible/2));
                 float x=(w-visible*48)/2;
@@ -313,13 +313,13 @@ final class CollectionView {
         }
         float rows=controls+58;
         if(tracks.isEmpty())u.center("资料库中还没有可播放的曲目",w/2,rows+24,13,false,TEXT_SECONDARY,w-70);
-        float start=Math.max(rows,u.upper),end=Math.min(u.lower,rows+tracks.size()*48);
+        float start=Math.max(rows,u.upper),end=Math.min(u.paintEnd(),rows+tracks.size()*48);
         if(start>=end)return;
         g.saveAlpha(0,start,w,end-start,Studio.ramp(.5f,1,amount));
         g.translate(0,12*(1-amount));
         for(int j=Math.max(0,(int)((u.upper-rows)/48));j<tracks.size();j++){
             float line=rows+j*48;
-            if(line>=u.lower)break;
+            if(line>=u.paintEnd())break;
             int songId=tracks.get(j);Song t=u.lib.songs.get(songId);
             int color=songId==u.lib.current?u.accent():TEXT_PRIMARY;
             g.fill(26,line,w-52,.65f,0,0x22ffffff);

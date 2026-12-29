@@ -30,7 +30,7 @@ public final class Preview extends Brush {
     private int stripWidth,stripY;
     @Override boolean beginDock(float w,float h,float mini){
         stripWidth=Math.round(w);stripY=Math.round(mini)-12;
-        return surface!=null&&stripY>0;
+        return dockBlur>0&&surface!=null&&stripY>0;
     }
     @Override void endDock(){
         int w=stripWidth,y=stripY;
@@ -45,6 +45,7 @@ public final class Preview extends Brush {
         d.drawImage(down,0,0,w,160,null);d.dispose();
         BufferedImage layer=new BufferedImage(w,160,BufferedImage.TYPE_INT_ARGB);
         for(int j=12;j<145;j++){
+            if(j>=72&&j<83)continue;
             float r=j<77?26:31,vy=j-(j<77?Math.max(38,Math.min(j,46)):114);
             for(int i=14;i<w-14;i++){
                 float vx=i-Math.max(14+r,Math.min(i,w-14-r));

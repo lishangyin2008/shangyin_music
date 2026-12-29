@@ -150,7 +150,7 @@ final class ShelfPage {
             return;
         }
         u.upper=y-6;u.lower=u.mini-8;
-        u.g.save();u.g.clip(0,u.upper,w,Math.max(1,u.lower-u.upper),0);
+        u.g.save();u.g.clip(0,u.upper,w,Math.max(1,u.paintEnd()-u.upper),0);
         if(mode()==2)grid(u,n,y);
         else display(u,n,y);
         u.g.restore();u.upper=0;u.lower=u.mini;
@@ -162,7 +162,7 @@ final class ShelfPage {
         float start=y-u.scroll+u.overscrollY;
         for(int i=(int)(u.scroll/step)*cols;i<n;i++){
             float x=20+(i%cols)*cell,t=start+(i/cols)*step;
-            if(t>=u.lower)break;
+            if(t>=u.paintEnd())break;
             art(u,i,x,t,a);
             String label=name(u,i);
             u.left(label,x,t+a+17,12,false,i==selection[category]?GOLD:INK,a);
@@ -259,7 +259,7 @@ final class ShelfPage {
         u.maxScroll=Math.max(0,y+h+100+daily.size()*66-u.mini+24);
         u.scroll=Math.min(u.scroll,u.maxScroll);
         u.upper=y-14;
-        Brush g=u.g;g.save();g.clip(0,u.upper,u.w,Math.max(1,u.lower-u.upper),0);
+        Brush g=u.g;g.save();g.clip(0,u.upper,u.w,Math.max(1,u.paintEnd()-u.upper),0);
         y-=u.scroll-u.overscrollY;
         if(y+h>u.upper){
             g.gradientDiag(30,y,w,h,12,0xff424d5b,0xff17202d);
@@ -285,7 +285,7 @@ final class ShelfPage {
             u.hit(u.w-116,y-22,104,44,"dailySong:"+daily.get(0),"播放全部");
         }
         y+=28;
-        for(int id:daily){if(y>=u.mini)break;u.row(id,y,"dailySong",false);y+=66;}
+        for(int id:daily){if(y>=u.paintEnd())break;u.row(id,y,"dailySong",false);y+=66;}
         g.restore();u.upper=0;
     }
     boolean isPanel(String name){return name.equals("shelfTools")||name.equals("shelfMode")||name.equals("shelfFilter");}
