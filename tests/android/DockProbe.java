@@ -5,6 +5,11 @@ import android.app.Instrumentation;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.PixelCopy;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
@@ -19,7 +24,12 @@ public final class DockProbe extends Instrumentation {
     private Object studio;
     private View canvas;
     private float scale,mini,nav;
-    private final int[] origin=new int[2];
+    private final int[] origin=new int[2],windowOrigin=new int[2];
+    private boolean hasRow(int art,float top)throws Exception{
+        for(Object hit:(List<?>)get(studio,"hits"))
+            if(("history:"+art).equals(get(hit,"key"))&&Math.abs((float)get(hit,"y")-top)<1)return true;
+        return false;
+    }
 
     @Override public void onCreate(Bundle args){super.onCreate(args);start();}
     private static Field field(Object o,String name)throws Exception{
@@ -43,19 +53,40 @@ public final class DockProbe extends Instrumentation {
             history.clear();history.addAll(Collections.nCopies(9,art));
             canvas.invalidate();return true;
         });
-        await("scrollable home",()->(float)get(studio,"maxScroll")>200);
+        // Wait for the history layout rather than a previous frame's scroll range.
+        await("scrollable home",()->(float)get(studio,"maxScroll")>200
+            &&(float)get(studio,"mini")>0&&((List<?>)get(get(studio,"lib"),"history")).size()==9);
         ui(()->{
             field(studio,"scroll").setFloat(studio,(float)get(studio,"maxScroll")-186);
             canvas.getLocationOnScreen(origin);
+            canvas.getLocationInWindow(windowOrigin);
             scale=(float)get(canvas,"scale");mini=(float)get(studio,"mini");nav=(float)get(studio,"nav");
             canvas.invalidate();return true;
         });
-        SystemClock.sleep(900);
+        await("position history "+art,()->{
+            if(hasRow(art,mini-24))return true;
+            field(studio,"scroll").setFloat(studio,(float)get(studio,"maxScroll")-186);
+            canvas.invalidate();return false;
+        });
+        SystemClock.sleep(350);
+    }
+    // PixelCopy uses the app's window coordinates even on a resized AVD display.
+    private Bitmap sample(Activity a)throws Exception{
+        CompletableFuture<Integer> result=new CompletableFuture<>();
+        Bitmap image=ui(()->{
+            View decor=a.getWindow().getDecorView();
+            Bitmap b=Bitmap.createBitmap(decor.getWidth(),decor.getHeight(),Bitmap.Config.ARGB_8888);
+            PixelCopy.request(a.getWindow(),b,result::complete,new Handler(Looper.getMainLooper()));
+            return b;
+        });
+        int status=result.get(10,TimeUnit.SECONDS);
+        if(status!=PixelCopy.SUCCESS)throw new AssertionError("window copy "+status);
+        return image;
     }
     private int delta(Bitmap a,Bitmap b,float y,int height){
         int total=0;
         for(int i=36;i<60;i++)for(int j=0;j<height;j++){
-            int x=origin[0]+Math.round(i*scale),row=origin[1]+Math.round((y+j)*scale);
+            int x=windowOrigin[0]+Math.round(i*scale),row=windowOrigin[1]+Math.round((y+j)*scale);
             int p=a.getPixel(x,row),q=b.getPixel(x,row);
             for(int k=0;k<24;k+=8)total+=Math.abs(((p>>k)&255)-((q>>k)&255));
         }
@@ -80,11 +111,12 @@ public final class DockProbe extends Instrumentation {
             await("ready",()->(canvas=(View)get(a,"canvas"))!=null&&canvas.hasWindowFocus()
                 &&(studio=get(a,"ui"))!=null&&(float)get(studio,"mini")>0);
             history(1);
-            Bitmap first=getUiAutomation().takeScreenshot();
+            Bitmap first=sample(a);
             history(2);
-            Bitmap second=getUiAutomation().takeScreenshot();
+            Bitmap second=sample(a);
             int edge=delta(first,second,mini-6,5),player=delta(first,second,mini+3,5);
             int gap=delta(first,second,mini+62,6),tabs=delta(first,second,nav+11,15);
+            out.putString("window",first.getWidth()+"x"+first.getHeight()+" scale="+scale+" mini="+mini+" nav="+nav);
             first.recycle();second.recycle();
             out.putString("delta","edge="+edge+" mini="+player+" gap="+gap+" nav="+tabs);
             if(edge<24||player<5||gap<24||tabs<5)throw new AssertionError("missing history under dock");
