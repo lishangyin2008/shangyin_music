@@ -307,15 +307,72 @@ public final class ProfileProbe extends Instrumentation {
         waitFor(()->(boolean)get(u,"playing")&&(int)get(lib,"current")==0,"local play from search");
         result.putString("search","offline, Chinese IME, clear, history, sources, categories, detail, shelf return, local play");
     }
+    private int sample(Activity a,Handler handler)throws Exception{
+        Bitmap frame=Bitmap.createBitmap(80,160,Bitmap.Config.ARGB_8888);
+        java.util.concurrent.ArrayBlockingQueue<Integer> done=new java.util.concurrent.ArrayBlockingQueue<>(1);
+        PixelCopy.request(a.getWindow(),frame,code->done.offer(code),handler);
+        Integer code=done.poll(3,TimeUnit.SECONDS);
+        if(code==null||code!=PixelCopy.SUCCESS)throw new AssertionError("PixelCopy "+code);
+        int lit=0;
+        for(int y=9;y<150;y++)for(int x=4;x<76;x++){
+            int c=frame.getPixel(x,y);
+            if(Color.red(c)+Color.green(c)+Color.blue(c)>135)lit++;
+        }
+        frame.recycle();
+        if(lit<30)throw new AssertionError("dark player sample "+lit);
+        return lit;
+    }
+    private void travel(Activity a,Bundle result)throws Exception{
+        Object u=ui(()->get(a,"ui")),lib=ui(()->get(u,"lib"));
+        int original=ui(()->(int)get(lib,"current"));
+        HandlerThread thread=new HandlerThread("preview-frames");thread.start();
+        Handler worker=new Handler(thread.getLooper());
+        java.util.List<Long> samples=new java.util.concurrent.CopyOnWriteArrayList<>();
+        Window.OnFrameMetricsAvailableListener listener=(w,frame,missed)->{
+            long nanos=frame.getMetric(FrameMetrics.TOTAL_DURATION);
+            if(nanos>0)samples.add(nanos);
+        };
+        ui(()->{a.getWindow().addOnFrameMetricsAvailableListener(listener,worker);return true;});
+        int minLit=Integer.MAX_VALUE;
+        try{
+            for(int round=0;round<3;round++){
+                tap(a,"full");
+                if(round==1){
+                    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+                }else{
+                    for(int i=0;i<5;i++)minLit=Math.min(minLit,sample(a,worker));
+                    waitFor(()->(float)get(u,"playerOpen")==1f,"expanded");
+                    tap(a,"back");
+                }
+                for(int i=0;i<5;i++)minLit=Math.min(minLit,sample(a,worker));
+                waitFor(()->!(boolean)get(u,"player")&&(float)get(u,"playerOpen")==0,"collapsed");
+            }
+            if(ui(()->(int)get(lib,"current")!=original||!"".equals(get(u,"sheet"))))
+                throw new AssertionError("transport changed during travel");
+        }finally{
+            ui(()->{a.getWindow().removeOnFrameMetricsAvailableListener(listener);return true;});
+            thread.quitSafely();
+        }
+        java.util.List<Long> sorted=new java.util.ArrayList<>(samples);
+        java.util.Collections.sort(sorted);
+        int n=sorted.size();
+        if(n<6)throw new AssertionError("insufficient frame metrics "+n);
+        result.putString("motion","3 cycles including early back, min lit "+minLit+"/10152 (25 samples), "+
+            n+" window frames, median "+sorted.get(n/2)/1000000+"ms p95 "+sorted.get((n-1)*95/100)/1000000+"ms");
+    }
     @Override public void onStart(){
         Bundle out=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
-            boolean p1=pkg.equals("studio.flow.music.preview0144");
+            boolean p1=pkg.equals("studio.flow.music.preview0145");
             if(!p1&&!pkg.equals("studio.flow.music.preview0143"))throw new AssertionError(pkg);
             Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));
             waitFor(()->get(a,"canvas")!=null,"binding");
+            if(p1&&"motion".equals(phase)){
+                travel(a,out);
+                out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);return;
+            }
             if(p1&&"search".equals(phase)){
                 search(a,out);
                 out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);return;

@@ -22,5 +22,6 @@ java -ea -Djava.awt.headless=true -cp out/check studio.flow.DockTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.ShelfSeekTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.DailyMixTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.SearchTest
+java -ea -Djava.awt.headless=true -cp out/check studio.flow.PlayerReturnTest
 java -ea -cp "out/check:app/libs/jump3r-1.0.5.jar" studio.flow.ExportBatchTest
 java -Djava.awt.headless=true -cp "out/check:app/libs/jump3r-1.0.5.jar" studio.flow.Preview "$@"

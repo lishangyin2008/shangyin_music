@@ -104,12 +104,19 @@ final class Spring {
             if (elapsed >= travel - .000001f) { snap(target); return false; }
             float t = elapsed / travel, inv = 1 - t;
             float q = t*t*(3 - 2*t) + initialSlope*t*inv*inv;
+            // Ease into a tap more gently. A closing panel still has a small downward
+            // speed when the dock takes over. Preserve the measured release slope.
+            float dq=inv*(6*t+initialSlope*(1-3*t));
+            float ease=.55f*(1-initialSlope/2.6f);
+            float landing=target==0?.13f:0;
+            q-=ease*t*t*inv*inv*(1-2*t)+landing*t*t*inv;
+            dq-=2*ease*t*inv*(1-5*t*inv)+landing*t*(2-3*t);
             // Shape the ease without overshooting or changing endpoint velocities.
             float bend=style==null?0:(1-style.damping())*3;
             float slope=1+2*bend*q*(1-q)*(1-2*q);
             q+=bend*q*q*(1-q)*(1-q);
             value = lerp(origin, target, q);
-            velocity = slope * (target - origin) * inv * (6*t + initialSlope*(1 - 3*t)) / travel;
+            velocity = slope * (target - origin) * dq / travel;
             return true;
         }
         float dragCoefficient=style==null?damping:damping*style.damping();

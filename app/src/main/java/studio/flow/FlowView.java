@@ -277,6 +277,7 @@ final class FlowView extends View {
                 setOrientation(ui.player?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
             active|=sheetSpring.step(dt,ui.sheetFx);
         }
+        active|=ui.scene.landing.advance(playerSpring.value,ui.player,holdDismiss,dt,ui.playerFx,ui.sound.reduceMotion);
         if(!holdTrack){
             active|=trackSlideSpring.step(dt,ui.playerFx);
         }

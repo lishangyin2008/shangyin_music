@@ -4,6 +4,30 @@ import static studio.flow.Icons.*;
 
 /** Portrait transport, cover and lyric transition share one coordinate system. */
 final class PlayerScene {
+    /** A separate 150 ms settling motion keeps progress and the input layer at zero. */
+    static final class Landing {
+        float value;
+        private float peak,elapsed=1,amplitude;
+        boolean advance(float progress,boolean opening,boolean dragging,float dt,MotionStyle style,boolean reduce){
+            if(reduce){value=peak=0;elapsed=1;return false;}
+            peak=Math.max(peak,progress);
+            if(progress>0||opening||dragging){
+                elapsed=1;value=0;
+                return false;
+            }
+            if(peak>0){
+                amplitude=(.026f+.026f*style.values[1]/100f)*Studio.ramp(.06f,.58f,peak);
+                peak=elapsed=0;
+            }
+            if(elapsed>=1||amplitude==0){value=0;return false;}
+            elapsed=Math.min(1,elapsed+dt*style.speed()/.15f);
+            float t=elapsed,r=1-t;
+            // One small compression, then a much smaller lift with zero final slope.
+            value=-amplitude*10*t*r*r*(1-1.7f*t);
+            return elapsed<1;
+        }
+    }
+    final Landing landing=new Landing();
     private final Studio u;
     PlayerScene(Studio studio){u=studio;}
     // One artwork pass for both in-flight and resting frames. Change the

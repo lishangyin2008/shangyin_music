@@ -280,16 +280,13 @@ final class Studio {
         frosted=!sName.equals("settings")&&sOpen>.03f&&!sName.isEmpty()&&g.beginBackdrop(w,h);
         float pRaw = rawPlayer();
         float pOpen = Spring.clamp(pRaw, 0f, 1f);
-        float closeRecoil = pRaw < 0f ? Math.max(-0.08f, pRaw) : 0f;
+        float closeRecoil = sound.reduceMotion?0:pRaw<0?Math.max(-.08f,pRaw):scene.landing.value;
         lens=!frosted&&w<=h&&pOpen<1&&g.beginDock(w,h,mini);
+        // Keep a painted base on the frame where the dock render node drops out.
         if(pOpen<1){
-        g.gradient(0, 0, w, h, 0, Spring.lerpColor(Theme.BG_VOID, bgTop, 0.80f), Theme.BG_VOID);
-        if (tab == 0) {
-            g.glow(w * .24f, top + 120, w * .92f, Spring.withAlpha(bgGlow, 0.20f));
-        }
-
-        }
-
+            g.gradient(0,0,w,h,0,Spring.lerpColor(Theme.BG_VOID,bgTop,.80f),Theme.BG_VOID);
+            if(tab==0)g.glow(w*.24f,top+120,w*.92f,Spring.withAlpha(bgGlow,.20f));
+        }else if(w<=h)g.fill(0,0,w,h,0,blendedSky(tone));
 
         if (pOpen < 1 && w<=h) {
             float bgScale = 1f - Math.min(0.03f, pOpen * 0.03f);
@@ -376,6 +373,8 @@ final class Studio {
         }
         g.restore();
         scene.artwork(s,p,swell);
+        // Fading controls do not yet line up with their final hit boxes.
+        if(p<.94f)hits.clear();
     }
 
     private boolean downloadRunningHint() {
