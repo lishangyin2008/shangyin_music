@@ -1,5 +1,14 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · 搜索与播放页验收（独立预览，未发布）
+
+- 分支 feat/android-p0-1229-history-export，基线 2d86c2b。依次完成 [搜索历史及去重](https://github.com/lishangyin2008/shangyin_music/commit/3a878a805a19940b9e8bed57781ef2154324ff63)、[分类与筛选](https://github.com/lishangyin2008/shangyin_music/commit/a25b9946a0d517fc4e835aed4c551d62349f2296)、[开合与迷你栏回弹](https://github.com/lishangyin2008/shangyin_music/commit/4a8bdf55f3e175257b7704e2ae3f4af560162853)。本提交仅更新交接。
+- [搜索 Actions](https://github.com/lishangyin2008/shangyin_music/actions/runs/52629813807) 与 [转场 Actions](https://github.com/lishangyin2008/shangyin_music/actions/runs/52630750283) 各三项通过。[最终构建](https://github.com/lishangyin2008/shangyin_music/actions/runs/52630750283/job/162868217644) 通过 1471 项断言及搜索 15000 首、五档键盘视口、转场、随机、导出、定位和每日列表专项。另在本地用内存合成响应测 200 次事先取消、双源途中取消和单源异常，未连接真实平台。
+- [Android 15](https://github.com/lishangyin2008/shangyin_music/actions/runs/52630750283/job/162868217122) 从唱片架右上角进入，使用输入连接提交中文，验证离线、连续换词、清空、历史、音源、歌手和专辑详情、已有歌单、返回及本地播放。AGSL 与四组手势、导出、个人页、151 个合成歌单和每日列表回归均通过。
+- 同一模拟器三次开合含一次提前返回，25 次 PixelCopy 采样每次至少 5879/10152 个亮点，未见全黑采样。SwiftShader 环境含取样的 88 个窗口帧耗时中位数 350ms、P95 678ms，帧耗时高，不能据此判断真机流畅。模拟器曾在转场探针开始前两次报告无效 ColorBuffer，未见该阶段应用崩溃。需真机同机录屏、单独测不取样时的帧耗时、高刷反向手势、第三方输入法、首次大库检索和授权在线结果。未声称完全排除闪黑。
+- [Android 9](https://github.com/lishangyin2008/shangyin_music/actions/runs/52630750283/job/162868217883) 预览播放、重启、随机、底栏及历史正式包升级至 0.14.3 收藏保留与第二首播放通过。两份本地独立预览分别为 0.14.4-preview1（SHA-256 0b529dbbe5ac8011475dd17a676b7485255cd93514a9621b797e7d88986f7e5b）、0.14.5-preview1（含搜索，SHA-256 f81263ff0e20d0e21b52207f7ee888faf96174cd6c3d03fa97789e1a6db757bb）。CI 临时签名的文件与本地预览字节不同。
+- 未动 main、正式包、正式版本或 README。缺安全签发环境，未验证新正式包的原签名、原包名、递增版本码、从 0.14.3 覆盖升级保留数据及独占发布。未进入 0.15。
+
 ## 2026-12-30 · 0.14.5 播放页 ① 开合衔接与回弹（预览）
 
 - 接续 [a25b994 搜索](https://github.com/lishangyin2008/shangyin_music/commit/a25b9946a0d517fc4e835aed4c551d62349f2296)。15000 首合成曲目在开发机首次建索引查询约 145ms，随后 500 次交替关键词结果全部正确，P50 0.63ms、P95 4.03ms。未在真机复现该耗时。
