@@ -90,7 +90,7 @@ final class AudioDownloads {
                     running.remove(s.uid);
                     boolean ok=ticket.ready;
                     queue.update(id,ok?DownloadQueue.DONE:DownloadQueue.FAILED,ok?100:0,ok?"已缓存":result);
-                    if(ok){CoverLoader.requestSongCover(s);host.prefetchLyrics(s);}
+                    if(ok){CoverLoader.requestSongCover(s);host.prefetchLyrics(s);host.queueChanged();}
                     prefs.saveQueue();host.refresh();
                     host.tip(ok?"已缓存「"+s.name+"」":result);
                 });

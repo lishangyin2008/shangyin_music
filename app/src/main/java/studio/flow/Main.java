@@ -120,8 +120,8 @@ public final class Main extends Activity {
         ui.accountActive=nb||qb;
         syncPrefsToUi();
         long syncKey=am.accountRevision();
+        if(media!=null)media.accountChanged(syncKey);
         if(media!=null&&!media.offline()&&syncKey!=lastExtSyncKey){
-            if(lastExtSyncKey>=0)media.accountChanged();
             lastExtSyncKey=syncKey;
             invalidateOnline();
             ui.extPlaylistStatus="";
@@ -287,7 +287,7 @@ public final class Main extends Activity {
             extending=true;
             main.postDelayed(()->{extending=false;if(queueOrigin!=null)extendQueue(queueOrigin);},12);
         }else if(assembled.contains(lib.current)){
-            lib.setQueue(assembled);queueRevision=lib.queueVersion;
+            lib.setQueue(assembled);queueRevision=lib.queueVersion;media.queueChanged();
             if(inFlight!=p||finished.contains(p))media.store();
             media.refresh();
         }
@@ -847,7 +847,7 @@ public final class Main extends Activity {
                         if(media.downloads.busy(selected)){notice("请先暂停缓存任务");return;}
                         media.maintenance.execute(()->{
                             boolean removed=StreamCache.remove(selected);
-                            main.post(()->{if(!isDestroyed()&&media!=null){rebuildOffline();syncPrefsToUi();notice(removed?"已移除离线音频":"离线音频未移除");}});
+                            main.post(()->{if(!isDestroyed()&&media!=null){rebuildOffline();media.queueChanged();syncPrefsToUi();notice(removed?"已移除离线音频":"离线音频未移除");}});
                         });
                     }).create());break;
             }
@@ -956,7 +956,8 @@ public final class Main extends Activity {
                     int sIdx=lib.addOnline(ui.pendingOnlineTrack);
                     if(sIdx>=0){
                         lib.songs.get(sIdx).preferredSource=value;lib.mark(sIdx);
-                        if(lib.current==sIdx&&media.ready)media.changeQuality(lib.prefer);
+                        if(lib.current==sIdx&&(media.ready||media.requested))media.changeQuality(lib.prefer);
+                        else media.queueChanged();
                         media.store();
                         notice("此曲优先音源已设："+(value==0?"自动":value==Library.LOCAL?"本地":value==Library.NETEASE?"网易云":"QQ 音乐"));
                     }

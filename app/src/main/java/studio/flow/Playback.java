@@ -32,7 +32,16 @@ public final class Playback extends Service {
     private NetworkGate.Scope lyricRequest,warmRequest;
     private Song warming;
     private final Runnable lookAhead=this::warmNext;
-    private final Runnable coverNotify=this::refresh;
+    private Bitmap publishedArt;
+    private final Runnable coverNotify=this::coverAvailable;
+    private void coverAvailable(){
+        if(dead)return;
+        if(session!=null&&session.isActive()&&image()!=publishedArt)publish();
+        else refresh();
+    }
+    void queueChanged(){
+        if(!switching&&playing)handoff.preload();
+    }
     boolean usingCache,lyricsLoading,dead,scanning=true;
     AudioDownloads downloads;
     UsbOutput usb;
@@ -49,6 +58,7 @@ public final class Playback extends Service {
     final PlaybackMetrics metrics=new PlaybackMetrics();
     long requestId;
     int recoveries;
+    private long playbackAccount;
     private int lastPosition;
     final Handoff handoff=new Handoff(this);
     void beginRequest(){
@@ -90,7 +100,7 @@ public final class Playback extends Service {
     }
     @Override public void onCreate(){
         super.onCreate();
-        AuthManager.get(this);
+        playbackAccount=AuthManager.get(this).accountRevision();
         rack=new AudioRack(this);
         lib=CatalogDb.get(this).open(this);
         pendingSeek=lib.resumeMs;
@@ -168,7 +178,7 @@ public final class Playback extends Service {
     }
     int pos(){
         if(ready&&SystemClock.uptimeMillis()<seekUntil)return pendingSeek;
-        if(ready&&player!=null)try{return player.getCurrentPosition();}catch(Exception ignored){}
+        if(ready&&player!=null)try{int p=player.getCurrentPosition();if(p>0)lastPosition=p;return p;}catch(Exception ignored){}
         return pendingSeek;
     }
     void seek(int ms){
@@ -202,7 +212,7 @@ public final class Playback extends Service {
     }
     void startTrack(int id,int startPos){
         if(id<0||id>=lib.songs.size()||!lib.songs.get(id).playable())return;
-        beginRequest();handoff.cancel();releasePlayer();requested=true;interrupted=false;
+        beginRequest();handoff.cancel();releasePlayer();lastPosition=Math.max(0,startPos);requested=true;interrupted=false;
         pendingSeek=Math.max(0,startPos);lib.current=id;lib.activeFile=0;
         if(!lib.queue.contains(id)){lib.queue.add(id);lib.queueVersion++;}
         trackMetadata(id);
@@ -234,7 +244,9 @@ public final class Playback extends Service {
         qualityToast=Toast.makeText(this,text,Toast.LENGTH_SHORT);qualityToast.show();refresh();
         if(playing)handoff.preload();
     }
-    void accountChanged(){
+    void accountChanged(long revision){
+        if(playbackAccount==revision)return;
+        playbackAccount=revision;
         handoff.cancel();stopWarm();reloadLyrics();
         if(online||requested){
             int keep=pos();boolean run=isPlaying();releasePlayer();pendingSeek=keep;
@@ -298,11 +310,11 @@ public final class Playback extends Service {
         });
         mp.setOnErrorListener((m,a,b)->{
             if(player==m){
-                pendingSeek=lastPosition;
+                int resumeFrom=lastPosition;
                 requested=isPlaying();
                 boolean reconnect=online&&!offline()&&recoveries++==0;
                 metrics.buffering(id,true);
-                handoff.cancel();releasePlayer();
+                handoff.cancel();releasePlayer();pendingSeek=resumeFrom;
                 if(!requested){metrics.end(id);refresh();return true;}
                 publish();
                 if(reconnect)handoff.begin(false);else handoff.recover();
@@ -314,7 +326,7 @@ public final class Playback extends Service {
             if(m!=player||!playing)return;
             log.sample(duration(),true);
             if(lib.mode==1){seek(0);if(playing)startReady();return;}
-            if(!handoff.takeNext())next(1);
+            next(1);
         });
         if(!gapless)rack.bind(mp);
         buffering=false;metrics.buffering(requestId,false);
@@ -533,8 +545,9 @@ public final class Playback extends Service {
     private void publish(){
         Song s=lib.now();
         int st=buffering?PlaybackState.STATE_BUFFERING:playing?PlaybackState.STATE_PLAYING:requested?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED;
+        publishedArt=image();
         session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,s.name)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST,s.artist).putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,image())
+            .putString(MediaMetadata.METADATA_KEY_ARTIST,s.artist).putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,publishedArt)
             .putLong(MediaMetadata.METADATA_KEY_DURATION,duration()).build());
         session.setPlaybackState(new PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PLAY_PAUSE|

@@ -754,6 +754,7 @@ final class Handoff {
     void preload() {
         if(host.buffering)return;
         if(armed!=null&&!validArmed())cancel();
+        if(preloading&&nextQueue!=host.lib.queueVersion)cancel();
         ahead.refresh();
         Library l=host.lib;
         if(host.usb.enabled||preloading||host.switching||!host.ready||!host.playing||
@@ -800,7 +801,7 @@ final class Handoff {
         });
     }
     boolean takeNext(){
-        if(!validArmed())return false;
+        if(!validArmed()){if(armed!=null)cancel();return false;}
         if(armed==nextStream.decoder)return nextStream.take();
         Song next=host.lib.songs.get(nextId);
         FileRef f=next.fileAt(localChoice.index);

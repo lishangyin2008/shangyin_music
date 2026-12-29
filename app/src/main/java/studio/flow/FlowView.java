@@ -594,6 +594,7 @@ final class FlowView extends View {
                     int to=Math.max(0,Math.min(ui.lib.queue.size()-1,dragRow+Math.round(dy/66)));
                     if(to!=dragRow){
                         ui.lib.queue.add(to,ui.lib.queue.remove(dragRow));ui.lib.queueVersion++;
+                        if(activity.media!=null&&activity.media.playing&&!activity.media.switching)activity.media.handoff.cancel();
                         y0+=(to-dragRow)*66;dragRow=to;
                         if(ui.hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                         invalidate();

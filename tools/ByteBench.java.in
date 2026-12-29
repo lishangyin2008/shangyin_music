@@ -1,0 +1,55 @@
+package studio.flow;
+import java.io.*;
+import java.util.*;
+import java.lang.management.*;
+import java.nio.file.Files;
+public final class ByteBench {
+    static final int B=65536;
+    static final byte[] DATA = new byte[12*B];
+    static final byte[] BUFFER = new byte[B];
+    static File root;
+    static int bytes, attempts;
+    static final com.sun.management.OperatingSystemMXBean cpu=(com.sun.management.OperatingSystemMXBean)ManagementFactory.getOperatingSystemMXBean();
+    static void delay(int n){try{Thread.sleep(n);}catch(InterruptedException e){throw new AssertionError();}}
+    static AudioWindow.Part open(long start,boolean fault){
+        delay(3);
+        int cap=(fault&&attempts++==0?10777:DATA.length-(int)start);
+        InputStream in = new ByteArrayInputStream(DATA,(int)start,cap){
+            public int read(byte[] dst,int offset,int n){delay(4); int read=super.read(dst,offset,n); if(read>0)bytes+=read; return read;}
+        };
+        return new AudioWindow.Part(in,DATA.length,DATA.length/*TAG*/);
+    }
+    static long run(String track,boolean fault) throws IOException {
+        attempts=0;
+        long then=System.nanoTime();
+        try(AudioWindow w=new AudioWindow(s->open(s,fault)/*ROOT*/)){
+            for(int i=0;i<4;i++)if(w.read(i*B,BUFFER,0,B)!=B||!Arrays.equals(BUFFER,Arrays.copyOfRange(DATA,i*B,(i+1)*B)))throw new AssertionError("bytes");
+        }
+        return System.nanoTime()-then;
+    }
+    public static void main(String[] args)throws Exception{
+        new Random(982).nextBytes(DATA);
+        root=Files.createTempDirectory("flow-bench").toFile();
+        try{
+            for(int i=0;i<10;i++)run("prime"+i,false);
+            run("warm",false); delay(100);
+            for(String name:new String[]{"cold","warm","interrupted"}){
+                long[] samples=new long[30];
+                bytes=0;
+                int good=0;
+                long startCpu=cpu.getProcessCpuTime();
+                for(int i=0;i<30;i++){
+                    try{long nanos=run(name.equals("warm")?name:name+i,name.equals("interrupted"));samples[good++]=nanos;}
+                    catch(IOException e){}
+                }
+                long cpuNanos=cpu.getProcessCpuTime()-startCpu;
+                Arrays.sort(samples,0,good);
+                System.out.printf(Locale.ROOT,"%s success=%d/30 p50=%.3fms p95=%.3fms bytes_op=%.1f process_cpu_total=%.3fms%n",
+                        name,good,good==0?Double.NaN:samples[(good-1)/2]/1e6,good==0?Double.NaN:samples[(int)Math.ceil(.95*good)-1]/1e6,bytes/30.,cpuNanos/1e6);
+                delay(100);
+            }
+        } finally {
+            java.nio.file.Files.walk(root.toPath()).sorted(Comparator.reverseOrder()).forEach(path->path.toFile().delete());
+        }
+    }
+}
