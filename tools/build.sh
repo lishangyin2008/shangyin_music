@@ -34,9 +34,4 @@ mapfile -d '' CLASS_FILES < <(find "$T/classes" "$T/deps" -type f -name '*.class
 "$BT/d8" --min-api 28 --lib "$PLAT" --output "$T/dex" "${CLASS_FILES[@]}"
 (cd "$T/dex" && zip -q -0 "$T/flow.apk" classes*.dex)
 "$BT/zipalign" -f 4 "$T/flow.apk" "$T/aligned.apk"
-if [[ ! -f "$KS" ]]; then
-    keytool -genkeypair -keystore "$KS" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" -keypass "$KEY_PASS" -dname 'CN=Flow Preview' -keyalg RSA -keysize 2048 -validity 3650
-fi
-"$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$OUT/Flow.apk" "$T/aligned.apk"
-"$BT/apksigner" verify --verbose "$OUT/Flow.apk"
-sha256sum "$OUT/Flow.apk"
+cp "$T/aligned.apk" "$OUT/unsigned.apk"

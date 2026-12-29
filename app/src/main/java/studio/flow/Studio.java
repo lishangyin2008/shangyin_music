@@ -57,7 +57,7 @@ final class Studio {
     boolean artistLoading, artistBioExpanded;
     ArtistInfo activeArtist;
     final ArrayList<ArtistInfo> artistResults = new ArrayList<>();
-    String versionLabel="0.13.1";
+    String versionLabel="0.14.3";
     String query = "", sheet = "", status = "", onlineStatus = "", sourceLabel = "", activePlaylistId = "", extPlaylistStatus = "";
     String defaultQualityLabel = "极高 320k", defaultFormatLabel = "原始格式", cacheSizeText = "0.0 MB";
     String neteaseBadge = "未绑定", qqBadge = "未绑定", backupStatusText = "资料库保存在本机";
