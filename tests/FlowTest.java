@@ -440,6 +440,91 @@ public final class FlowTest {
                 &&dKeys.contains("dlTask:"+td.id),"downloads sheet exposes queue controls");
         }finally{brush.g.dispose();}
     }
+    static void verifyDownloadsPanel(){
+        int[][] viewports={{350,660},{412,892},{490,940}};
+        for(int[] vp:viewports){
+            int vw=vp[0],vh=vp[1];
+            Preview brush=new Preview(new java.awt.image.BufferedImage(vw,vh,1).createGraphics());
+            try{
+                // 1. 空列表：保留批量按钮与添加路径，无任务命中区
+                Studio empty=new Studio(new Library());
+                empty.sheet="downloads";empty.renderSheet="downloads";empty.sheetOpen=1f;empty.sheetScroll=0f;
+                empty.draw(brush,vw,vh,26,14);
+                check(hitCenterMatches(empty,"pauseDownload")&&hitCenterMatches(empty,"dlRetryAll")&&hitCenterMatches(empty,"dlClearDone"),
+                    "downloads empty batch hits "+vw+"x"+vh);
+                check(empty.hits.stream().noneMatch(h->h.key.startsWith("dlTask:")),"downloads empty has no task hits");
+
+                // 2. 单项 + 混合 6 状态 + 长中英文标题 + 多冒号 ID + 进度 0/62/100 + 失败原因
+                Studio single=new Studio(new Library());
+                DownloadQueue.Task only=new DownloadQueue.Task("ne:1:cache:exhigh:mp3");
+                only.title="单曲测试 Single Track";only.artist="艺人";only.state=DownloadQueue.RUNNING;only.progress=62;
+                single.downloadQueue.restoreTask(only);
+                single.sheet="downloads";single.renderSheet="downloads";single.sheetOpen=1f;single.sheetScroll=0f;
+                single.draw(brush,vw,vh,26,14);
+                check(hitCenterMatches(single,"dlTask:ne:1:cache:exhigh:mp3"),"downloads single task hit "+vw+"x"+vh);
+
+                Studio mixed=new Studio(new Library());
+                String colonId="ne:99:cache:lossless:flac:extra:tag";
+                DownloadQueue.Task[] sample={
+                    makeTask("ne:10:mp3:std","Queued 超长中英文标题测试 Very Long Track Title For Narrow Layout",DownloadQueue.QUEUED,0,"等待下载"),
+                    makeTask("ne:11:mp3:exhigh","Running 正在下载曲目",DownloadQueue.RUNNING,62,"320k"),
+                    makeTask("ne:12:flac:lossless","Paused 已暂停",DownloadQueue.PAUSED,0,"已暂停"),
+                    makeTask("ne:13:mp3:exhigh","Done 完成任务",DownloadQueue.DONE,100,"MP3"),
+                    makeTask(colonId,"Failed 失败任务超长标题测试 Long English Subtitle",DownloadQueue.FAILED,0,"版权或登录态已失效，请重新验证"),
+                    makeTask("ne:15:m4a:std","Cancelled 已取消",DownloadQueue.CANCELLED,0,"用户取消")
+                };
+                for(DownloadQueue.Task tk:sample)mixed.downloadQueue.restoreTask(tk);
+                mixed.sheet="downloads";mixed.renderSheet="downloads";mixed.sheetOpen=1f;mixed.sheetScroll=0f;
+                mixed.draw(brush,vw,vh,26,14);
+                // 滚动到底确保失败与取消任务均能命中且 ID 完整保留（含多冒号）
+                for(DownloadQueue.Task tk:sample){
+                    boolean found=false;
+                    for(float sc=0;sc<=mixed.sheetMax+1f;sc+=60f){
+                        mixed.sheetScroll=Math.min(mixed.sheetMax,sc);
+                        mixed.draw(brush,vw,vh,26,14);
+                        if(hitCenterMatches(mixed,"dlTask:"+tk.id)){found=true;break;}
+                        if(sc>=mixed.sheetMax)break;
+                    }
+                    check(found,"downloads mixed row reachable & hit matches "+tk.id+" @"+vw+"x"+vh);
+                }
+                // 验证已完成任务的操作文案为「移除记录」
+                mixed.sheetScroll=0f;mixed.draw(brush,vw,vh,26,14);
+                Studio.Hit doneHit=mixed.hits.stream().filter(h->h.key.equals("dlTask:ne:13:mp3:exhigh")).findFirst().orElse(null);
+                check(doneHit==null||"移除记录".equals(doneHit.label),"done task clarifies 移除记录");
+
+                // 3. 400 项长列表：仅注册可见行，滚到底可命中末项，不越界裁剪
+                Studio bulk=new Studio(new Library());
+                for(int i=0;i<400;i++){
+                    DownloadQueue.Task bt=makeTask("ne:"+i+":cache:mp3:std","曲目 "+i+" Long Title",i%6,i%6==3?100:(i%6==1?62:0),i%6==4?"网络超时":"");
+                    bulk.downloadQueue.restoreTask(bt);
+                }
+                bulk.sheet="downloads";bulk.renderSheet="downloads";bulk.sheetOpen=1f;bulk.sheetScroll=0f;
+                bulk.draw(brush,vw,vh,26,14);
+                long visibleHits=bulk.hits.stream().filter(h->h.key.startsWith("dlTask:")).count();
+                check(visibleHits>0&&visibleHits<25,"downloads 400 items only registers visible rows: "+visibleHits);
+                check(bulk.sheetMax>2000f,"downloads 400 items computes scrollable range");
+                // 滚至最底验证第 400 项可点击且标题/底部不越界
+                bulk.sheetScroll=bulk.sheetMax;
+                bulk.draw(brush,vw,vh,26,14);
+                check(hitCenterMatches(bulk,"dlTask:ne:399:cache:mp3:std"),"downloads 400th item reachable at bottom "+vw+"x"+vh);
+                check(bulk.hits.stream().noneMatch(h->h.key.startsWith("dlTask:")&&h.y+h.h<=0),"no task hit above top");
+                check(bulk.hits.stream().noneMatch(h->h.key.startsWith("dlTask:")&&h.y>=vh),"no task hit below bottom");
+            }finally{brush.g.dispose();}
+        }
+    }
+    private static DownloadQueue.Task makeTask(String id,String title,int state,int progress,String msg){
+        DownloadQueue.Task t=new DownloadQueue.Task(id);
+        t.title=title;t.artist="Artist";t.state=state;t.progress=progress;t.message=msg;
+        return t;
+    }
+    private static boolean hitCenterMatches(Studio ui,String key){
+        for(Studio.Hit h:ui.hits){
+            if(key.equals(h.key)){
+                return key.equals(ui.at(h.x+h.w*0.5f,h.y+h.h*0.5f));
+            }
+        }
+        return false;
+    }
     static void verifyV080(){
         Library lib=new Library();Studio ui=new Studio(lib);ui.tab=1;ui.query="海风";
         ArrayList<Integer> cached=ui.browseItems();
@@ -599,6 +684,7 @@ public final class FlowTest {
         verifyTrackMatcher();
         verifyMotionAndBugs();
         verifyDownloadOptionsAndDeckContinuity();
+        verifyDownloadsPanel();
         verifyUnifiedSearchAndPlaylists();
         verifyV050Modules();
         verifyV080();
