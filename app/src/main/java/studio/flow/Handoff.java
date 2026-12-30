@@ -95,6 +95,7 @@ final class Handoff {
     // A request never changes the active output until a second local decoder is aligned.
     private boolean togetherChange, tryingMono, fading;
     private int alignmentErrorMs = -1;
+    private final TogetherAlignment alignment = new TogetherAlignment();
     private enum SwitchPhase { IDLE, PREPARING, ALIGNING, FADING, FAILED, READY }
     private SwitchPhase switchPhase = SwitchPhase.IDLE;
     private float blend;
@@ -620,12 +621,20 @@ final class Handoff {
         // Start it muted at the seek, so both decoder clocks advance during that wait.
         if (alignmentErrorMs > (tries == 0 ? 15 : 60) && tries < 3) {
             host.rack.volume(mp, 0);
-            mp.setOnSeekCompleteListener(m -> align(g, m, c, label, details, tier, tries + 1));
-            mp.seekTo(target, MediaPlayer.SEEK_CLOSEST);
+            int seek = alignment.next(target, position, mp.getDuration(), host.playing, tries);
+            mp.setOnSeekCompleteListener(m -> {
+                if (g != generation || standby != m) return;
+                m.setOnSeekCompleteListener(null);
+                // A just-completed seek can still report its requested timestamp until
+                // the output device starts consuming frames. Sample the running clocks.
+                host.main.postDelayed(() -> align(g, m, c, label, details, tier, tries + 1),
+                        host.playing ? 220 : 0);
+            });
+            mp.seekTo(seek, MediaPlayer.SEEK_CLOSEST);
             if (host.playing && host.hasFocus && !mp.isPlaying()) mp.start();
             return;
         }
-        if (alignmentErrorMs > 120) { retry(g); return; }
+        if (alignmentErrorMs > TogetherAlignment.MAX_ERROR_MS) { retry(g); return; }
         mp.setOnSeekCompleteListener(null);
         Runnable done = () -> finishTogether(mp, c, label, details, tier);
         if (host.playing) crossfade(g, mp, done, 0);

@@ -250,11 +250,13 @@ public final class TogetherProbe extends Instrumentation {
             state(1,true,false);
             tap("together");
             state(1,false,false);
+            result.putString("restoreMs", main(()->String.valueOf(get(get(player,"handoff"),"alignmentErrorMs"))));
             try(AssetFileDescriptor original=getTargetContext().getContentResolver().openAssetFileDescriptor(Uri.parse(TONE),"r")){
                 verify(original.getFileDescriptor(),original.getLength(),false);
             }
             controls.play();state(1,false,true);
             tap("together");state(1,true,true);
+            result.putString("repeatMs", main(()->String.valueOf(get(get(player,"handoff"),"alignmentErrorMs"))));
             main(()->activity.moveTaskToBack(true));
             await("background",()->!activity.hasWindowFocus());
             int start=main(()->active().getCurrentPosition());

@@ -6,6 +6,20 @@ import java.util.Arrays;
 
 public final class TogetherPcmTest {
     public static void main(String[] args) {
+        TogetherAlignment alignment = new TogetherAlignment();
+        assert TogetherAlignment.MAX_ERROR_MS == 120;
+        for (int delay : new int[]{51, 143, 260, -143}) {
+            int seek = alignment.next(2000, 0, 30000, true, 0);
+            assert seek == 2000;
+            int next = alignment.next(2400, seek + 400 - delay, 30000, true, 1);
+            assert next - delay == 2400;
+            assert alignment.next(2800, next + 400 - delay, 30000, true, 2) == 2800 + delay;
+        }
+        assert alignment.next(1400, 0, 30000, false, 1) == 1400;
+        assert alignment.next(29990, 28000, 30000, true, 1) == 29999;
+        assert alignment.next(30, 1500, 30000, true, 2) == 0;
+        assert alignment.next(2000, 500, 30000, true, 0) == 2000;
+        System.out.println("PASS bounded alignment for 51ms, 143ms, 260ms, overshoot, pause, ends and restart");
         ByteBuffer input = ByteBuffer.allocate(48000 * 4).order(ByteOrder.LITTLE_ENDIAN);
         for (int t = 0; t < 48000; t++) {
             double phase = 2 * Math.PI * t / 48000;
