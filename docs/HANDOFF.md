@@ -1,5 +1,10 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · 架构 ⑤ 补充 Android 对话框回调测试
+
+- [fda148c 首次模拟器运行](https://github.com/lishangyin2008/shangyin_music/actions/runs/52668637081) 构建和 API 28 通过，API 35 在复制断言失败。探针在同一主线程回调内调用 performClick 后立即读取提示，早于 AlertDialog 的消息分发。改为退出该回调并等待确认，显式的剪贴板不可用及写入失败仍会失败，继续核对返回页面与播放状态。没有读取剪贴板，应用源码保持不变。
+- 本地全量合成回归、Android 应用和探针编译验包通过。前五步按序重放补丁均与各自远端树一致，逆向补丁还原正式基线。远端源码在无旧编译缓存的独立目录重跑通过，需包含仓库 examples 下的两个演示 CSV 与 assets/covers.png。待新一轮 CI。
+
 ## 2026-12-30 · 架构 ⑤ 查看与复制脱敏计数
 
 - [5d4f556 计数器 Actions](https://github.com/lishangyin2008/shangyin_music/actions/runs/52667862102) 三项通过，API 35 确认服务输出 FlowDiagnostics v1，构建确认双源并发回归和 30 帧基线，API 28 确认历史升级收藏保留与第二首播放。

@@ -277,12 +277,20 @@ public final class ProfileProbe extends Instrumentation {
                 if (message == null || !message.getText().toString().contains("本次运行的分类计数")) {
                     throw new AssertionError("missing diagnostics snapshot");
                 }
-                action.performClick();
-                if ("复制摘要".equals(button) && !"已复制脱敏诊断".equals(get(u,"status"))) {
-                    throw new AssertionError("copy failed");
-                }
+                if (!action.performClick()) throw new AssertionError("diagnostics button not handled");
                 return true;
             });
+            // Android dispatches AlertDialog listeners via the main message queue.
+            // Yield the UI thread before checking the result. Never read the clipboard.
+            if ("复制摘要".equals(button)) {
+                waitFor(() -> {
+                    Object status = get(u, "status");
+                    if ("剪贴板不可用".equals(status) || "无法复制诊断摘要".equals(status)) {
+                        throw new AssertionError("clipboard rejected snapshot");
+                    }
+                    return "已复制脱敏诊断".equals(status);
+                }, "diagnostics copy acknowledgement");
+            }
             waitFor(() -> visible("脱敏诊断") == null && ((View)get(a,"canvas")).hasWindowFocus()
                 && target(u, "verifyApp", "检查本地安装包"), "return to about");
             if (!ui(() -> (boolean)get(u,"playing") && (int)get(lib,"current") == original)) {
