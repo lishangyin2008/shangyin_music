@@ -1,5 +1,23 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · 0.14.6 / 35 验收清单 · 待原证书签发
+
+候选源码为 [6fc02deadb53ce05523a14980185ccd948258825](https://github.com/lishangyin2008/shangyin_music/commit/6fc02deadb53ce05523a14980185ccd948258825)，分支 `feat/android-0146-rc`。[三项 CI 均成功](https://github.com/lishangyin2008/shangyin_music/actions/runs/52712849138)。本条只写交接，Markdown 不触发构建。正式 main 仍为 f6e19b2，README、下载、账号授权、偏好文件和 PC 未动。停止于维护版候选。
+
+| 范围 | 已有证据 | 仍需核实 |
+| --- | --- | --- |
+| P0 可复现性与脱敏 | [构建](https://github.com/lishangyin2008/shangyin_music/actions/runs/52712849138/job/163139106731) 和本地 Java 通过 1471 项主断言、10 万次诊断并发、50 帧热区基线 19da7d35 与 7a2086ef。关于页打开关闭、复制回调均保持播放。完成位置、时长、循环、seek、未知时长、错误与恢复失败合成回归通过。 | 提前结束尚无真机根因，未按观察阈值改变重试、播放和历史。没有回读剪贴板。 |
+| P1 边界 | 复用 SearchPage、SearchController、HomeDeckPage、PlaylistSheet 和已有场景。ExternalPlaylistSync 管刷新分页和账号失效，PlaylistMixController 管快照和确认，MainRouter 解码动作并强类型路由播放与合并，NowPlayingPage 共用双方向控件。Main 从 1644 行到 1407 行，Studio 从 1551 到 1364 行。 | 保留其余旧动作分派和页面调度。未为行数指标迁移所有字符串或改写引擎。双平台失败、账号变化与 100 轮请求竞态用合成响应，未登录或写回真实平台。 |
+| 界面与资料库 | [Android 15](https://github.com/lishangyin2008/shangyin_music/actions/runs/52712849138/job/163139106202) 通过三次模式切换保留重要提示、播放页往返、个人主页双平台入口、关于版本、末行系统选择器和返回。151 个歌单、离线中文输入与分类、合并去重及源保留、今天听点啥、导出选择/取消/重试/撤权通过。Java 覆盖 15000 首、三种强调色、横竖屏柔白进度像素、48 单位模式和一起听热区及菜单末行。 | TalkBack、大字、亮度、减少动效实机体验和帧率待验。模拟器窗口帧中位 265 ms，P95 416 ms，不能推断真机流畅度。 |
+| 播放与一起听 | [Android 9](https://github.com/lishangyin2008/shangyin_music/actions/runs/52712849138/job/163139107075) 通过自然接续、交叠、连切 20 次、随机历史和重启。两版点开播放器更多 → 一起听，检查 MediaPlayer 的接管、暂停、恢复、换曲、前后台、拔线接收器和熄屏媒体会话。首次开启 / 暂停关闭 / 恢复再开的两路位置差分别为 86 / 0 / 16 ms 和 1 / 0 / 49 ms，均在 120 ms 内。 | 两端均为 `keyguard=false`，未点按真实锁屏 UI。拔线测试为接收器注入，待有线、蓝牙耳机与路由切换实测。 |
+| 音频证据 | 合成 431/967 Hz 加单侧脉冲，MP3 解码混音后检查双通道相等且两频保留。44.1 kHz WAV 逐帧比较原始、混音描述符和关闭后的原始源，每次 1323000 帧。另测 PCM16 满幅、单声道和输入不变。 | 验证至送入播放器的 PCM 与原始源，模拟器使用 -noaudio，未采集扬声器或耳机端波形。请实测音量过渡、爆音、声像恢复和连续性。仅限授权本地普通音频及内置试听，文件过大、直通、平台缓存、在线或受保护来源不做混音。 |
+
+### 构建与发布门槛
+
+1. JDK 21、Android SDK 35 和 Build Tools 35.0.0。运行 `bash tools/render.sh --test-only`、`python3 -B tools/playback-bench-test.py`（4 个合成解析用例）及 `python3 tools/prepare-0146.py --unsigned`。本机、从 Git 提交单独导出的版本准备构建、API 28 CI 的完整未签名包 SHA-256 均为 `d19ea08deb84dfb574693a57f756c51eb85a6b5ab909d71cf5eded455921a01f`，DEX 为 `ea99aafc12583cd51da54dd69cc82a75001391e8b4e7cc76b1a5083a9c4d0912`。包名 studio.flow.music，0.14.6 / 35，入口 studio.flow.Main。模拟器交互包为独立 preview0146，版本 0.14.6-rc1。
+2. **尚未正式签发。** API 28 正式链实际只到 0.14.5 / 34，安装回读一致，收藏像素 160 → 0 → 重启后 160。34 → 35 明确 SKIP。拒绝旧包、预览、未签名和缺失文件均通过。
+3. 后续由原证书持有方在独立、干净、安全的签发工作树运行 `python3 tools/prepare-0146.py --stage-release`、`bash tools/build.sh --unsigned`，按既有流程原证书签发。用干净 API 28 模拟器运行 `bash tools/smoke-api28.sh --upgrade-0146 /绝对路径/Flow-0.14.6.apk`。核对签名、所有非签名条目、包名、版本递增、安装文件、UID 和首次安装时间、收藏、冷启动和第二首播放。另用合成歌单、偏好、播放历史和账号隔离复核保留。未通过前保持下载与 main 不变，签发后仍须确认无并行发布者。
+
 ## 2026-12-30 · 0.14.6 一起听 · 恢复播放
 
 - [529eb00 构建和 API 35 成功](https://github.com/lishangyin2008/shangyin_music/actions/runs/52711727744)，Android 15 首次开启、暂停关闭、恢复后再开的位置差分别为 50、0、73 ms，异频和脉冲、按键、熄屏媒体控制通过。Android 9 首次开启 6 ms、关闭 0 ms，但立即重开时 177 ms 被拒绝。两端的耳机测试均调用应用接收器，未模拟物理插拔。
