@@ -266,6 +266,32 @@ public final class ProfileProbe extends Instrumentation {
         return false;
     }
 
+    private void diagnostics(Activity a, Object u, Object lib, Bundle result) throws Exception {
+        int original = ui(() -> (int)get(lib, "current"));
+        for (String button : new String[]{"关闭", "复制摘要"}) {
+            tap(a, "diagnostics");
+            waitFor(() -> visible("脱敏诊断") != null && visible(button) != null, "diagnostics dialog");
+            ui(() -> {
+                TextView action = visible(button);
+                TextView message = action.getRootView().findViewById(android.R.id.message);
+                if (message == null || !message.getText().toString().contains("本次运行的分类计数")) {
+                    throw new AssertionError("missing diagnostics snapshot");
+                }
+                action.performClick();
+                if ("复制摘要".equals(button) && !"已复制脱敏诊断".equals(get(u,"status"))) {
+                    throw new AssertionError("copy failed");
+                }
+                return true;
+            });
+            waitFor(() -> visible("脱敏诊断") == null && ((View)get(a,"canvas")).hasWindowFocus()
+                && target(u, "verifyApp", "检查本地安装包"), "return to about");
+            if (!ui(() -> (boolean)get(u,"playing") && (int)get(lib,"current") == original)) {
+                throw new AssertionError("diagnostics disturbed playback");
+            }
+        }
+        result.putString("diagnostics", "opened, closed, copied visible snapshot, same track playing");
+    }
+
     private void navigation(Activity a,Bundle result)throws Exception{
         Object u=ui(()->get(a,"ui"));
         String version=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
@@ -290,6 +316,8 @@ public final class ProfileProbe extends Instrumentation {
         waitFor(()->target(u,"profileName","编辑昵称"),"profile header");
         tap(a,"dismiss");
         waitFor(()->(float)get(u,"sheetOpen")<.01f&&target(u,"settings","设置与账号"),"Mine settings");
+        tap(a,"toggle");
+        waitFor(()->(boolean)get(u,"playing"),"resume before settings");
         tap(a,"settings");
         waitFor(()->(float)get(u,"sheetOpen")>=.995f&&target(u,"settingsSection:5","备份与关于"),"directory");
         tap(a,"settingsSection:5");
@@ -305,10 +333,13 @@ public final class ProfileProbe extends Instrumentation {
             tap(a,"verifyApp");
             waitFor(()->picker.getHits()==1,"about last row launch");
         }finally{removeMonitor(picker);}
+        diagnostics(a,u,lib,result);
         tap(a,"dismiss");
         waitFor(()->target(u,"dismiss","关闭设置"),"return to directory");
         tap(a,"dismiss");
         waitFor(()->(int)get(u,"tab")==2&&(float)get(u,"sheetOpen")<.01f,"return to Mine");
+        tap(a,"toggle");
+        waitFor(()->!(boolean)get(u,"playing"),"pause after settings");
         result.putString("navigation","home next/play/pause, shelf, Mine, profile, settings, about "+version+", picker cancelled, returned");
     }
     private void search(Activity a,Bundle result)throws Exception{

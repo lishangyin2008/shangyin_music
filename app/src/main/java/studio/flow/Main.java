@@ -1088,6 +1088,7 @@ public final class Main extends Activity {
                 try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/lishangyin2008/shangyin_music#readme")));}
                 catch(ActivityNotFoundException e){notice("没有可用的浏览器");}break;
             case "verifyApp":pick(13);break;
+            case "diagnostics":DiagnosticsDialog.show(this);break;
             case "accent":{
                 Prefs p=Prefs.get(this);p.accentMode=Math.max(0,Math.min(2,value));p.save();
                 syncPrefsToUi();notice("强调色："+Theme.accentLabel(p.accentMode));break;

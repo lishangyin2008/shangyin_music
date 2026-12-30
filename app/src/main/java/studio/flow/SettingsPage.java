@@ -71,7 +71,11 @@ final class SettingsPage {
         }else{
             u.icon(BACK,32,y,20,2,TEXT_PRIMARY);
             u.hit(8,y-24,48,48,"dismiss","返回设置");
-            u.left(TITLES[section],62,y,22,true,TEXT_PRIMARY,w-84);
+            u.left(TITLES[section],62,y,22,true,TEXT_PRIMARY,w-(section==5?158:84));
+            if (section == 5) {
+                u.right("脱敏诊断", w-22, y, 13, false, TEXT_SECONDARY, 64);
+                u.hit(w-92, y-24, 84, 48, "diagnostics", "查看脱敏诊断");
+            }
         }
         u.upper=y+38;u.lower=h-foot-12;
         u.sheetMax=Math.max(0,u.upper+HEIGHT[section]-u.lower);

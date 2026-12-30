@@ -8,6 +8,7 @@ import java.util.zip.CRC32;
 public final class ArchitectureBaselineTest {
     private static final CRC32 pixels = new CRC32();
     private static final CRC32 bounds = new CRC32();
+    private static int diagnosticTargets;
 
     private static void require(boolean condition, String description) {
         if (!condition) throw new AssertionError(description);
@@ -32,6 +33,13 @@ public final class ArchitectureBaselineTest {
             }
         }
         for (Studio.Hit hit : ui.hits) {
+            // This is the only new action. Pin its geometry separately from the 0.14.5 set.
+            if ("diagnostics".equals(hit.key)) {
+                require(hit.x == w - 92 && hit.y == ui.top + 6 && hit.w == 84 && hit.h == 48,
+                    "diagnostics button bounds");
+                diagnosticTargets++;
+                continue;
+            }
             String name = hit.key + "|" + hit.label + "|" + hit.x + "|" + hit.y + "|" + hit.w + "|" + hit.h + "\n";
             bounds.update(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
@@ -75,7 +83,24 @@ public final class ArchitectureBaselineTest {
         ui.preferences.select(ui, 5);
         frame(ui, w, h);
         target(ui, "verifyApp", "检查本地安装包");
+        target(ui, "diagnostics", "查看脱敏诊断");
         require(ui.preferences.back(ui) && !ui.preferences.back(ui), "one return per level");
+    }
+
+    private static void aboutEdges(int width, int height) {
+        Studio ui = new Studio(new Library());
+        ui.navigation.go(ui, Navigation.MINE);
+        ui.sheet = "settings";
+        ui.preferences.open();
+        ui.preferences.select(ui, 5);
+        Preview.screen(ui, width, height, 1);
+        target(ui, "diagnostics", "查看脱敏诊断");
+        target(ui, "backupExport", "导出备份");
+        ui.sheetScroll = ui.sheetMax;
+        Preview.screen(ui, width, height, 1);
+        target(ui, "diagnostics", "查看脱敏诊断");
+        target(ui, "dismiss", "返回设置");
+        target(ui, "verifyApp", "检查本地安装包");
     }
 
     public static void main(String[] args) {
@@ -85,6 +110,10 @@ public final class ArchitectureBaselineTest {
         exercise(350, 650);
         exercise(384, 854);
         exercise(448, 998);
+        aboutEdges(300, 520);
+        aboutEdges(320, 460);
+        aboutEdges(640, 360);
+        require(diagnosticTargets == 3, "exactly one diagnostics button per about page");
         require(bounds.getValue() == 0x19da7d35L, "0.14.5 semantic hit regions changed");
         System.out.printf("PASS architecture baseline 30 frames, bounds=%08x pixels=%08x%n",
             bounds.getValue(), pixels.getValue());
