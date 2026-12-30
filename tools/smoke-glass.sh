@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Signed release on an empty Android 15 virtual device. No accounts or external tracks.
 set -euo pipefail
+cd "$(dirname "$0")/.."
+source tools/emulator-jdk.sh
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=studio.flow.music

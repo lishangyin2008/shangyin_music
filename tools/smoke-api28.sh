@@ -2,6 +2,7 @@
 # Only run against a disposable API 28 CI emulator.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tools/emulator-jdk.sh
 pkg=studio.flow.music
 version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
 candidate=""
