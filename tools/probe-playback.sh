@@ -68,7 +68,7 @@ elif [[ "$testClass" == ProfileProbe ]]; then
     run_probe write profile-write
     adb shell am force-stop "$preview_package"
     run_probe read profile-read
-    if [[ "$preview_package" == studio.flow.music.preview0145 ]]; then
+    if [[ "$preview_package" == studio.flow.music.preview0146 ]]; then
         adb shell am force-stop "$preview_package"
         run_probe shelf shelf-locator
         adb shell am force-stop "$preview_package"

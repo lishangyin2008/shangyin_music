@@ -22,6 +22,10 @@ capture(){
 identity(){
     adb shell dumpsys package "$pkg" | grep -E 'firstInstallTime=|userId=' | tr -d '\r'
 }
+# An unsigned artifact proves the build only. It is never installed or used for an upgrade.
+if [[ "${GITHUB_REF_NAME:-}" == "feat/android-0146-rc" ]]; then
+    python3 tools/prepare-0146.py --unsigned
+fi
 # Exercise this branch in its own sandbox before the historical release checks.
 if [[ "${GITHUB_REF_NAME:-}" == "feat/android-0146-rc" || "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" || "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" ]]; then
     source tools/preview-version.sh
@@ -29,7 +33,7 @@ if [[ "${GITHUB_REF_NAME:-}" == "feat/android-0146-rc" || "${GITHUB_REF_NAME:-}"
     bash tools/check-apk.sh
     adb install out/android/Flow.apk
     bash tools/probe-playback.sh
-    if [[ "$preview_package" == studio.flow.music.preview0145 ]]; then bash tools/probe-playback.sh --dock28; fi
+    if [[ "$preview_package" == studio.flow.music.preview0146 ]]; then bash tools/probe-playback.sh --dock28; fi
     adb shell am force-stop "$preview_package"
 fi
 adb install downloads/Flow-0.8.0.apk

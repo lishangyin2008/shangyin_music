@@ -4,12 +4,13 @@ cd "$(dirname "$0")/.."
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 BT="$SDK/build-tools/35.0.0"
 PLAT="$SDK/platforms/android-35/android.jar"
-KS="${FLOW_DEBUG_KEY:-$HOME/.android/flow-debug.jks}"
-export STORE_PASS="${FLOW_STORE_PASS:-android}"
-export KEY_PASS="${FLOW_KEY_PASS:-android}"
-KEY_ALIAS="${FLOW_KEY_ALIAS:-androiddebugkey}"
+case "$#:${1:-}" in
+    0:) KEY_ALIAS="${FLOW_KEY_ALIAS:-androiddebugkey}" ;;
+    1:--unsigned) KEY_ALIAS="" ;;
+    *) echo "usage: bash tools/build.sh [--unsigned]" >&2; exit 2 ;;
+esac
 OUT="$PWD/out/android"
-mkdir -p "$OUT" "$(dirname "$KS")"
+mkdir -p "$OUT"
 T=$(mktemp -d "$OUT/build.XXXXXXXX")
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/classes" "$T/deps" "$T/dex"
@@ -32,9 +33,26 @@ mapfile -d '' JAVA_FILES < <(find app/src/main/java -type f -name '*.java' ! -na
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 -bootclasspath "$PLAT" -classpath "$BT/core-lambda-stubs.jar:$T/deps" -d "$T/classes" "${JAVA_FILES[@]}"
 mapfile -d '' CLASS_FILES < <(find "$T/classes" "$T/deps" -type f -name '*.class' -print0 | sort -z)
 "$BT/d8" --min-api 28 --lib "$PLAT" --output "$T/dex" "${CLASS_FILES[@]}"
-(cd "$T/dex" && zip -q -0 "$T/flow.apk" classes*.dex)
+if [[ "${1:-}" == --unsigned ]]; then
+    # Match aapt2's fixed ZIP date. Omit host-specific extra fields in the unsigned handoff.
+    (cd "$T/dex" && export TZ=UTC && touch -t 198001010000 classes*.dex && zip -q -X -0 "$T/flow.apk" classes*.dex)
+else
+    (cd "$T/dex" && zip -q -0 "$T/flow.apk" classes*.dex)
+fi
 "$BT/zipalign" -f 4 "$T/flow.apk" "$T/aligned.apk"
+if [[ "${1:-}" == --unsigned ]]; then
+    mv "$T/aligned.apk" "$OUT/unsigned.apk"
+    exit 0
+fi
+KS="${FLOW_DEBUG_KEY:-$HOME/.android/flow-debug.jks}"
+export STORE_PASS="${FLOW_STORE_PASS:-android}"
+export KEY_PASS="${FLOW_KEY_PASS:-android}"
+if [[ "$KEY_ALIAS" != androiddebugkey && ( -z "${FLOW_DEBUG_KEY:-}" || ! -f "$KS" ) ]]; then
+    echo "Release signing requires an existing configured keystore" >&2
+    exit 1
+fi
 if [[ ! -f "$KS" ]]; then
+    mkdir -p "$(dirname "$KS")"
     keytool -genkeypair -keystore "$KS" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" -keypass "$KEY_PASS" -dname 'CN=Flow Preview' -keyalg RSA -keysize 2048 -validity 3650
 fi
 "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$OUT/Flow.apk" "$T/aligned.apk"

@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · 0.14.6 准备 ② 独立候选构建
+
+- [c43f431 歌单弹层 CI](https://github.com/lishangyin2008/shangyin_music/actions/runs/52671235411) 三项通过，新增 20 帧与迁移前基线一致。
+- 仓库交付规则让 Gradle、Manifest、README 与已签下载始终匹配。签发前保留检出时的正式字段 0.14.5 / 34。运行 `python3 tools/prepare-0146.py --unsigned` 在临时目录同时更新 Gradle、Manifest、关于页默认值，生成 `out/Flow-0.14.6-unsigned.apk`。包名 studio.flow.music，0.14.6 / 35，不读签名材料、不安装。后续签发环境在独立干净工作树用 `python3 tools/prepare-0146.py --stage-release` 写入完全相同的三个版本字段，待正式签发及升级验收后再同步 APK 和 README。
+- 普通构建仅用于独立测试包 studio.flow.music.preview0146 / 0.14.6-rc1 / 35。探针核对实际版本与界面。缺少已配置的正式密钥库时不再为非调试别名自动建库。未签名包固定 DEX 的 ZIP 时间，本机连续两次构建一致，SHA-256 3fe250180d66262fa50a492c6178daa2fbbad10aebe77f5b3020f9151b9ac35d，仅用于这份未签名产物。已验 DEX、内置资源、对齐、签名缺失、临时工作树版本生成及更高版本拒绝。全量 Java 回归、独立包和三种探针编译通过。
+
 ## 2026-12-30 · 0.14.6 准备 ① 歌单弹层
 
 - 从已验收的 cd5030f 建立独立分支 feat/android-0146-rc，保留原架构分支和 main。新增无状态 PlaylistSheet，仅接手本地歌单、添加选择器与外部歌单内容绘制。Studio 继续管理公共标题、动画、滚动与操作分发。未改账号、网络、数据键和播放。
