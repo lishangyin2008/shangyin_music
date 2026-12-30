@@ -165,7 +165,7 @@ final class Studio {
     float resolvedToastAlpha() { return toastAlpha < 0f ? (status.isEmpty() ? 0f : 1f) : Spring.clamp(toastAlpha, 0f, 1f); }
     float pressFactor(String key) { return !pressedKey.isEmpty() && pressedKey.equals(key) ? pressScale : 1f; }
 
-    private int wrapIndex(int i, int n) { return n <= 0 ? 0 : ((i % n) + n) % n; }
+    static int wrapIndex(int i, int n) { return n <= 0 ? 0 : ((i % n) + n) % n; }
     float resolvedDeckPos(int n) {
         if (n <= 0) return 0f;
         if (!Float.isNaN(deckPos)) return deckPos;
@@ -297,7 +297,7 @@ final class Studio {
             }
             lower=contentBottom();
             drawingPage=true;
-            if (tab == 0) home();
+            if (tab == 0) HomeDeckPage.draw(this);
             else if (tab == 3) devices();
             else if(tab==Navigation.SHELF)shelf.draw(this);
             else browse();
@@ -386,125 +386,6 @@ final class Studio {
     /** 极简克制顶栏：首页无多余加号，仅资料库保留唯一统一添加入口，全站右上角直达设置中心。 */
     void header(String name, boolean main) {
         Navigation.header(this,name,main);
-    }
-
-    void home() {
-        header("", true);
-        deckY = top + 76;
-        coverW = w - 76;
-        coverH = Math.min(coverW * 1.03f, Math.max(246, (mini - deckY) * .548f));
-        float t = deckY - scroll + overscrollY;
-        g.save(); upper = top + 60; g.clip(0, upper, w, paintEnd() - upper, 0);
-        int n = lib.deck.size();
-        float pos = resolvedDeckPos(n);
-        int base = (int) Math.floor(pos);
-        float frac = pos - (float) Math.floor(pos);
-        int shownIdx = wrapIndex(Math.round(pos), n);
-
-        for (int layer = Math.min(n - 1, 3); layer >= 0; layer--) {
-            int deckIdx = wrapIndex(base + layer, n);
-            int id = lib.deck.get(deckIdx);
-            float effLevel = layer - frac;
-            if (effLevel > 2.99f) continue;
-            float detailAlpha = effLevel <= 0f ? 1f : Spring.clamp(1f - effLevel * 1.24f, 0f, 1f);
-            boolean isPrimary = layer == 0;
-            boolean applyPress = (effLevel <= 0.02f && effLevel > -0.98f && isPrimary) || (layer == 1 && frac > 0.55f);
-            drawCard(id, t, effLevel, detailAlpha, applyPress, Math.abs(frac));
-        }
-        hit(20, t, w - 34, coverH, "deck", "打开推荐卡片");
-        hit(coverW - 56, t + coverH - 76, 66, 66, "deckPlay", "播放或暂停推荐曲目");
-        if (n > 1) hit(26 + coverW, t + 14, w - coverW - 28, coverH - 28, "nextCard", "下一张卡片");
-
-        float dotsY = t + coverH + 20;
-        int count = Math.min(n, 8), start = Math.max(0, shownIdx - count + 1);
-        float totalDotsW = (count - 1) * 11f + 18f;
-        float cX = (w - totalDotsW) / 2f;
-        int acc = accent();
-        for (int i = 0; i < count; i++) {
-            int targetCard = (start + i) % n;
-            float dist = (n > 1 && targetCard == wrapIndex(base, n)) ? frac
-                : (n > 1 && targetCard == wrapIndex(base + 1, n)) ? 1f - frac
-                : (n == 1 ? 0f : 1f);
-            float active = Spring.clamp(1f - dist, 0f, 1f);
-            float size = Spring.lerp(4.5f, 18f, active);
-            g.fill(cX, dotsY - 2.25f, size, 4.5f, 2.25f, Spring.lerpColor(0x40ffffff, acc, active));
-            hit(cX - 3, dotsY - 14, size + 6, 28, "card:" + targetCard, "查看第 " + (targetCard + 1) + " 张卡片");
-            cX += size + 6.5f;
-        }
-
-        float y = dotsY + 38;
-        y=collection.homeShelf(this,y,shownIdx);
-        y+=16;
-        if(!feed.isEmpty())y=collection.recommend(this,y);
-        collection.banner(this,y);
-        y+=90;
-        if(lib.history.size()>3){
-            left("更早播放",22,y,20,true,Theme.TEXT_PRIMARY,w-40);
-            y+=20;
-            int end=Math.min(9,lib.history.size());
-            for(int i=3;i<end;i++){
-                row(lib.history.get(i),y,"history",false,i+1<end);
-                y+=66;
-            }
-        }
-        maxScroll = Math.max(0, y + (scroll - overscrollY) - mini + 12);
-        g.restore(); upper = 0;
-    }
-
-    /** 连续几何叠卡绘制：纯净大图、克制暗角文字、无限齿轮咬合无左缘残留。 */
-    void drawCard(int id, float y, float effLevel, float detailAlpha, boolean applyPress, float dragAmt) {
-        float out = effLevel < 0f ? -effLevel : 0f;
-        if (out >= 0.96f) return;
-        Song s = lib.songs.get(id);
-        float backLevel = Math.max(0f, effLevel);
-        float outEase = out * out * (3f - 2f * out);
-
-        float a = coverW - backLevel * 11f;
-        float b = coverH - backLevel * 28f;
-        float x = 22f + backLevel * 30f - outEase * (w + 96f);
-        float v = y + backLevel * 14f - out * 12f;
-        float cx = x + a / 2f, cy = v + b / 2f;
-
-        float sc = 1f - out * 0.06f;
-        float rot = backLevel * 2.2f - out * 12f;
-        float influence = Spring.clamp(1f-Math.abs(effLevel),0,1);
-        if (influence>0) {
-            sc *= Spring.lerp(1f,cardScale,influence);
-            rot += cardTilt * influence;
-        }
-
-        g.save();
-        if (Math.abs(sc - 1f) > 0.001f) g.scale(sc, sc, cx, cy);
-        if (Math.abs(rot) > 0.02f) g.rotate(rot, cx, cy);
-
-        float shadowLift = .95f - .4f*influence*Spring.clamp((1-cardScale)*32,0,1);
-        softShadow(x, v, a, b, 22, Theme.COVER_GLOW[artIndex(s)], shadowLift);
-        g.art(s.art, x, v, a, b, 22);
-        if (backLevel > 0.01f) {
-            g.fill(x, v, a, b, 22, Spring.withAlpha(0xff000000, Math.min(0.32f, backLevel * 0.16f)));
-        }
-
-        if (detailAlpha > 0.02f) {
-            // 底部克制暗角渐变，直接承载干净排印，去掉塑料角标
-            g.gradient(x, v + b * .44f, a, b * .56f, 22, 0x00000000, Spring.withAlpha(0xe609090c, detailAlpha));
-            boolean useAlpha = detailAlpha < 0.97f;
-            if (useAlpha) g.saveAlpha(x, v, a, b, detailAlpha);
-            String eyebrow = (s.demo() ? (id==0?"随心听":Library.LABELS[id]) : "我的卡片") + "  ·  长按更换";
-            left(eyebrow.toUpperCase(Locale.ROOT), x + 22, v + b - 84, 10.5f, true, 0xc0ffffff, a - 96);
-            left(s.name, x + 22, v + b - 56, 26, true, Theme.TEXT_PRIMARY, a - 102);
-            left(s.artist + (s.demo() ? "  ·  " + Library.MOODS[id] : ""), x + 22, v + b - 27, 13f, false, 0xc8ffffff, a - 98);
-
-            float px = x + a - 44, py = v + b - 44;
-            float pScale = applyPress ? pressFactor("deckPlay") : 1f;
-            if (Math.abs(pScale - 1f) > 0.002f) { g.save(); g.scale(pScale, pScale, px, py); }
-            g.fill(px - 23, py - 21, 46, 46, 23, 0x36000000);
-            g.fill(px - 23, py - 23, 46, 46, 23, 0xf2f5f5f7);
-            icon(id == lib.current && playing ? PAUSE : PLAY, px + .5f, py, 20, 0, 0xff0d0d11);
-            if (Math.abs(pScale - 1f) > 0.002f) g.restore();
-            if (useAlpha) g.restore();
-        }
-        g.edgeDiag(x + .35f, v + .35f, a - .7f, b - .7f, 22, 0.7f, 0x2effffff, 0x0affffff);
-        g.restore();
     }
 
     void dock(float foot, float miniAlpha) {

@@ -270,6 +270,20 @@ public final class ProfileProbe extends Instrumentation {
         Object u=ui(()->get(a,"ui"));
         String version=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
         waitFor(()->(int)get(u,"tab")==0&&target(u,"search","搜索音乐"),"home search");
+        Object lib=ui(()->get(u,"lib"));
+        java.util.List<?> deck=ui(()->(java.util.List<?>)get(lib,"deck"));
+        int track=ui(()->(int)get(lib,"current"));
+        int next=ui(()->((int)get(u,"index")+1)%deck.size());
+        tap(a,"nextCard");
+        waitFor(()->(int)get(u,"index")==next
+            &&Math.abs((float)get(u,"deckPos")-Math.round((float)get(u,"deckPos")))<.002f,
+            "home next card");
+        if(ui(()->(int)get(lib,"current")!=track))throw new AssertionError("browsing changed playback");
+        tap(a,"deckPlay");
+        waitFor(()->(boolean)get(u,"playing")&&deck.get(next).equals(get(lib,"current"))
+            &&!(boolean)get(u,"player"),"home inline playback");
+        tap(a,"deckPlay");
+        waitFor(()->!(boolean)get(u,"playing"),"home inline pause");
         tap(a,"tab:1");
         waitFor(()->(int)get(u,"tab")==4&&target(u,"shelfTools","唱片架选项"),"shelf");
         openProfile(a);
@@ -295,7 +309,7 @@ public final class ProfileProbe extends Instrumentation {
         waitFor(()->target(u,"dismiss","关闭设置"),"return to directory");
         tap(a,"dismiss");
         waitFor(()->(int)get(u,"tab")==2&&(float)get(u,"sheetOpen")<.01f,"return to Mine");
-        result.putString("navigation","home, shelf, Mine, profile, settings, about "+version+", picker cancelled, returned");
+        result.putString("navigation","home next/play/pause, shelf, Mine, profile, settings, about "+version+", picker cancelled, returned");
     }
     private void search(Activity a,Bundle result)throws Exception{
         Object u=ui(()->get(a,"ui")),lib=ui(()->get(u,"lib"));

@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · 架构 ③ 首页卡片绘制
+
+- [1c3b7ff 搜索控制器 Actions](https://github.com/lishangyin2008/shangyin_music/actions/runs/52666176087) 构建、API 28 升级与 API 35 冒烟全部通过。
+- 新增 HomeDeckPage，只迁移首页卡片、指示器和最近播放绘制。Studio 保留状态和调度，FlowView 仍负责手势。补齐渲染、动效与基准脚本的源码列表。导航探针加上切卡不误播、从卡片按钮开始播放和暂停。
+- 合成回归全过，原 30 帧热区和同环境像素摘要均相同。SDK 35 构建、探针编译、benchmark.sh、动效源码编译和 4 个播放性能解析测试通过。待模拟器确认新增操作。下一步仅在明确的失败边界接入有界脱敏计数。
+
 ## 2026-12-30 · 架构 ② 搜索请求生命周期
 
 - [0cd9f66 基线 Actions](https://github.com/lishangyin2008/shangyin_music/actions/runs/52665186944) 三项成功。API 35 确认导航到备份与关于、读到 0.14.5-preview1、末行触发文件选择后取消并逐级返回。API 28 预览与正式历史升级链通过。后者只到已发布 0.14.5。
