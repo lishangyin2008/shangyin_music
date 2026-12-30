@@ -82,7 +82,7 @@ final class PlayerScene {
 
     void controls(Song s,float rise) {
         float header = u.top + 28;
-        int acc = u.accent();
+        int acc = Theme.PROGRESS;
         float mix = u.lyricAmount();
         float zen = u.lyricFocusAmount() * mix;
         float ctrlAlpha = Spring.clamp(1f - zen, 0f, 1f);
@@ -170,39 +170,7 @@ final class PlayerScene {
         u.center(u.switching ? "正在切换  ·  " + QualityPlan.NAMES[u.lib.prefer] : detail, u.w / 2, u.seekY - 33, 12f, true, hasPreview ? acc : 0xc4ffffff, u.w - 44);
         if (zen < 0.7f) u.hit(u.w / 2 - 78, u.seekY - 51, 156, 32, hasPreview ? ("lyric:" + previewMs) : "quality", hasPreview ? "跳至该句歌词" : "音质与菜单");
 
-        float p = Spring.clamp(u.position / (float) Math.max(1, u.length), 0, 1);
-        float barW = u.w - 60, r = 2 + 2.4f * u.seekMix;
-        if (hasPreview) {
-            float tp = Spring.clamp(previewMs / (float) Math.max(1, u.length), 0, 1);
-            // 淡化背景轨与当前进度，在目标歌词处绘制柔和半透明指示进度与空心预览节点
-            u.g.fill(30, u.seekY - r, barW, 2 * r, r, 0x22ffffff);
-            if (tp > p) {
-                u.g.fill(30, u.seekY - r, p * barW, 2 * r, r, Spring.withAlpha(acc, 0.44f));
-                // 虚化浅色目标预览条（指示后面的目标歌词位置）
-                float segStart = 30 + p * barW, segEnd = 30 + tp * barW;
-                for (float dx = segStart; dx < segEnd; dx += 8f) {
-                    u.g.fill(dx, u.seekY - r, Math.min(5f, segEnd - dx), 2 * r, r, Spring.withAlpha(acc, 0.34f));
-                }
-            } else {
-                u.g.fill(30, u.seekY - r, tp * barW, 2 * r, r, Spring.withAlpha(acc, 0.40f));
-                float segStart = 30 + tp * barW, segEnd = 30 + p * barW;
-                for (float dx = segStart; dx < segEnd; dx += 8f) {
-                    u.g.fill(dx, u.seekY - r, Math.min(5f, segEnd - dx), 2 * r, r, 0x28ffffff);
-                }
-            }
-            float curKnob = 4.2f;
-            u.g.fill(30 - curKnob + p * barW, u.seekY - curKnob, 2 * curKnob, 2 * curKnob, curKnob, 0x80ffffff);
-            float pvKnob = 6.2f;
-            u.g.fill(30 - pvKnob + tp * barW, u.seekY - pvKnob, 2 * pvKnob, 2 * pvKnob, pvKnob, Spring.withAlpha(acc, 0.25f));
-            u.g.edge(30 - pvKnob + tp * barW, u.seekY - pvKnob, 2 * pvKnob, 2 * pvKnob, pvKnob, 1.5f, Spring.withAlpha(acc, 0.90f));
-        } else {
-            u.g.fill(30, u.seekY - r, barW, 2 * r, r, 0x38ffffff);
-            u.g.fill(30, u.seekY - r, p * barW, 2 * r, r, acc);
-            float knob = 5 + 4 * u.seekMix;
-            u.g.fill(30 - knob + p * barW, u.seekY - knob, 2 * knob, 2 * knob, knob, 0xffffffff);
-        }
-        u.left(Library.clock(u.position), 30, u.seekY + 20, 11.5f, false, hasPreview ? 0x66ffffff : Theme.TEXT_TERTIARY, 70);
-        u.right(hasPreview ? Library.clock(previewMs) : Library.clock(u.length), u.w - 30, u.seekY + 20, 11.5f, hasPreview, hasPreview ? acc : Theme.TEXT_TERTIARY, 70);
+        NowPlayingPage.progress(u, u.seekStart, u.seekEnd, previewMs, false);
         if (zen < 0.7f) u.hit(16, u.seekY - 18, u.w - 32, 38, "seek", "播放进度");
 
         y = Spring.lerp(u.seekY, u.nav + 6, .56f);
@@ -222,25 +190,7 @@ final class PlayerScene {
             }
         }
 
-        // 底部更通透液态玻璃工具栏（模式 | 歌词 | 听感 | 队列）
-        y = u.nav + 30;
-        u.glass(30, y - 24, u.w - 60, 48, 24, Theme.SURFACE_GLASS_TOP, Theme.SURFACE_GLASS_BOT, true);
-        float seg = (u.w - 60) / 4f;
-        u.icon(u.lib.mode == 2 ? SHUFFLE : REPEAT, 30 + seg * 0.5f, y, 19, 1.85f, u.lib.mode == 0 ? Theme.TEXT_SECONDARY : acc);
-        if (u.lib.mode == 1) u.center("1", 30 + seg * 0.5f, y, 8.5f, true, acc, 10);
-        u.center("词", 30 + seg * 1.5f, y, 14, true, u.lyricsOpen ? acc : Theme.TEXT_SECONDARY, seg);
-        for (int j = -2; j <= 2; j++) {
-            float hh = (j == 0 ? 22 : Math.abs(j) == 1 ? 13 : 7);
-            u.g.fill(30 + seg * 2.5f + j * 4 - 1, y - hh / 2, 2, hh, 1, u.sound.eq ? acc : Theme.TEXT_SECONDARY);
-        }
-        if (u.lyricsOpen) u.g.fill(30 + seg * 1.5f - 2, y + 15, 4, 4, 2, acc);
-        u.icon(LIST, 30 + seg * 3.5f, y, 18, 1.85f, Theme.TEXT_SECONDARY);
-        if (zen < 0.7f) {
-            u.hit(30, y - 24, seg, 48, "mode", "播放模式");
-            u.hit(30 + seg, y - 24, seg, 48, "toggleLyrics", "歌词");
-            u.hit(30 + seg * 2, y - 24, seg, 48, "sound", "听感与输出");
-            u.hit(30 + seg * 3, y - 24, seg, 48, "queue", "播放队列");
-        }
+        NowPlayingPage.toolbar(u, zen < .7f);
         u.g.restore();
         if (useBotAlpha) u.g.restore();
     }

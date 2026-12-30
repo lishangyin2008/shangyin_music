@@ -22,6 +22,10 @@ final class Theme {
     static final int HAIRLINE_TOP = 0x82ffffff;      // 折射高光顶边
     static final int HAIRLINE_BOT = 0x24dbe8ff;      // 冷雾底边反光
 
+    static final int PROGRESS = 0xfff2f2f2;
+    static final int SEEK_PREVIEW = 0x9ac5cad3;
+    static final int PLAYER_SELECTED = 0xffffffff;
+    static final int PLAYER_IDLE = 0xffc5cad3;
     static final int TEXT_PRIMARY = 0xfff5f5f7;
     static final int TEXT_SECONDARY = 0xffb8bac5;
     static final int TEXT_TERTIARY = 0xff9396a4;

@@ -428,7 +428,7 @@ final class Studio {
             if(length>0&&position>0){
                 float played=(w-80)*Spring.clamp(position/(float)length,0,1);
                 g.fill(40,mini+58,w-80,1,1,0x18ffffff);
-                g.fill(40,mini+58,played,1,1,Spring.withAlpha(acc,.72f));
+                g.fill(40,mini+58,played,1,1,Theme.PROGRESS);
             }
             hit(14, mini, w - 28, 60, "full", "展开播放器");
             for (int i = 0; i < 3; i++) {
@@ -458,18 +458,20 @@ final class Studio {
         float r=Math.min(w-17,px+span+4*lift+stretch*.5f-speed*.38f);
         float py=nav+5-3*lift+stretch*.06f,ph=52+4*lift-stretch*.12f;
         g.save();g.clip(l,py,r-l,ph,ph/2);
-        g.gradientDiag(l,py,r-l,ph,ph/2,Spring.withAlpha(acc,.12f+lift*.12f),0x07ffffff);
+        g.gradientDiag(l,py,r-l,ph,ph/2,Spring.withAlpha(Theme.PLAYER_IDLE,.12f+lift*.12f),0x07ffffff);
         g.glow((l+r)/2+speed*2,py-5,span*.66f,Spring.withAlpha(0xffffffff,.06f+.14f*lift));
         g.restore();
         liquidCapsule(l,py,r-l,ph,ph/2);
         for (int i = 0; i < Navigation.COUNT; i++) {
             float x = Navigation.INSET + span * (i + .5f);
             float activeAmt = Math.max(0f, 1f - Math.abs(pillPos - i));
-            int c = Spring.lerpColor(0xffd9dce6, Spring.lerpColor(acc,Theme.TEXT_PRIMARY,.42f), activeAmt);
+            int c = Spring.lerpColor(Theme.PLAYER_IDLE, Theme.PLAYER_SELECTED, activeAmt);
             float ps = pressFactor(NAV_KEYS[i])*(1+lift*activeAmt*.085f);
             g.save(); g.scale(ps, ps, x, nav + 31);
             String symbol = NAV_ICONS[i];
             icon(symbol, x, nav + 22, 20, i == 0 && activeAmt > 0.55f ? 0 : i == 2 ? 2.3f : 1.85f, c);
+            if (activeAmt > .01f) g.fill(x - 1.5f, nav + 53, 3, 3, 1.5f,
+                Spring.withAlpha(Theme.PLAYER_SELECTED, activeAmt));
             center(TABS[i], x, nav + 44, 10.5f, activeAmt > 0.5f, c, span);
             g.restore();
             hit(x - span / 2, nav, span, 62, NAV_KEYS[i], TABS[i]);

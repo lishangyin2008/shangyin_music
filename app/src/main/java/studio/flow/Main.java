@@ -671,7 +671,6 @@ public final class Main extends Activity {
                     media.handoff.cancel();
                     media.handoff.preload();
                 }
-                notice(new String[]{"列表循环","单曲循环","随机播放"}[lib.mode]);
                 break;
             case TOGGLE: media.toggle(); break;
             case NEXT: media.next(1); canvas.animateTrackSwitch(1); break;

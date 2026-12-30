@@ -488,6 +488,23 @@ public final class ProfileProbe extends Instrumentation {
                 }else{
                     for(int i=0;i<5;i++)minLit=Math.min(minLit,sample(a,worker));
                     waitFor(()->(float)get(u,"playerOpen")==1f,"expanded");
+                    if (round == 0) {
+                        int first = ui(() -> (int)get(lib, "mode"));
+                        for (int n=1; n<=3; n++) {
+                            int next = (first+n)%3;
+                            ui(() -> {
+                                Method notice = a.getClass().getDeclaredMethod("notice", String.class);
+                                notice.setAccessible(true);
+                                notice.invoke(a, "测试重要提醒");
+                                return true;
+                            });
+                            tap(a, "mode");
+                            waitFor(() -> (int)get(lib,"mode")==next, "play mode " + next);
+                            if (!"测试重要提醒".equals(ui(() -> get(u,"status"))))
+                                throw new AssertionError("mode obscured important message");
+                        }
+                        result.putString("modes","three taps, preserved notice");
+                    }
                     tap(a,"back");
                 }
                 for(int i=0;i<5;i++)minLit=Math.min(minLit,sample(a,worker));

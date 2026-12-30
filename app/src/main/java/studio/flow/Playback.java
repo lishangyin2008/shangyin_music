@@ -61,7 +61,19 @@ public final class Playback extends Service {
     private long playbackAccount;
     private int lastPosition;
     final Handoff handoff=new Handoff(this);
+    private final CompletionEvidence completion = Diagnostics.PROCESS.completion;
+
+    // Read the decoder, never the UI fallback duration or a pending seek.
+    private void observeEnd(MediaPlayer source, boolean failed) {
+        int position = -1, length = -1;
+        try { position = source.getCurrentPosition(); } catch (IllegalStateException unavailable) {}
+        try { length = source.getDuration(); } catch (IllegalStateException unavailable) {}
+        if (failed) completion.error(lib.mode == 1, position, length);
+        else completion.completed(lib.mode == 1, position, length);
+    }
+
     void beginRequest(){
+        completion.begin();
         handoff.sampleTraffic();
         requestId=metrics.begin(lib.prefer);recoveries=0;lastPosition=0;
     }
@@ -183,6 +195,10 @@ public final class Playback extends Service {
         return pendingSeek;
     }
     void seek(int ms){
+        completion.seek();
+        seekInternal(ms);
+    }
+    private void seekInternal(int ms){
         if(ready&&!switching)handoff.cancel();
         if(playing)log.sample(pos(),true);
         pendingSeek=Math.min(Math.max(ms,0),duration());
@@ -264,6 +280,7 @@ public final class Playback extends Service {
         refresh();
     }
     void unavailable(){
+        completion.unavailable();
         lib.shuffle.cancelMove();
         metrics.fail(requestId,handoff.lastError.contains("超时")?PlaybackMetrics.Failure.TIMEOUT:PlaybackMetrics.Failure.SOURCE);
         final long failedRequest=requestId;
@@ -316,6 +333,7 @@ public final class Playback extends Service {
         });
         mp.setOnErrorListener((m,a,b)->{
             if(player==m){
+                observeEnd(m, true);
                 Diagnostics.Reason reason;
                 switch (b) {
                     case MediaPlayer.MEDIA_ERROR_TIMED_OUT: reason = Diagnostics.Reason.TIMEOUT; break;
@@ -339,8 +357,9 @@ public final class Playback extends Service {
         mp.setOnSeekCompleteListener(m->{if(m==player){seekUntil=0;if(playing){log.start(pos());if(!switching)handoff.preload();}refresh();}});
         mp.setOnCompletionListener(m->{
             if(m!=player||!playing)return;
+            observeEnd(m, false);
             log.sample(duration(),true);
-            if(lib.mode==1){seek(0);if(playing)startReady();return;}
+            if(lib.mode==1){seekInternal(0);if(playing)startReady();return;}
             next(1);
         });
         if(!gapless)rack.bind(mp);

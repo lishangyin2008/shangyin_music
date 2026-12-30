@@ -30,6 +30,7 @@ final class Diagnostics {
     static final int CAPACITY = SITES.length * REASONS.length;
     static final Diagnostics PROCESS = new Diagnostics(System::nanoTime);
 
+    final CompletionEvidence completion = new CompletionEvidence();
     private final long[] counts = new long[CAPACITY];
     private final long[] lastSeconds = new long[CAPACITY];
     private final LongSupplier clock;
@@ -88,7 +89,9 @@ final class Diagnostics {
                 }
             }
         }
-        if (human && rows == 0) out.append("\n暂无记录");
+        String observed = completion.summary();
+        if (!observed.isEmpty()) out.append('\n').append(observed);
+        else if (human && rows == 0) out.append("\n暂无记录");
         return out.toString();
     }
 

@@ -159,7 +159,7 @@ final class LyricStage {
         boolean showGuide = browsing() && sheet.synced;
         int guideIdx = showGuide ? targetIndex() : -1;
         int guideMs = showGuide ? targetTimeMs() : -1;
-        int acc = u.accent();
+        int acc = Theme.PROGRESS;
 
         // 淡淡的水平虚线指示线（位于歌词目标行中心轴，让跳转落点清晰可读）
         if (showGuide) {
@@ -225,7 +225,7 @@ final class LyricStage {
         // 保留原触控范围，时间和返回提示仅绘制文字
         if (showGuide && guideMs >= 0) {
             float pw = 68f, ph = 26f, px = x + w - pw, py = guideY - ph / 2f;
-            u.right(Library.clock(guideMs), px + pw - 9f, guideY, 11.5f, true, Theme.TEXT_PRIMARY, pw - 22f);
+            u.right(Library.clock(guideMs), px + pw - 9f, guideY, 11.5f, true, Theme.PROGRESS, pw - 22f);
             u.hit(px - 8f, py - 10f, pw + 16f, ph + 20f, "lyric:" + guideMs, "跳到 " + Library.clock(guideMs));
 
             float rw = 90f, rh = 34f, rx = x + w - rw, ry = bottom - rh - 6f;
