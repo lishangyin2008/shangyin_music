@@ -72,6 +72,8 @@ elif [[ "$testClass" == ProfileProbe ]]; then
         adb shell am force-stop "$preview_package"
         run_probe shelf shelf-locator
         adb shell am force-stop "$preview_package"
+        run_probe navigation semantic-navigation
+        adb shell am force-stop "$preview_package"
         run_probe search global-search
         adb shell am force-stop "$preview_package"
         run_probe motion player-motion

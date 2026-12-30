@@ -260,6 +260,43 @@ public final class ProfileProbe extends Instrumentation {
         });
         waitFor(()->query.equals(get(get(a,"ui"),"query"))&&(!submit||get(a,"field")==null),"search text "+query);
     }
+    private boolean target(Object u,String key,String label)throws Exception{
+        for(Object h:(java.util.List<?>)get(u,"hits"))
+            if(key.equals(get(h,"key"))&&label.equals(get(h,"label"))&&(float)get(h,"h")>=44)return true;
+        return false;
+    }
+
+    private void navigation(Activity a,Bundle result)throws Exception{
+        Object u=ui(()->get(a,"ui"));
+        String version=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
+        waitFor(()->(int)get(u,"tab")==0&&target(u,"search","搜索音乐"),"home search");
+        tap(a,"tab:1");
+        waitFor(()->(int)get(u,"tab")==4&&target(u,"shelfTools","唱片架选项"),"shelf");
+        openProfile(a);
+        waitFor(()->target(u,"profileName","编辑昵称"),"profile header");
+        tap(a,"dismiss");
+        waitFor(()->(float)get(u,"sheetOpen")<.01f&&target(u,"settings","设置与账号"),"Mine settings");
+        tap(a,"settings");
+        waitFor(()->(float)get(u,"sheetOpen")>=.995f&&target(u,"settingsSection:5","备份与关于"),"directory");
+        tap(a,"settingsSection:5");
+        waitFor(()->target(u,"verifyApp","检查本地安装包")&&target(u,"dismiss","返回设置")
+            &&version.equals(get(u,"versionLabel")),"about version and final row");
+
+        // Intercept the real picker intent with cancellation. Never open a user document.
+        android.content.IntentFilter filter=new android.content.IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
+        filter.addCategory(Intent.CATEGORY_OPENABLE);
+        filter.addDataType("*/*");
+        ActivityMonitor picker=addMonitor(filter,new ActivityResult(Activity.RESULT_CANCELED,null),true);
+        try{
+            tap(a,"verifyApp");
+            waitFor(()->picker.getHits()==1,"about last row launch");
+        }finally{removeMonitor(picker);}
+        tap(a,"dismiss");
+        waitFor(()->target(u,"dismiss","关闭设置"),"return to directory");
+        tap(a,"dismiss");
+        waitFor(()->(int)get(u,"tab")==2&&(float)get(u,"sheetOpen")<.01f,"return to Mine");
+        result.putString("navigation","home, shelf, Mine, profile, settings, about "+version+", picker cancelled, returned");
+    }
     private void search(Activity a,Bundle result)throws Exception{
         Object u=ui(()->get(a,"ui")),lib=ui(()->get(u,"lib"));
         String playlist=ui(()->{
@@ -299,7 +336,9 @@ public final class ProfileProbe extends Instrumentation {
         waitFor(()->(float)get(u,"sheetOpen")<.01f&&"云帆".equals(get(u,"query")),"playlist back");
         tap(a,"clear");tap(a,"forgetQueries");
         if(!ui(()->((java.util.List<?>)get(u,"recentQueries")).isEmpty()
-            &&get(a,"searchTask")==null&&count==((java.util.List<?>)get(lib,"songs")).size()))
+            &&!((boolean)get(get(u,"searchPage"),"loading"))
+            &&((java.util.List<?>)get(u,"onlineResults")).isEmpty()
+            &&((java.util.List<?>)get(u,"artistResults")).isEmpty()&&count==((java.util.List<?>)get(lib,"songs")).size()))
             throw new AssertionError("offline isolation or history");
         tap(a,"back");
         waitFor(()->(int)get(u,"tab")==4&&(int)get(get(u,"shelf"),"category")==1,"shelf return");
@@ -369,6 +408,10 @@ public final class ProfileProbe extends Instrumentation {
             Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));
             waitFor(()->get(a,"canvas")!=null,"binding");
+            if(p1&&"navigation".equals(phase)){
+                navigation(a,out);
+                out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);return;
+            }
             if(p1&&"motion".equals(phase)){
                 travel(a,out);
                 out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);return;

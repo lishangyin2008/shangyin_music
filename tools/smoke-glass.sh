@@ -6,7 +6,7 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=studio.flow.music
 version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
 apk="downloads/Flow-$version.apk"
-if [[ "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" || "${GITHUB_REF_NAME:-}" == "feat/v0143-profile-preview" || "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
+if [[ "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" || "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" || "${GITHUB_REF_NAME:-}" == "feat/v0143-profile-preview" || "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
     source tools/preview-version.sh
     pkg=$preview_package
     bash tools/build.sh
