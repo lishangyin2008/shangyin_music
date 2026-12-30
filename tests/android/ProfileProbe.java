@@ -300,6 +300,56 @@ public final class ProfileProbe extends Instrumentation {
         result.putString("diagnostics", "opened, closed, copied visible snapshot, same track playing");
     }
 
+    private void mix(Activity a, Bundle out) throws Exception {
+        Object u = ui(() -> get(a, "ui"));
+        Object lib = ui(() -> get(u, "lib"));
+        int original = ui(() -> ((java.util.List<?>)get(lib, "playlists")).size());
+        // Supply metadata only, with the network locked for this disposable process.
+        Object list = ui(() -> {
+            Method block = Class.forName("studio.flow.NetworkGate").getDeclaredMethod("offline", boolean.class);
+            block.setAccessible(true);
+            block.invoke(null, true);
+            Object source = Class.forName("studio.flow.provider.RemotePlaylist").getConstructor().newInstance();
+            Method track = Class.forName("studio.flow.provider.OnlineTrack").getMethod("netease",
+                long.class, String.class, String.class, String.class, int.class, String.class, boolean.class);
+            java.util.List rows = (java.util.List)get(source, "tracks");
+            for (int i : new int[]{1, 2, 1}) {
+                rows.add(track.invoke(null, 900000L + i, "合成组合" + i, "测试", "", 4000, "", false));
+            }
+            Field active = u.getClass().getDeclaredField("activeExtPlaylist");
+            active.setAccessible(true);
+            active.set(u, source);
+            Method sheet = a.getClass().getDeclaredMethod("showSheet", String.class);
+            sheet.setAccessible(true);
+            sheet.invoke(a, "extPlaylist");
+            return source;
+        });
+        waitFor(() -> (float)get(u,"sheetOpen") >= .995f, "external fixture");
+        tap(a, "selectMode");
+        tap(a, "pickLoaded");
+        tap(a, "reviewMix");
+        waitFor(() -> visible("融合与整合（2 首）") != null, "deduplicated preview");
+        ui(() -> {
+            android.widget.ListView options = child(visible("融合与整合（2 首）").getRootView(),
+                android.widget.ListView.class);
+            if (options == null || !options.getItemAtPosition(0).toString().startsWith("合并到")) {
+                throw new AssertionError("missing local destination");
+            }
+            return options.performItemClick(options.getChildAt(0), 0, options.getItemIdAtPosition(0));
+        });
+        waitFor(() -> visible("确认合并") != null, "merge preview");
+        ui(() -> {
+            if (((java.util.List<?>)get(lib,"playlists")).size() != original) throw new AssertionError("premature write");
+            return visible("确认合并").performClick();
+        });
+        waitFor(() -> "playlistView".equals(get(u,"sheet")) && target(u,"playPlaylist","播放全部  ·  2 首"),
+            "confirmed merge");
+        if (!ui(() -> ((java.util.List<?>)get(list,"tracks")).size() == 3 && !(boolean)get(u,"playing"))) {
+            throw new AssertionError("source or playback changed");
+        }
+        out.putString("mix", "offline multi-select, dedupe, preview, confirm, source intact");
+    }
+
     private void navigation(Activity a,Bundle result)throws Exception{
         Object u=ui(()->get(a,"ui"));
         String version=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
@@ -465,6 +515,12 @@ public final class ProfileProbe extends Instrumentation {
             Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));
             waitFor(()->get(a,"canvas")!=null,"binding");
+            if (p1 && "mix".equals(phase)) {
+                mix(a, out);
+                out.putString("probe", "FLOW_PROBE_PASS");
+                finish(Activity.RESULT_OK, out);
+                return;
+            }
             if(p1&&"navigation".equals(phase)){
                 navigation(a,out);
                 out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);return;

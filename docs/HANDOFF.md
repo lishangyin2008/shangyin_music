@@ -1,5 +1,10 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · 0.14.6 架构 ⑥ 合并与动作路由
+
+- [17903ba 三项回归](https://github.com/lishangyin2008/shangyin_music/actions/runs/52706442560) 成功。PlaylistMixController 接管预览、确认、导出分派和保存快照，旧账号的异步交付和确认失效。MainRouter 按类型路由播放与合并动作，保留原字符串键及余下入口。
+- 合成路由、同步竞态、1471 项主断言及 50 帧通过。独立预览及探针编译、验包通过。追加 API 35 本地合并实点验收，远端结果待回读。没有操作真实账号。
+
 ## 2026-12-30 · 0.14.6 架构 ⑤ 外部歌单请求
 
 - [aeac0f8 三项 CI](https://github.com/lishangyin2008/shangyin_music/actions/runs/52705459109) 已通过。JDK 21.0.13.1 的本地与 API 28 任务 DEX 和完整未签名包 SHA-256 均一致（7fda7c9a、3fe25018）。升级路径的校验不变。

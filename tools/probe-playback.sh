@@ -77,6 +77,8 @@ elif [[ "$testClass" == ProfileProbe ]]; then
         run_probe search global-search
         adb shell am force-stop "$preview_package"
         run_probe motion player-motion
+        adb shell am force-stop "$preview_package"
+        run_probe mix playlist-merge
     fi
 else
     run_probe playback probe
