@@ -94,6 +94,9 @@ final class Handoff {
 
     // A request never changes the active output until a second local decoder is aligned.
     private boolean togetherChange, tryingMono, fading;
+    private int alignmentErrorMs = -1;
+    private enum SwitchPhase { IDLE, PREPARING, ALIGNING, FADING, FAILED, READY }
+    private SwitchPhase switchPhase = SwitchPhase.IDLE;
     private float blend;
 
     boolean togetherPending() { return togetherChange; }
@@ -108,6 +111,8 @@ final class Handoff {
         }
         cancel();
         togetherChange = hot = host.switching = true;
+        switchPhase = SwitchPhase.PREPARING;
+        alignmentErrorMs = -1;
         song = host.lib.now();
         deadline = android.os.SystemClock.elapsedRealtime() + 45000;
         QualityPlan.Choice same = new QualityPlan.Choice(host.lib.activeFile, 0, host.actualTier);
@@ -128,10 +133,11 @@ final class Handoff {
         if (g != generation || standby != target) return;
         if (!host.hasFocus || !host.playing || host.dead) { cancel(); host.refresh(); return; }
         try {
+            switchPhase = SwitchPhase.FADING;
             fading = true;
             blend = step / 10f;
             gains();
-            if (step == 0) target.start();
+            if (step == 0 && !target.isPlaying()) target.start();
             if (step < 10) host.main.postDelayed(() -> crossfade(g, target, done, step + 1), 10);
             else {
                 fading = false;
@@ -145,6 +151,7 @@ final class Handoff {
         cancel();
         failedPreload = null;
         host.adopt(mp, choice, label, info, tier, true, false, true);
+        switchPhase = SwitchPhase.READY;
     }
 
     void cancel() {
@@ -189,6 +196,7 @@ final class Handoff {
     private void advance() {
         if (togetherChange) {
             cancel();
+            switchPhase = SwitchPhase.FAILED;
             message("声道切换失败，已保留当前播放");
             host.refresh();
             preload();
@@ -603,11 +611,36 @@ final class Handoff {
         }
     }
 
+    private void alignTogether(long g, MediaPlayer mp, QualityPlan.Choice c, String label,
+                               String details, int tier, int tries, int target, int position) {
+        switchPhase = SwitchPhase.ALIGNING;
+        alignmentErrorMs = Math.abs(position - target);
+        if (host.lib.now() != song || host.usb.enabled || host.dead) { retry(g); return; }
+        // A paused standby falls behind while seek-complete waits on a busy UI thread.
+        // Start it muted at the seek, so both decoder clocks advance during that wait.
+        if (alignmentErrorMs > (tries == 0 ? 15 : 60) && tries < 3) {
+            host.rack.volume(mp, 0);
+            mp.setOnSeekCompleteListener(m -> align(g, m, c, label, details, tier, tries + 1));
+            mp.seekTo(target, MediaPlayer.SEEK_CLOSEST);
+            if (host.playing && host.hasFocus && !mp.isPlaying()) mp.start();
+            return;
+        }
+        if (alignmentErrorMs > 120) { retry(g); return; }
+        mp.setOnSeekCompleteListener(null);
+        Runnable done = () -> finishTogether(mp, c, label, details, tier);
+        if (host.playing) crossfade(g, mp, done, 0);
+        else done.run();
+    }
+
     private void align(long g, MediaPlayer mp, QualityPlan.Choice c, String label, String details, int tier, int tries) {
         if (g != generation || standby != mp) return;
         try {
             int target = Math.max(0, Math.min(mp.getDuration() - 1, hot ? host.pos() : host.pendingSeek));
             int curPos = mp.getCurrentPosition();
+            if (togetherChange) {
+                alignTogether(g, mp, c, label, details, tier, tries, target, curPos);
+                return;
+            }
             if (target == 0 && curPos <= 350) {
                 // 起播 0 点无需对网络流强制 seek，减少假失败
             } else if (tries >= 3 && Math.abs(curPos - target) > 650) {
@@ -619,16 +652,6 @@ final class Handoff {
             if (c.provider != 0 && Prefs.get(host).globalSourceOrder == 3) { retry(g); return; }
             if(c.provider!=0&&!sameAccess()){begin(hot);return;}
             mp.setOnSeekCompleteListener(null);
-            if (togetherChange) {
-                if (Math.abs(curPos - target) > 120 || host.lib.now() != song || host.usb.enabled) {
-                    retry(g);
-                    return;
-                }
-                Runnable done = () -> finishTogether(mp, c, label, details, tier);
-                if (host.playing) crossfade(g, mp, done, 0);
-                else done.run();
-                return;
-            }
             standby = null;
             boolean wasHot = hot;
             NetworkGate.Scope transferred=request;request=null;

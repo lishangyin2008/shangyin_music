@@ -103,7 +103,15 @@ public final class TogetherProbe extends Instrumentation {
             if(main(check))return;
             SystemClock.sleep(60);
         }
-        throw new AssertionError("timeout " + step);
+        String status = main(() -> {
+            if (player == null) return "unbound";
+            Object handoff = get(player, "handoff");
+            return "phase=" + get(handoff,"switchPhase") + " alignmentMs=" + get(handoff,"alignmentErrorMs")
+                + " playing=" + get(player,"playing") + " focus=" + get(player,"hasFocus")
+                + " switching=" + get(player,"switching") + " current=" + get(library,"current")
+                + " mono=" + monoClass.isInstance(active());
+        });
+        throw new AssertionError("timeout " + step + " " + status);
     }
     private void tap(String key)throws Exception{
         int[] at=new int[2];
@@ -227,6 +235,7 @@ public final class TogetherProbe extends Instrumentation {
             int before=main(()->active().getCurrentPosition());
             tap("together");
             state(0,true,true);
+            result.putString("alignmentMs", main(()->String.valueOf(get(get(player,"handoff"),"alignmentErrorMs"))));
             int after=main(()->active().getCurrentPosition());
             if(after<before-120)throw new AssertionError("position reset");
             MediaController.TransportControls controls=main(()->((MediaSession)get(player,"session")).getController().getTransportControls());
@@ -256,6 +265,8 @@ public final class TogetherProbe extends Instrumentation {
             try {
                 powerKey("KEYCODE_SLEEP");
                 await("screen off",()->!power.isInteractive());
+                long until=SystemClock.elapsedRealtime()+6000;
+                while(!guard.isKeyguardLocked() && SystemClock.elapsedRealtime()<until) SystemClock.sleep(150);
                 result.putString("screen","off, keyguard="+guard.isKeyguardLocked());
                 controls.pause();state(1,true,false);
                 controls.play();state(1,true,true);
