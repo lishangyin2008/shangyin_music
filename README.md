@@ -1,10 +1,10 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.14.5.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.14.5.apk)
+## [下载安卓安装包 · Flow-0.14.6.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.14.6.apk)
 
-Android 9 及以上　·　8.5 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.14.5.apk)
-<!-- SHA-256 1c1d3305e2401cf461bf1af84f23955d9bce414759c2bf5361ae7cfd1e368b0c -->
+Android 9 及以上　·　8.5 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.14.6.apk)
+<!-- SHA-256 a92b65ff47417d2d621c393724aa8909a9578e190fe09372629b7f07bdcf88cd -->
 <!-- flow-apk:end -->
 
 **已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0 、0.13.1 或 0.14.3 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 34`）。

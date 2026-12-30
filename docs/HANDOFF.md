@@ -1,5 +1,10 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · 0.14.6 原证书签发候选（待 CI 验收）
+
+- 基于 523c30f 签发与已通过双系统候选测试相同的未签名 APK（SHA-256 d19ea08deb84dfb574693a57f756c51eb85a6b5ab909d71cf5eded455921a01f）。原证书验签、包名 studio.flow.music、0.14.6 / 35、对齐、签名包与未签名包全部非签名内容一致已核验。候选 SHA-256 a92b65ff47417d2d621c393724aa8909a9578e190fe09372629b7f07bdcf88cd，8,942,920 bytes。
+- 同步版本字段、README 与 downloads/Flow-0.14.6.apk。待此提交三项 CI（包括实际 0.14.5 / 34 → 0.14.6 / 35 原签名覆盖安装、安装文件回读及收藏保留）通过后方可合并 main。当前 main 仍为 0.14.5。一起听仅支持普通授权本地音频；真实耳机听感、高刷及实际在线设备待用户真机核验，不声称已测。
+
 ## 2026-12-30 · 0.14.6 / 35 验收清单 · 待原证书签发
 
 候选源码为 [6fc02deadb53ce05523a14980185ccd948258825](https://github.com/lishangyin2008/shangyin_music/commit/6fc02deadb53ce05523a14980185ccd948258825)，分支 `feat/android-0146-rc`。[三项 CI 均成功](https://github.com/lishangyin2008/shangyin_music/actions/runs/52712849138)。本条只写交接，Markdown 不触发构建。正式 main 仍为 f6e19b2，README、下载、账号授权、偏好文件和 PC 未动。停止于维护版候选。
