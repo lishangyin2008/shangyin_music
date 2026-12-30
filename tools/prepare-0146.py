@@ -1,5 +1,6 @@
 """Build the unsigned maintenance candidate, or stage the same version in a release worktree."""
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -46,6 +47,10 @@ def build():
     target = out / f"Flow-{VERSION}-unsigned.apk"
     sdk = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ["ANDROID_HOME"]).resolve()
     bt = sdk / "build-tools/35.0.0"
+    # Compare runners without disclosing paths or build environment variables.
+    subprocess.run(["java", "-version"], check=True)
+    platform = sdk / "platforms/android-35/android.jar"
+    print("SDK android.jar sha256=" + hashlib.sha256(platform.read_bytes()).hexdigest())
     with tempfile.TemporaryDirectory(prefix="rc0146-", dir=out) as folder:
         source = Path(folder)
         for tree in ("app/src/main", "app/libs"):
@@ -66,6 +71,8 @@ def build():
         with zipfile.ZipFile(apk) as package:
             if package.testzip() is not None or "classes.dex" not in package.namelist():
                 raise SystemExit("Corrupt candidate")
+            for entry in ("AndroidManifest.xml", "classes.dex", "resources.arsc"):
+                print(f"RC {entry} sha256=" + hashlib.sha256(package.read(entry)).hexdigest())
             for name in ["covers.png", *(f"s{i}.mp3" for i in range(4))]:
                 item = f"assets/{name}"
                 if name.endswith(".mp3") and package.getinfo(item).compress_type != zipfile.ZIP_STORED:

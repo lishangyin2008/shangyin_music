@@ -1,0 +1,91 @@
+"""Gate the 0.14.5 -> 0.14.6 emulator test. Verification never installs or signs an APK."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+PRIOR = ROOT / "downloads/Flow-0.14.5.apk"
+PRIOR_SHA = "1c1d3305e2401cf461bf1af84f23955d9bce414759c2bf5361ae7cfd1e368b0c"
+PACKAGE = "studio.flow.music"
+
+
+def require(condition, failure):
+    if not condition:
+        raise SystemExit(failure)
+
+
+def output(*command):
+    return subprocess.check_output(command, text=True).strip()
+
+
+def inspect(apk, name, code):
+    bt = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"
+    require(apk.is_file(), "Missing signed APK")
+    badging = output(bt / "aapt2", "dump", "badging", apk)
+    require(badging.startswith(f"package: name='{PACKAGE}' versionCode='{code}' versionName='{name}' "),
+            f"Expected {PACKAGE} {name} / {code}")
+    require("launchable-activity: name='studio.flow.Main'" in badging, "Unexpected launcher")
+    report = subprocess.run([bt / "apksigner", "verify", "--print-certs", apk], capture_output=True, text=True)
+    require(report.returncode == 0, f"Invalid or unsigned {name} APK")
+    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]+)$", report.stdout, re.M)
+    expected = (ROOT / "tools/release-cert.sha256").read_text().strip().lower()
+    require([s.lower() for s in signers] == [expected], "Not the original single release signer")
+    subprocess.run([bt / "zipalign", "-c", "4", apk], check=True)
+    return hashlib.sha256(apk.read_bytes()).hexdigest()
+
+
+def payload(path):
+    # Signing may add v1 manifest/signature files or a v2/v3 signing block.
+    entries = {}
+    with zipfile.ZipFile(path) as apk:
+        for item in apk.infolist():
+            if re.fullmatch(r"META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))", item.filename, re.I):
+                continue
+            require(item.filename not in entries, "Duplicate payload entry")
+            entries[item.filename] = (item.compress_type, hashlib.sha256(apk.read(item)).digest())
+    require({"AndroidManifest.xml", "resources.arsc", "classes.dex"} <= entries.keys(), "Incomplete APK")
+    return entries
+
+
+def installed(name, code, digest):
+    require(output("adb", "shell", "getprop", "ro.kernel.qemu") == "1", "Emulator required")
+    require(output("adb", "shell", "getprop", "ro.build.version.sdk") == "28", "API 28 required")
+    path = output("adb", "shell", "pm", "path", PACKAGE)
+    require(re.fullmatch(r"package:/data/app/[A-Za-z0-9_+=./~-]+/base\.apk", path), "Expected one installed base APK")
+    actual = subprocess.check_output(["adb", "exec-out", "cat", path[len("package:"):]])
+    require(hashlib.sha256(actual).hexdigest() == digest, "Installed APK differs from verified input")
+    details = output("adb", "shell", "dumpsys", "package", PACKAGE)
+    require(re.search(r"^\s*versionName=" + re.escape(name) + r"\s*$", details, re.M)
+            and re.search(r"^\s*versionCode=" + str(code) + r"(?:\s|$)", details, re.M),
+            "Package manager version mismatch")
+    print(f"PASS installed bytes and version {PACKAGE} {name} / {code} sha256={digest}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate", type=Path, help="original-signed 0.14.6 APK")
+    parser.add_argument("--installed", action="store_true", help="also compare the API 28 emulator's base APK")
+    parser.add_argument("--against", type=Path, help="compare signed payload with the freshly built unsigned APK")
+    args = parser.parse_args()
+    require(args.candidate or not args.against, "--against needs --candidate")
+    digest = inspect(PRIOR, "0.14.5", 34)
+    require(digest == PRIOR_SHA, "Previous release bytes changed")
+    name, code = "0.14.5", 34
+    if args.candidate is not None:
+        name, code = "0.14.6", 35
+        digest = inspect(args.candidate.resolve(), name, code)
+        require(digest != PRIOR_SHA, "Refusing previous release as the candidate")
+        if args.against:
+            require(payload(args.candidate) == payload(args.against), "Signed payload differs from current source build")
+            print("PASS signed candidate matches all unsigned build entries")
+    print(f"PASS original signer and metadata {name} / {code} sha256={digest}")
+    if args.installed:
+        installed(name, code, digest)
+
+
+if __name__ == "__main__":
+    main()
