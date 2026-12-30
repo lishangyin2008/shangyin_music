@@ -5,6 +5,11 @@ final class TogetherAlignment {
     static final int MAX_ERROR_MS = 120;
     private int correction;
 
+    static int settleMs(int clock, int duration) {
+        if (duration < 2000) return 0;
+        return Math.max(0, 1000 - Math.max(0, clock));
+    }
+
     int next(int clock, int standby, int duration, boolean moving, int attempt) {
         if (!moving || attempt == 0) {
             correction = 0;

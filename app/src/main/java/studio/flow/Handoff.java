@@ -94,7 +94,8 @@ final class Handoff {
 
     // A request never changes the active output until a second local decoder is aligned.
     private boolean togetherChange, tryingMono, fading;
-    private int alignmentErrorMs = -1;
+    private int alignmentErrorMs = -1, alignmentTrials;
+    private final int[] alignmentDeltas = new int[4];
     private final TogetherAlignment alignment = new TogetherAlignment();
     private enum SwitchPhase { IDLE, PREPARING, ALIGNING, FADING, FAILED, READY }
     private SwitchPhase switchPhase = SwitchPhase.IDLE;
@@ -114,6 +115,8 @@ final class Handoff {
         togetherChange = hot = host.switching = true;
         switchPhase = SwitchPhase.PREPARING;
         alignmentErrorMs = -1;
+        alignmentTrials = 0;
+        Arrays.fill(alignmentDeltas, 0);
         song = host.lib.now();
         deadline = android.os.SystemClock.elapsedRealtime() + 45000;
         QualityPlan.Choice same = new QualityPlan.Choice(host.lib.activeFile, 0, host.actualTier);
@@ -603,6 +606,15 @@ final class Handoff {
             for (MediaPlayer.TrackInfo info : m.getTrackInfo()) {
                 if (info.getTrackType() == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO) {
                     if(!hot)host.metrics.prepared(host.requestId);
+                    if (togetherChange && host.playing) {
+                        int wait = TogetherAlignment.settleMs(host.pos(), duration);
+                        if (wait > 0) {
+                            // Playback can report "playing" before the first buffer reaches the route.
+                            // Keep the existing track audible while that output clock settles.
+                            host.main.postDelayed(() -> align(g, m, c, label, details, tier, 0), wait);
+                            return;
+                        }
+                    }
                     align(g, m, c, label, details, tier, 0); return;
                 }
             }
@@ -616,6 +628,8 @@ final class Handoff {
                                String details, int tier, int tries, int target, int position) {
         switchPhase = SwitchPhase.ALIGNING;
         alignmentErrorMs = Math.abs(position - target);
+        alignmentTrials = tries + 1;
+        alignmentDeltas[tries] = target - position;
         if (host.lib.now() != song || host.usb.enabled || host.dead) { retry(g); return; }
         // A paused standby falls behind while seek-complete waits on a busy UI thread.
         // Start it muted at the seek, so both decoder clocks advance during that wait.

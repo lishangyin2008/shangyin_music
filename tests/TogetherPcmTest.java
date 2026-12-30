@@ -8,6 +8,9 @@ public final class TogetherPcmTest {
     public static void main(String[] args) {
         TogetherAlignment alignment = new TogetherAlignment();
         assert TogetherAlignment.MAX_ERROR_MS == 120;
+        assert TogetherAlignment.settleMs(177,30000) == 823;
+        assert TogetherAlignment.settleMs(1400,30000) == 0;
+        assert TogetherAlignment.settleMs(32,800) == 0;
         for (int delay : new int[]{51, 143, 260, -143}) {
             int seek = alignment.next(2000, 0, 30000, true, 0);
             assert seek == 2000;

@@ -107,6 +107,8 @@ public final class TogetherProbe extends Instrumentation {
             if (player == null) return "unbound";
             Object handoff = get(player, "handoff");
             return "phase=" + get(handoff,"switchPhase") + " alignmentMs=" + get(handoff,"alignmentErrorMs")
+                + " trials=" + get(handoff,"alignmentTrials")
+                + " deltas=" + Arrays.toString((int[])get(handoff,"alignmentDeltas"))
                 + " playing=" + get(player,"playing") + " focus=" + get(player,"hasFocus")
                 + " switching=" + get(player,"switching") + " current=" + get(library,"current")
                 + " mono=" + monoClass.isInstance(active());
@@ -256,6 +258,7 @@ public final class TogetherProbe extends Instrumentation {
             }
             controls.play();state(1,false,true);
             tap("together");state(1,true,true);
+            result.putString("repeatDeltas", main(()->Arrays.toString((int[])get(get(player,"handoff"),"alignmentDeltas"))));
             result.putString("repeatMs", main(()->String.valueOf(get(get(player,"handoff"),"alignmentErrorMs"))));
             main(()->activity.moveTaskToBack(true));
             await("background",()->!activity.hasWindowFocus());
