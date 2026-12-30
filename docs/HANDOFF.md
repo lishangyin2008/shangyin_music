@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · 架构 ② 搜索请求生命周期
+
+- [0cd9f66 基线 Actions](https://github.com/lishangyin2008/shangyin_music/actions/runs/52665186944) 三项成功。API 35 确认导航到备份与关于、读到 0.14.5-preview1、末行触发文件选择后取消并逐级返回。API 28 预览与正式历史升级链通过。后者只到已发布 0.14.5。
+- Main 保留原有输入、历史键、路由、账号与平台绑定。新增纯 Java SearchController 协调 350ms 防抖、输入法立即提交、任务及 HTTP 范围取消、旧代隔离、结果交付与销毁。账号切换仍取消，额外拦截网络代变化、服务断开和过期回调。歌手详情继续共用原线程池，控制器不关闭共享线程。SearchPage 和 UnifiedSearch 未动。
+- `bash tools/render.sh --test-only` 通过。SearchControllerTest 用手动调度覆盖延迟 A/B、同词不同代、切音源与类型、单源异常、取消、清空、返回、离线重连、账号失效、本地搜索与销毁。另用临时合成响应在实际双线程 UnifiedSearch 上重复 100 轮延迟取消及部分失败，均只交付 B。无账号及外网取歌。SDK 35 编译和探针验包通过，30 帧与热区校验值保持一致。待远端回读与首页职责拆分。
+
 ## 2026-12-30 · 架构 ① 0.14.5 回归基线与语义导航
 
 - 从正式 main@f6e19b2 新建 feat/android-0145-architecture。正式 APK 的版本、证书摘要、README 和文件哈希均与上条发布记录相符。旧开发分支不参与。开始前 Main 1644 行、Studio 1551 行。本步只改测试与脚本。

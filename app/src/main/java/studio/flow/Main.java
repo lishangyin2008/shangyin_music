@@ -36,9 +36,7 @@ public final class Main extends Activity {
     String pendingPlaylist="",pendingCookie="";
     DownloadOptions.Quality pendingQuality=DownloadOptions.Quality.EXHIGH;
     DownloadOptions.Format pendingFormat=DownloadOptions.Format.ORIGINAL;
-    private final AtomicInteger searchGen=new AtomicInteger(0);
     private final Runnable clearStatus=()->{if(ui!=null&&canvas!=null){ui.status="";canvas.syncTargets();}};
-    private final Runnable searchDebounce=this::runOnlineSearch;
     final Runnable downloadTick=new Runnable(){public void run(){
         main.removeCallbacks(this);
         if(!resumed||ui==null||canvas==null)return;
@@ -87,7 +85,7 @@ public final class Main extends Activity {
             }
             if(awaiting!=null){Runnable r=awaiting;awaiting=null;r.run();}
         }
-        public void onServiceDisconnected(ComponentName n){media=null;}
+        public void onServiceDisconnected(ComponentName n){onlineSearch.cancel();media=null;}
     };
     void syncPrefsToUi(){
         if(ui==null)return;
@@ -140,6 +138,17 @@ public final class Main extends Activity {
     }
     private final ExecutorService feeds=Executors.newFixedThreadPool(2),lists=Executors.newFixedThreadPool(2);
     private final ExecutorService pages=Executors.newFixedThreadPool(2),search=Executors.newSingleThreadExecutor();
+    private final SearchController onlineSearch = new SearchController(new SearchController.Host() {
+        public Studio studio() { return ui; }
+        public boolean online() { return !isDestroyed() && media != null && !media.offline(); }
+        public void repaint() { if (canvas != null) canvas.invalidate(); }
+        public void post(Runnable job, int delayMs) { main.postDelayed(job, delayMs); }
+        public void remove(Runnable job) { main.removeCallbacks(job); }
+        public Future<?> launch(Runnable job) { return search.submit(job); }
+        public SearchController.Lookup prepare(SearchController.Request request) {
+            return prepareSearch(request);
+        }
+    });
     private Future<?> loading;
     private NetworkGate.Scope pageRequests;
     private Netease.Recent recentTracks=new Netease.Recent();
@@ -154,7 +163,7 @@ public final class Main extends Activity {
     private long queueRevision;
     private final Set<RemotePlaylist> finished=Collections.newSetFromMap(new WeakHashMap<>());
     private void invalidateOnline(){
-        syncGeneration++;pageGeneration++;stopSearch();
+        syncGeneration++;pageGeneration++;onlineSearch.cancel();
         stopPages();recentTracks=new Netease.Recent();finished.clear();
         inFlight=null;queueOrigin=null;pendingOrigin=null;
         ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();ui.qqPlaylists.clear();ui.qqSubscribed.clear();
@@ -374,7 +383,7 @@ public final class Main extends Activity {
     @Override protected void onPause(){resumed=false;if(canvas!=null)canvas.freeze(true);main.removeCallbacks(tick);main.removeCallbacks(downloadTick);super.onPause();}
     @Override protected void onDestroy(){
         exportDialog.destroy();
-        syncGeneration++;pageGeneration++;stopSearch();
+        syncGeneration++;pageGeneration++;onlineSearch.destroy();
         stopPages();
         lists.shutdownNow();feeds.shutdownNow();pages.shutdownNow();search.shutdownNow();
         main.removeCallbacksAndMessages(null);
@@ -407,81 +416,44 @@ public final class Main extends Activity {
         }
     }
     private final java.util.concurrent.atomic.AtomicInteger artistGen=new java.util.concurrent.atomic.AtomicInteger();
-    private NetworkGate.Scope searchScope;
-    private Future<?> searchTask;
-    private void stopSearch(){
-        main.removeCallbacks(searchDebounce);
-        searchGen.incrementAndGet();
-        if(searchScope!=null)searchScope.cancel();
-        if(searchTask!=null)searchTask.cancel(true);
-        searchScope=null;searchTask=null;
-        if(ui==null)return;
-        ui.searchPage.loading=false;
-        ui.onlineResults.clear();ui.artistResults.clear();ui.onlineStatus="";
-    }
     private void clearSearch(){
-        stopSearch();ui.query="";ui.searchPage.reset(ui);
+        onlineSearch.cancel();ui.query="";ui.searchPage.reset(ui);
         if(field!=null&&!field.getText().toString().isEmpty())field.setText("");
     }
     private void updateQuery(String term){
         canvas.scroller.forceFinished(true);
         ui.query=term.replace('　',' ');ui.searchPage.reset(ui);
-        scheduleOnlineSearch();canvas.invalidate();
+        onlineSearch.schedule();canvas.invalidate();
     }
-    private void scheduleOnlineSearch(){
-        stopSearch();
-        if(ui==null||!ui.searchPage.canSearchOnline(ui)||media==null||media.offline())return;
-        ui.onlineStatus="等待输入";ui.searchPage.loading=true;
-        main.postDelayed(searchDebounce,350);
-    }
-    private void runOnlineSearch(){
-        if(media==null||media.offline()||ui==null||isDestroyed()||!ui.searchPage.canSearchOnline(ui))return;
-        final String q=ui.query.trim();
-        final int gen=searchGen.incrementAndGet(),source=ui.source;
-        final boolean artists=ui.searchPage.type==SearchPage.ARTIST;
-        final boolean ne=source==0||source==Library.NETEASE,qq=source==0||source==Library.QQ;
-        AuthManager am=AuthManager.get(this);
-        final String nCookie=ne?am.cookie(OnlineTrack.Platform.NETEASE):"";
-        final String qCookie=qq?am.cookie(OnlineTrack.Platform.QQ):"";
-        final NetworkGate.Scope scope=searchScope=new NetworkGate.Scope();
-        ui.onlineStatus="正在检索"+(ne&&qq?"双平台":ne?"网易云":"QQ 音乐");
-        canvas.invalidate();
-        searchTask=search.submit(scope.wrap(()->{
-            if(scope.cancelled)return;
-            List<OnlineTrack> tracks=new ArrayList<>();
-            List<studio.flow.provider.ArtistInfo> names=new ArrayList<>();
-            String status;
-            if(artists){
-                AtomicInteger errors=new AtomicInteger();
-                names.addAll(UnifiedSearch.searchArtistsBoth(q,6,
-                    (kw,lim)->{
-                        if(!ne)return Collections.emptyList();
-                        try{return scope.io(()->Netease.searchArtists(kw,lim,nCookie));}
-                        catch(Exception e){errors.incrementAndGet();throw e;}
-                    },
-                    (kw,lim)->{
-                        if(!qq)return Collections.emptyList();
-                        try{return scope.io(()->QqMusic.searchArtists(kw,lim,qCookie));}
-                        catch(Exception e){errors.incrementAndGet();throw e;}
-                    }));
-                status=errors.get()==0?"歌手":errors.get()==(ne&&qq?2:1)?"在线暂不可用":"部分平台暂不可用";
-            }else{
-                UnifiedSearch.Result res=UnifiedSearch.searchSongs(q,
-                    ()->ne?scope.io(()->Netease.search(q,15,nCookie)):Collections.emptyList(),
-                    ()->qq?scope.io(()->QqMusic.search(q,15,qCookie)):Collections.emptyList());
-                tracks.addAll(res.tracks);
-                status=ne&&qq?res.statusLine():!(ne?res.neteaseError:res.qqError).isEmpty()?"在线暂不可用":
-                    (ne?"网易云":"QQ 音乐");
-            }
-            if(scope.cancelled)return;
-            main.post(()->{
-                if(isDestroyed()||ui==null||gen!=searchGen.get()||media==null||media.offline())return;
-                ui.onlineResults.clear();ui.onlineResults.addAll(tracks);
-                ui.artistResults.clear();ui.artistResults.addAll(names);
-                ui.onlineStatus=status;ui.searchPage.loading=false;
-                canvas.invalidate();
-            });
-        }));
+    private SearchController.Lookup prepareSearch(SearchController.Request request) {
+        String q = request.term;
+        int source = request.source;
+        boolean ne = source == 0 || source == Library.NETEASE;
+        boolean qq = source == 0 || source == Library.QQ;
+        AuthManager am = AuthManager.get(this);
+        String nCookie = ne ? am.cookie(OnlineTrack.Platform.NETEASE) : "";
+        String qCookie = qq ? am.cookie(OnlineTrack.Platform.QQ) : "";
+        NetworkGate.Scope scope = request.scope;
+        if (!request.artists) {
+            return () -> SearchController.Result.songs(UnifiedSearch.searchSongs(q,
+                () -> ne ? scope.io(() -> Netease.search(q, 15, nCookie)) : Collections.emptyList(),
+                () -> qq ? scope.io(() -> QqMusic.search(q, 15, qCookie)) : Collections.emptyList()), source);
+        }
+        return () -> {
+            AtomicInteger errors = new AtomicInteger();
+            List<studio.flow.provider.ArtistInfo> names = UnifiedSearch.searchArtistsBoth(q, 6,
+                (kw, limit) -> {
+                    if (!ne) return Collections.emptyList();
+                    try { return scope.io(() -> Netease.searchArtists(kw, limit, nCookie)); }
+                    catch (Exception e) { errors.incrementAndGet(); throw e; }
+                },
+                (kw, limit) -> {
+                    if (!qq) return Collections.emptyList();
+                    try { return scope.io(() -> QqMusic.searchArtists(kw, limit, qCookie)); }
+                    catch (Exception e) { errors.incrementAndGet(); throw e; }
+                });
+            return SearchController.Result.artists(names, errors.get(), source);
+        };
     }
     private void openArtistPage(studio.flow.provider.ArtistInfo seed){
         if(seed==null){notice("暂无歌手信息");return;}
@@ -546,9 +518,8 @@ public final class Main extends Activity {
             }
         });
         field.setOnEditorActionListener((v,action,e)->{
-            main.removeCallbacks(searchDebounce);
             rememberQuery();
-            if(ui.searchPage.loading&&searchScope==null)runOnlineSearch();
+            onlineSearch.submitNow();
             endInput();
             return true;
         });
@@ -914,7 +885,7 @@ public final class Main extends Activity {
                 if(value!=ui.searchPage.type){
                     ui.searchPage.choose(ui,value);
                     if(field!=null)field.setHint(ui.searchPage.hint());
-                    scheduleOnlineSearch();
+                    onlineSearch.schedule();
                 }else ui.searchPage.back(ui);
                 break;
             case "searchGroup":if(ui.searchPage.open(ui,value))rememberQuery();break;
@@ -1133,7 +1104,7 @@ public final class Main extends Activity {
             case "cycleSourceOrder":{
                 Prefs p=Prefs.get(this);p.globalSourceOrder=(p.globalSourceOrder+1)%4;p.save();
                 NetworkGate.offline(p.globalSourceOrder==3);
-                syncPrefsToUi();scheduleOnlineSearch();
+                syncPrefsToUi();onlineSearch.schedule();
                 if(p.globalSourceOrder==3){invalidateOnline();media.downloads.stopAll();if(DownloadService.running)DownloadService.requestCancel(this);lastExtSyncKey=-1;ui.onlineResults.clear();ui.extLoading=false;}
                 else {CoverLoader.clearFailed();syncAccountFlag();}
                 media.reloadLyrics();
@@ -1398,7 +1369,7 @@ public final class Main extends Activity {
                 notice(new String[]{"列表循环","单曲循环","随机播放"}[lib.mode]);break;
             case "source":
                 ui.searchPage.filters=false;
-                if(ui.source!=value){ui.source=value;ui.searchPage.reset(ui);scheduleOnlineSearch();}
+                if(ui.source!=value){ui.source=value;ui.searchPage.reset(ui);onlineSearch.schedule();}
                 break;
             case "filter":if(value==4)rebuildOffline();ui.navigation.filter(ui,value,false);break;
             case "card":

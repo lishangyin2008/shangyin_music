@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 mkdir -p out/check
 sourceDir=app/src/main/java/studio/flow
 mapfile -t EXTRA_SRCS < <(find "$sourceDir/match" "$sourceDir/provider" -type f -name '*.java' | sort)
-SRCS=("$sourceDir"/{PerceptualPalette,AudioDsp,PlaybackResolver,SegmentCache,PlaybackMetrics,AudioWindow,MotionStyle,PlaylistMix,Bookmarks,NetworkGate,PageWindow,Spring,Theme,Lyrics,Listening,Navigation,LibraryMenus,ProfilePage,SettingsPage,DailyMix,SearchPage,ShelfPage,CollectionView,Overlap,QualityPlan,SoundProfile,PlayerScene,WidePlayer,SoundPanel,LyricStage,DownloadQueue,Studio,ExportPlan,ExportBatch,ShuffleHistory,Library,Icons,Brush,MediaKind,PlaylistLink,DownloadOptions,Mp3Encoder}.java "${EXTRA_SRCS[@]}" tools/Preview.java tests/*Test.java)
+SRCS=("$sourceDir"/{PerceptualPalette,AudioDsp,PlaybackResolver,SegmentCache,PlaybackMetrics,AudioWindow,MotionStyle,PlaylistMix,Bookmarks,NetworkGate,PageWindow,Spring,Theme,Lyrics,Listening,Navigation,LibraryMenus,ProfilePage,SettingsPage,DailyMix,SearchPage,SearchController,ShelfPage,CollectionView,Overlap,QualityPlan,SoundProfile,PlayerScene,WidePlayer,SoundPanel,LyricStage,DownloadQueue,Studio,ExportPlan,ExportBatch,ShuffleHistory,Library,Icons,Brush,MediaKind,PlaylistLink,DownloadOptions,Mp3Encoder}.java "${EXTRA_SRCS[@]}" tools/Preview.java tests/*Test.java)
 if [[ -n "${ECJ:-}" ]]; then
   java -jar "$ECJ" -17 -encoding UTF-8 -cp app/libs/jump3r-1.0.5.jar -d out/check "${SRCS[@]}"
 else
@@ -22,6 +22,7 @@ java -ea -Djava.awt.headless=true -cp out/check studio.flow.DockTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.ShelfSeekTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.DailyMixTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.SearchTest
+java -ea -cp out/check studio.flow.SearchControllerTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.PlayerReturnTest
 java -ea -cp "out/check:app/libs/jump3r-1.0.5.jar" studio.flow.ExportBatchTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.ArchitectureBaselineTest
