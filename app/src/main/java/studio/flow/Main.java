@@ -433,23 +433,22 @@ public final class Main extends Activity {
         AuthManager am = AuthManager.get(this);
         String nCookie = ne ? am.cookie(OnlineTrack.Platform.NETEASE) : "";
         String qCookie = qq ? am.cookie(OnlineTrack.Platform.QQ) : "";
-        NetworkGate.Scope scope = request.scope;
         if (!request.artists) {
             return () -> SearchController.Result.songs(UnifiedSearch.searchSongs(q,
-                () -> ne ? scope.io(() -> Netease.search(q, 15, nCookie)) : Collections.emptyList(),
-                () -> qq ? scope.io(() -> QqMusic.search(q, 15, qCookie)) : Collections.emptyList()), source);
+                () -> ne ? request.read(Diagnostics.Site.NETEASE_SEARCH, () -> Netease.search(q, 15, nCookie)) : Collections.emptyList(),
+                () -> qq ? request.read(Diagnostics.Site.QQ_SEARCH, () -> QqMusic.search(q, 15, qCookie)) : Collections.emptyList()), source);
         }
         return () -> {
             AtomicInteger errors = new AtomicInteger();
             List<studio.flow.provider.ArtistInfo> names = UnifiedSearch.searchArtistsBoth(q, 6,
                 (kw, limit) -> {
                     if (!ne) return Collections.emptyList();
-                    try { return scope.io(() -> Netease.searchArtists(kw, limit, nCookie)); }
+                    try { return request.read(Diagnostics.Site.NETEASE_SEARCH, () -> Netease.searchArtists(kw, limit, nCookie)); }
                     catch (Exception e) { errors.incrementAndGet(); throw e; }
                 },
                 (kw, limit) -> {
                     if (!qq) return Collections.emptyList();
-                    try { return scope.io(() -> QqMusic.searchArtists(kw, limit, qCookie)); }
+                    try { return request.read(Diagnostics.Site.QQ_SEARCH, () -> QqMusic.searchArtists(kw, limit, qCookie)); }
                     catch (Exception e) { errors.incrementAndGet(); throw e; }
                 });
             return SearchController.Result.artists(names, errors.get(), source);

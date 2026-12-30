@@ -68,6 +68,7 @@ public final class Playback extends Service {
     @Override protected void dump(FileDescriptor fd,PrintWriter out,String[] args){
         handoff.sampleTraffic();
         metrics.dump(out);
+        Diagnostics.PROCESS.dump(out);
     }
     AudioRack rack;
     boolean online,switching,guide;
@@ -315,6 +316,15 @@ public final class Playback extends Service {
         });
         mp.setOnErrorListener((m,a,b)->{
             if(player==m){
+                Diagnostics.Reason reason;
+                switch (b) {
+                    case MediaPlayer.MEDIA_ERROR_TIMED_OUT: reason = Diagnostics.Reason.TIMEOUT; break;
+                    case MediaPlayer.MEDIA_ERROR_IO: reason = Diagnostics.Reason.IO; break;
+                    case MediaPlayer.MEDIA_ERROR_MALFORMED:
+                    case MediaPlayer.MEDIA_ERROR_UNSUPPORTED: reason = Diagnostics.Reason.DECODE; break;
+                    default: reason = Diagnostics.Reason.OTHER;
+                }
+                Diagnostics.PROCESS.record(Diagnostics.Site.PLAYER, reason);
                 int resumeFrom=lastPosition;
                 requested=isPlaying();
                 boolean reconnect=online&&!offline()&&recoveries++==0;

@@ -129,8 +129,11 @@ final class CoverLoader {
                 } else {
                     if(!isOffline(ctx))fail(task);
                 }
-            } catch (Exception ignored) {
-                if(!isOffline(ctx))fail(task);
+            } catch (Exception error) {
+                if (!isOffline(ctx)) {
+                    Diagnostics.PROCESS.failure(Diagnostics.Site.COVER, error);
+                    fail(task);
+                }
             } finally {
                 IN_FLIGHT.remove(task);
             }
@@ -182,7 +185,8 @@ final class CoverLoader {
                     } else {
                         fail(flag);
                     }
-                } catch (Exception ignored) {
+                } catch (Exception error) {
+                    if (!isOffline(ctx)) Diagnostics.PROCESS.failure(Diagnostics.Site.COVER, error);
                     fail(flag);
                 } finally {
                     IN_FLIGHT.remove(flag);

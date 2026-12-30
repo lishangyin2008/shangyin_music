@@ -84,6 +84,9 @@ capture held
 adb shell 'input motionevent MOVE 188 1640; input motionevent UP 142 1640'
 capture released
 java -Djava.awt.headless=true -cp out/verify CheckGlass out/glass
+if [[ "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" ]]; then
+    adb shell dumpsys activity service "$pkg/studio.flow.Playback" | grep -F 'FlowDiagnostics v1'
+fi
 
 if [[ "$pkg" == studio.flow.music.preview0143 ]]; then
     adb shell input tap 412 1640

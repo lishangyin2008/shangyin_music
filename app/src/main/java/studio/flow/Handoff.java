@@ -204,6 +204,10 @@ final class Handoff {
                 if(src==null||!src.url.startsWith("https://"))throw new java.io.IOException("没有可用音源");
                 host.main.post(()->{if(!scope.cancelled)result.answer(src,"");});
             }catch(Exception e){
+                if (!scope.cancelled && scope.id == NetworkGate.revision()
+                        && !Thread.currentThread().isInterrupted()) {
+                    Diagnostics.PROCESS.failure(Diagnostics.Site.SOURCE, e);
+                }
                 String error=api.displayName()+" · "+NetworkGate.reason(e);
                 host.main.post(()->{if(!scope.cancelled)result.answer(null,error);});
             }

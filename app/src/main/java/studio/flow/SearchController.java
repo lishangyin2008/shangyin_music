@@ -38,6 +38,19 @@ final class SearchController {
             artists = ui.searchPage.type == SearchPage.ARTIST;
         }
 
+        <T> T read(Diagnostics.Site site, NetworkGate.Scope.IO<T> lookup) throws java.io.IOException {
+            try {
+                return scope.io(lookup);
+            } catch (java.io.IOException | RuntimeException error) {
+                // Changes of query or network policy are expected, not platform failures.
+                if (!scope.cancelled && scope.id == NetworkGate.revision()
+                        && !Thread.currentThread().isInterrupted()) {
+                    Diagnostics.PROCESS.failure(site, error);
+                }
+                throw error;
+            }
+        }
+
         boolean matches(Studio ui) {
             return scope.id == NetworkGate.revision() && !scope.cancelled
                 && source == ui.source && term.equals(ui.query.trim())

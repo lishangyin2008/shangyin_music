@@ -73,8 +73,17 @@ public final class DownloadService extends Service {
         status=next?"已暂停（当前曲目结束后生效）":"已继续下载…";
     }
 
+    private static void markCancelled() {
+        // UI cancellation also sends a service intent. Count the transition once.
+        if (!CANCEL.getAndSet(true) && running) {
+            Diagnostics.PROCESS.record(Diagnostics.Site.QUEUE, Diagnostics.Reason.CANCELLED);
+        }
+        PAUSE.set(false);
+        paused = false;
+    }
+
     static void requestCancel(Context ctx){
-        CANCEL.set(true);PAUSE.set(false);paused=false;
+        markCancelled();
         status="正在取消…";
         try{ctx.startService(new Intent(ctx,DownloadService.class).setAction(ACTION_CANCEL));}catch(RuntimeException ignored){}
     }
@@ -105,7 +114,7 @@ public final class DownloadService extends Service {
 
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent!=null&&ACTION_CANCEL.equals(intent.getAction())){
-            CANCEL.set(true);PAUSE.set(false);paused=false;
+            markCancelled();
             status="正在取消…";
             return START_NOT_STICKY;
         }
@@ -270,6 +279,7 @@ public final class DownloadService extends Service {
                 }
             }catch(Exception e){
                 if(CANCEL.get()){canceled=count-i;dq.update(taskId,DownloadQueue.CANCELLED,0,"已取消");break;}
+                Diagnostics.PROCESS.failure(Diagnostics.Site.QUEUE, e);
                 String em=friendly(e);
                 dq.update(taskId,DownloadQueue.FAILED,0,em);
                 failed++;failures.add(track.name+"："+em);

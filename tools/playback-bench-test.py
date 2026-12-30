@@ -38,7 +38,10 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual(bench.session(block(PKG, 0, "3").replace("海风来信", "private"), PKG), (None, None))
 
     def test_metrics(self):
-        rows = bench.read_metrics("\n".join(["private", row(4) + " session=private", row(5)]))
+        rows = bench.read_metrics("\n".join([
+            "private", row(4) + " session=private", row(5), "FlowDiagnostics v1",
+            "FlowDiagnostic site=PLAYER reason=DECODE count=1 lastSec=3"
+        ]))
         self.assertEqual(len(rows), 2)
         self.assertIsNone(rows[0]["renderedMs"])
         self.assertEqual(rows[1]["id"], 5)
