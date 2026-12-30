@@ -1,5 +1,13 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · Android 第一阶段架构检查点（未发布）
+
+- 接续分支 `feat/android-0145-architecture`，基于正式 `main@f6e19b2`。按顺序为 [回归基线](https://github.com/lishangyin2008/shangyin_music/commit/0cd9f666ae97328cc2f62b8be50a694d0e0761a1)、[搜索控制器](https://github.com/lishangyin2008/shangyin_music/commit/1c3b7ffc2416baca5dac31061dab7934d6eb29f8)、[首页卡片绘制](https://github.com/lishangyin2008/shangyin_music/commit/55b9199c6be1a732461ab87b1640d2d878384846)、[脱敏计数](https://github.com/lishangyin2008/shangyin_music/commit/5d4f556fc02336dc6cf0de45ce918bd4644e5cfb)、[关于页入口](https://github.com/lishangyin2008/shangyin_music/commit/fda148cbaa41dbe0eeda644ca4d661aad7c271f1)、[探针回调修正](https://github.com/lishangyin2008/shangyin_music/commit/40449640b700c53715f0618937abb3bca7dafa9d)。最后一项只改测试和交接，后续本条为文档提交。
+- [4044964 最终 Actions](https://github.com/lishangyin2008/shangyin_music/actions/runs/52669613572) 三项通过。JDK 21 仓库根目录 `bash tools/render.sh --test-only`、`python3 -B tools/playback-bench-test.py` 可复跑。1471 主断言以及 100 轮双源延迟、10 万次诊断并发、1.5 万首合成搜索、151 歌单、播放、导出等专项通过。30 帧原热区 19da7d35、当前像素 d48fb087 在本机和 CI 一致，像素跨字体无硬性阈值。
+- [API 35](https://github.com/lishangyin2008/shangyin_music/actions/runs/52669613572/job/162997413682) 隔离测试包实测首页切卡与播放、唱片架、我的、个人主页、设置、备份与关于、末行触发文件选择并拦截取消。脱敏诊断开关及复制提示通过，同一首继续播放。只核对写入回调及页面状态，不回读系统剪贴板。右上角搜索实测中文输入、离线筛选、清空、历史、分类、详情返回和本地播放。播放页往返三轮，25 个采样中最低亮像素 5680/10152。模拟器窗口 89 帧中位 269 ms、P95 502 ms，不能推断真机帧率。
+- [API 28](https://github.com/lishangyin2008/shangyin_music/actions/runs/52669613572/job/162997413813) 既有正式包升级链截至 0.14.5，确认收藏保留、第二首播放。开发源码另走隔离包。未登录真实平台，在线异常和取消只使用合成响应。原签名环境和 0.14.5 到新版本的覆盖升级尚未验证。main、旧分支、版本、配置、正式 APK、桌面端均保持原状。
+- 建议本阶段保留开发检查点。若另行安排维护候选，可考虑 0.14.6 / 35，先重新核实最新版本与发布者。要求原包名和原证书，完整候选 CI、0.14.5 同签名覆盖安装，验证资料库、歌单、收藏、偏好、历史和账号隔离。真机复核输入法、弱网切换、后台恢复、音频连续性与高刷。未获提前结束原因的证据前不调整播放引擎。
+
 ## 2026-12-30 · 架构 ⑤ 补充 Android 对话框回调测试
 
 - [fda148c 首次模拟器运行](https://github.com/lishangyin2008/shangyin_music/actions/runs/52668637081) 构建和 API 28 通过，API 35 在复制断言失败。探针在同一主线程回调内调用 performClick 后立即读取提示，早于 AlertDialog 的消息分发。改为退出该回调并等待确认，显式的剪贴板不可用及写入失败仍会失败，继续核对返回页面与播放状态。没有读取剪贴板，应用源码保持不变。
