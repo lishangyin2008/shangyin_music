@@ -1122,71 +1122,13 @@ final class Studio {
             settingsRow(20,y+154,w-40,"播放与歌词",sourceLabel,"playOptions",false,true);
             g.restore();upper=0;lower=h;
         } else if (pickPlaylist) {
-            // 2 列 Bento 歌单选择网格
-            upper = y; lower = h - foot - 10;
-            int totalTiles = 1 + lib.playlists.size();
-            int rows = (totalTiles + 1) / 2;
-            sheetMax = Math.max(0, y + rows * 84 - lower);
-            g.save(); g.clip(0, y, w, Math.max(1, lower - y), 0);
-            float base = y - Math.min(sheetMax, sheetScroll);
-            float gap = 10f, tw = (w - 40 - gap) / 2f;
-            bentoTile(20, base, tw, 74, PLUS, "新建歌单", "创建并自动加入", 0x20ffffff, "newPlaylist", true);
-            for (int i = 0; i < lib.playlists.size(); i++) {
-                Playlist p = lib.playlists.get(i);
-                int slot = i + 1;
-                float tx = 20 + (slot % 2) * (tw + gap);
-                float ty = base + (slot / 2) * 84;
-                boolean has = pendingPickSongIdx >= 0 && p.songIds.contains(pendingPickSongIdx);
-                bentoTile(tx, ty, tw, 74, has ? CHECK : LIB, p.name, p.songIds.size() + " 首歌曲",
-                    has ? 0x2effffff : 0x1cffffff, "pickPl:" + p.id, false);
-            }
-            g.restore(); upper = 0; lower = h;
+            PlaylistSheet.picker(this, y, foot);
         } else if (artist) {
             drawArtistBody(y, foot);
         } else if (downloads) {
             drawDownloadsBody(y, foot);
         } else if (extPlaylist && activeExtPlaylist != null) {
-            RemotePlaylist rp = activeExtPlaylist;
-            String count=rp.tracks.size()+" 首";
-            if(extTracksLoading)count=rp.trackCount>rp.tracks.size()?"已载入 "+rp.tracks.size()+" / "+rp.trackCount:"正在载入 · "+count;
-            else if(extRetry)count="中断 · "+count;
-            left(rp.platform.label+"  ·  "+count,24,y-6,12,false,Theme.TEXT_SECONDARY,w-(extRetry?128:48));
-            if(extRetry){
-                right("重试",w-26,y-6,13,true,accent(),64);
-                hit(w-92,y-23,72,36,"retryTracks","重新同步歌单");
-            }
-            y += 14;
-            float bw = (w - 50) / 2f;
-            if(fusion.selecting){
-                button(20,y,bw,"全选已载入","pickLoaded",false);
-                button(30+bw,y,bw,"融合预览 · "+fusion.size(),"reviewMix",true);
-                y+=52;
-
-            }else{
-            button(20, y, bw, "播放全部", "extPlayAll", true);
-            if(rp.id>0)button(30+bw,y,bw,bookmarks.find(rp)==null?"收藏歌单":"取消收藏","bookmark",false);
-            else button(30+bw,y,bw,"保存今日快照","saveRemote",false);
-            y+=52;
-            if(rp.id>0){
-                float unit=(w-40)/3;
-                String[] labels={"刷新","存为快照","下载歌单"};
-                String[] actions={"refreshTracks","saveRemote","extDownload"};
-                for(int i=0;i<3;i++){
-                    center(labels[i],20+unit*(i+.5f),y+19,13,true,accent(),unit-6);
-                    hit(20+unit*i,y,unit,40,actions[i],labels[i]);
-                }
-                y+=44;
-            }
-            }
-            folderBar(y,fusion.selecting);y+=52;
-            upper = y; lower = h - foot - 10;
-            sheetMax = Math.max(0, y + rp.tracks.size() * 66 - lower);
-            g.save(); g.clip(0, y, w, Math.max(1, lower - y), 0);
-            float base = y - Math.min(sheetMax, sheetScroll);
-            if (extTracksLoading&&rp.tracks.isEmpty()) center("正在同步歌单曲目…", w / 2, base + 48, 13.5f, false, Theme.TEXT_SECONDARY, w - 44);
-            else if (rp.tracks.isEmpty()) center("歌单暂无可读取曲目", w / 2, base + 48, 13.5f, false, Theme.TEXT_SECONDARY, w - 44);
-            else for (int i = Math.max(0,(int)((upper-base)/66)); i < rp.tracks.size()&&base+66*i<lower; i++) onlineRow(rp.tracks.get(i), "extTrack:" + i, base + 66 * i, i < rp.tracks.size() - 1);
-            g.restore(); upper = 0; lower = h;
+            PlaylistSheet.remote(this, y, foot, activeExtPlaylist);
         } else if (custom || queue) {
             left(custom ? "勾选显示在首页的推荐卡片（至少 1 张）" : items.size() + " 首可播放歌曲", 24, y - 4, 12, false, Theme.TEXT_SECONDARY, w - 48);
             y += 16; upper = y; lower = h - foot - 10; sheetMax = Math.max(0, y + items.size() * 66 - lower);
@@ -1197,21 +1139,7 @@ final class Studio {
             }
             g.restore(); upper = 0; lower = h;
         } else if (playlistView && activePl != null) {
-            button(20, y, w - 40, "播放全部  ·  " + items.size() + " 首", "playPlaylist", true);
-            y += 54;
-            float unit = (w - 40) / 3f;
-            String[] labels = {"重命名", "整合同步", "删除歌单"};
-            String[] actions = {"renamePlaylist", "syncLocal", "deletePlaylist"};
-            for (int i = 0; i < 3; i++) {
-                center(labels[i], 20 + unit * (i + .5f), y + 19, 13, true, i == 2 ? Theme.DANGER : accent(), unit - 6);
-                hit(20 + unit * i, y, unit, 40, actions[i], labels[i]);
-            }
-            y += 46;
-            upper = y; lower = h - foot - 10; sheetMax = Math.max(0, y + items.size() * 66 - lower);
-            g.save(); g.clip(0, y, w, Math.max(1, lower - y), 0); y -= Math.min(sheetMax, sheetScroll);
-            for (int i = Math.max(0,(int)((upper-y)/66)); i < items.size() && y+66*i<lower; i++) row(items.get(i), y + 66 * i, "plRow", false, i < items.size() - 1);
-            if (items.isEmpty()) center("歌单为空，去搜索页添加歌曲", w / 2, y + 38, 13, false, Theme.TEXT_TERTIARY, w - 44);
-            g.restore(); upper = 0; lower = h;
+            PlaylistSheet.local(this, y, foot, items);
         }
         g.restore();
     }

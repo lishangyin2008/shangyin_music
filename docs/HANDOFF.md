@@ -1,5 +1,10 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · 0.14.6 准备 ① 歌单弹层
+
+- 从已验收的 cd5030f 建立独立分支 feat/android-0146-rc，保留原架构分支和 main。新增无状态 PlaylistSheet，仅接手本地歌单、添加选择器与外部歌单内容绘制。Studio 继续管理公共标题、动画、滚动与操作分发。未改账号、网络、数据键和播放。
+- 迁移前后运行同一组 20 帧合成页面，含两种尺寸、151 份歌单、空态、长列表末行、载入与重试、多选、今日快照。热区 CRC32 7a2086ef、像素 940a43e2 均相同。原 30 帧基线不变。全量 Java 回归、SDK 35 和探针编译验包通过，模拟器脚本已纳入新分支。此步沿用旧测试版本，尚未生成 0.14.6 包。
+
 ## 2026-12-30 · Android 第一阶段架构检查点（未发布）
 
 - 接续分支 `feat/android-0145-architecture`，基于正式 `main@f6e19b2`。按顺序为 [回归基线](https://github.com/lishangyin2008/shangyin_music/commit/0cd9f666ae97328cc2f62b8be50a694d0e0761a1)、[搜索控制器](https://github.com/lishangyin2008/shangyin_music/commit/1c3b7ffc2416baca5dac31061dab7934d6eb29f8)、[首页卡片绘制](https://github.com/lishangyin2008/shangyin_music/commit/55b9199c6be1a732461ab87b1640d2d878384846)、[脱敏计数](https://github.com/lishangyin2008/shangyin_music/commit/5d4f556fc02336dc6cf0de45ce918bd4644e5cfb)、[关于页入口](https://github.com/lishangyin2008/shangyin_music/commit/fda148cbaa41dbe0eeda644ca4d661aad7c271f1)、[探针回调修正](https://github.com/lishangyin2008/shangyin_music/commit/40449640b700c53715f0618937abb3bca7dafa9d)。最后一项只改测试和交接，后续本条为文档提交。
