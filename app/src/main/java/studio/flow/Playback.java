@@ -83,7 +83,7 @@ public final class Playback extends Service {
         Diagnostics.PROCESS.dump(out);
     }
     AudioRack rack;
-    boolean online,switching,guide;
+    boolean online,switching,guide,together;
     float duck=1;
     int actualTier,failed;
     private long seekUntil;
@@ -199,6 +199,7 @@ public final class Playback extends Service {
         seekInternal(ms);
     }
     private void seekInternal(int ms){
+        if (handoff.togetherPending()) handoff.cancel();
         if(ready&&!switching)handoff.cancel();
         if(playing)log.sample(pos(),true);
         pendingSeek=Math.min(Math.max(ms,0),duration());
@@ -302,8 +303,16 @@ public final class Playback extends Service {
         pause();Toast.makeText(this,activeSourceLabel,Toast.LENGTH_LONG).show();refresh();
     }
     void adopt(MediaPlayer mp,QualityPlan.Choice c,String label,String details,int tier,boolean hot,boolean gapless){
+        adopt(mp,c,label,details,tier,hot,gapless,false);
+    }
+    void adopt(MediaPlayer mp, QualityPlan.Choice c, String label, String details, int tier,
+               boolean hot, boolean gapless, boolean toggled) {
         MediaPlayer old=player;
         boolean run=isPlaying();
+        boolean wasTogether = together;
+        together = mp instanceof TogetherPlayer;
+        if (wasTogether && !together && !toggled)
+            Toast.makeText(this, "当前音源不支持一起听，已恢复原声", Toast.LENGTH_SHORT).show();
         usb.reset();
         if(old!=null){if(playing)log.sample(pos(),true);old.setOnCompletionListener(null);handoff.releaseActive(old);}
         player=mp;seekUntil=0;ready=true;playing=false;requested=run;failed=0;
@@ -362,14 +371,15 @@ public final class Playback extends Service {
             if(lib.mode==1){seekInternal(0);if(playing)startReady();return;}
             next(1);
         });
-        if(!gapless)rack.bind(mp);
+        if(!gapless && !toggled)rack.bind(mp);
         buffering=false;metrics.buffering(requestId,false);
         if(run)startReady(!hot&&!gapless&&rack.profile.fade);else{rack.volume(mp,duck);if(session.isActive())publish();else refresh();}
-        if(hot)changedQuality(true);
+        if (toggled) refresh();
+        else if(hot)changedQuality(true);
         else if(!gapless&&run&&rack.profile.fade)fadeIn(mp,0);
     }
     private void fadeIn(MediaPlayer mp,int step){
-        if(mp!=player||!playing||rack.direct)return;
+        if(mp!=player||!playing||rack.direct||handoff.togetherPending())return;
         rack.volume(mp,duck*(step/12f));
         if(step<12)main.postDelayed(()->fadeIn(mp,step+1),16);
     }

@@ -17,6 +17,9 @@ output=out/api28
 if [[ "${1:-}" == --dock28 || "${1:-}" == --dock35 ]]; then
   testClass=DockProbe
   if [[ "$1" == --dock35 ]]; then sdkLevel=35; output=out/glass; fi
+elif [[ "${1:-}" == --together28 || "${1:-}" == --together35 ]]; then
+  testClass=TogetherProbe
+  if [[ "$1" == --together35 ]]; then sdkLevel=35; output=out/glass; fi
 elif [[ "${1:-}" == --export ]]; then
   testClass=ExportProbe
   sdkLevel=35
@@ -31,10 +34,15 @@ tmp=$(mktemp -d "$PWD/out/probe.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/classes" "$tmp/dex"
 probe="$preview_package.probe"
+provider=""
+if [[ "$testClass" == TogetherProbe ]]; then
+  [[ "$preview_package" == studio.flow.music.preview0146 ]]
+  provider='<provider android:name="studio.flow.probe.TogetherProbe$Tones" android:authorities="studio.flow.music.preview0146.probe.tones" android:exported="true" />'
+fi
 cat > "$tmp/AndroidManifest.xml" <<MANIFEST
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$probe">
   <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
-  <application android:label="ShangyinMusic Playback Probe" />
+  <application android:label="ShangyinMusic Playback Probe">$provider</application>
   <instrumentation android:name="studio.flow.probe.$testClass" android:targetPackage="$preview_package" />
 </manifest>
 MANIFEST
@@ -60,6 +68,11 @@ run_probe(){
 if [[ "$testClass" == DockProbe ]]; then
     adb shell am force-stop "$preview_package"
     run_probe dock dock
+    adb shell am force-stop "$preview_package"
+elif [[ "$testClass" == TogetherProbe ]]; then
+    adb shell am force-stop "$preview_package"
+    run_probe together together
+    adb shell input keyevent 82
     adb shell am force-stop "$preview_package"
 elif [[ "$testClass" == ExportProbe ]]; then
     adb shell mkdir -p /sdcard/Music/P0Output

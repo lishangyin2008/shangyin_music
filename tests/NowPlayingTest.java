@@ -20,6 +20,19 @@ public final class NowPlayingTest {
                 Studio.Hit mode = u.hits.stream().filter(hit -> "mode".equals(hit.key)).findFirst().get();
                 if (mode.w < 48 || mode.h < 48 || !"mode".equals(u.at(mode.x+mode.w/2, mode.y+mode.h/2)))
                     throw new AssertionError("mode hit");
+                u.sheet = u.renderSheet = "quality";
+                u.sheetOpen = 1;
+                int height = width == 360 ? 800 : 395;
+                Preview.screen(u, width, height, 1);
+                u.sheetScroll = Math.min(u.sheetMax, 120);
+                Preview.screen(u, width, height, 1);
+                Studio.Hit together = u.hits.stream().filter(hit -> "together".equals(hit.key)).findFirst().get();
+                assert together.h >= 48 && "开启一起听".equals(together.label);
+                assert "together".equals(u.at(together.x+together.w/2,together.y+together.h/2));
+                u.sheetScroll = u.sheetMax;
+                Preview.screen(u, width, height, 1);
+                Studio.Hit last = u.hits.stream().filter(hit -> "playOptions".equals(hit.key)).findFirst().get();
+                assert last.h >= 48 && "playOptions".equals(u.at(last.x+last.w/2,last.y+last.h/2));
             }
         }
         if ((Theme.SEEK_PREVIEW>>>24) >= 255 || Theme.PLAYER_SELECTED != 0xffffffff ||

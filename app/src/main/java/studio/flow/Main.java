@@ -595,6 +595,7 @@ public final class Main extends Activity {
     }
     private void askUsb(){
         if(media.usb.enabled){media.usb.enable(false);return;}
+        if(media.together || media.handoff.togetherPending()){notice("请先关闭一起听，再请求 USB 原样输出");return;}
         if(Build.VERSION.SDK_INT<34){notice("USB 直通请求需要 Android 14 或更高版本");return;}
         styleGlassDialog(new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("请求 USB 原样输出")
@@ -672,6 +673,7 @@ public final class Main extends Activity {
                     media.handoff.preload();
                 }
                 break;
+            case TOGETHER: media.handoff.toggleTogether(); break;
             case TOGGLE: media.toggle(); break;
             case NEXT: media.next(1); canvas.animateTrackSwitch(1); break;
             case PREVIOUS: media.next(-1); canvas.animateTrackSwitch(-1); break;

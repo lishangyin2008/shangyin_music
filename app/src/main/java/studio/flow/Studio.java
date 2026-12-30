@@ -69,7 +69,7 @@ final class Studio {
     final LyricStage stage=new LyricStage();
     final SoundPanel audio=new SoundPanel();
     SoundProfile sound=new SoundProfile();
-    boolean scrubbing,guide,switching;
+    boolean scrubbing,guide,switching,together,togetherPending;
     int actualTier;
     String details="",output="等待音频输出",effects="原声直通";
     float seekStart=30,seekEnd;
@@ -1083,7 +1083,7 @@ final class Studio {
             }
         } else if (quality) {
             upper=y-12;lower=h-foot-10;
-            sheetMax=Math.max(0,y+418-lower);g.save();g.clip(0,upper,w,Math.max(1,lower-upper),0);
+            sheetMax=Math.max(0,y+482-lower);g.save();g.clip(0,upper,w,Math.max(1,lower-upper),0);
             y-=Math.min(sheetMax,sheetScroll);
             int acc = accent();
             left(details.isEmpty() ? "选择音质后立即尝试，缺档逐级回退" : "当前  ·  " + QualityPlan.NAMES[actualTier] + "  ·  " + details,
@@ -1109,6 +1109,8 @@ final class Studio {
                 hit(tx, y, tw, 82, "tier:" + (i + 1), tiers[i]);
             }
             y += 98;
+            NowPlayingPage.together(this, y);
+            y += 64;
             // 播放菜单快捷操作：直接下载缓存本曲 / 加入歌单 / 导入歌词
             String dlLabel = currentCaching ? "缓存中…" : (currentLocal ? "已在本地" : (currentCached ? "已缓存" : "下载缓存"));
             String dlIcon = currentLocal || currentCached ? CHECK : ADD;

@@ -67,7 +67,10 @@ if [[ -z "$candidate" && ( "${GITHUB_REF_NAME:-}" == "feat/android-0146-rc" || "
     fi
     adb install out/android/Flow.apk
     bash tools/probe-playback.sh
-    if [[ "$preview_package" == studio.flow.music.preview0146 ]]; then bash tools/probe-playback.sh --dock28; fi
+    if [[ "$preview_package" == studio.flow.music.preview0146 ]]; then
+        bash tools/probe-playback.sh --dock28
+        bash tools/probe-playback.sh --together28
+    fi
     adb shell am force-stop "$preview_package"
 fi
 adb install downloads/Flow-0.8.0.apk

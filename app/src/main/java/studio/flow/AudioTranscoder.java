@@ -220,10 +220,21 @@ final class AudioTranscoder {
     }
 
     private static void decodeToPcm(File input, AtomicBoolean cancelled, Progress progress, PcmSink sink) throws IOException {
+        decodeToPcm(input, null, cancelled, progress, sink, 0);
+    }
+
+    static void localPcm(android.content.res.AssetFileDescriptor source, AtomicBoolean cancelled,
+                         long budget, PcmSink sink) throws IOException {
+        decodeToPcm(null, source, cancelled, null, sink, budget);
+    }
+
+    private static void decodeToPcm(File input, android.content.res.AssetFileDescriptor local,
+                                    AtomicBoolean cancelled, Progress progress, PcmSink sink, long budget) throws IOException {
         MediaExtractor ex = new MediaExtractor();
         MediaCodec dec = null;
         try {
-            ex.setDataSource(input.getAbsolutePath());
+            if (local == null) ex.setDataSource(input.getAbsolutePath());
+            else ex.setDataSource(local);
             int audioTrack = -1;
             MediaFormat format = null;
             for (int i = 0; i < ex.getTrackCount(); i++) {
@@ -243,6 +254,31 @@ final class AudioTranscoder {
             String mime = format.getString(MediaFormat.KEY_MIME);
             int sampleRate = format.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? format.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 44100;
             int channels = format.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 2;
+            if (local != null) {
+                if (channels < 1 || channels > 2 || sampleRate <= 0) throw new IOException("channel count");
+                if (format.containsKey(MediaFormat.KEY_DURATION) &&
+                        format.getLong(MediaFormat.KEY_DURATION) > budget * 1000000L / (4L * sampleRate))
+                    throw new IOException("storage");
+                if ("audio/raw".equals(mime)) {
+                    if (format.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
+                            format.getInteger(MediaFormat.KEY_PCM_ENCODING) != AudioFormat.ENCODING_PCM_16BIT)
+                        throw new IOException("PCM encoding");
+                    sink.onFormat(sampleRate, channels);
+                    ByteBuffer raw = ByteBuffer.allocate(1024 * 1024);
+                    while (true) {
+                        if (cancelled.get()) throw new InterruptedIOException();
+                        if (ex.getSampleTime() >= 0 && (ex.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0)
+                            throw new IOException("protected sample");
+                        raw.clear();
+                        int n = ex.readSampleData(raw, 0);
+                        if (n < 0) break;
+                        sink.write(raw.array(), raw.arrayOffset(), n);
+                        if (!ex.advance()) break;
+                    }
+                    sink.finish();
+                    return;
+                }
+            }
             dec = MediaCodec.createDecoderByType(mime);
             dec.configure(format, null, null, 0);
             dec.start();
@@ -259,6 +295,8 @@ final class AudioTranscoder {
                     int inIdx = dec.dequeueInputBuffer(TIMEOUT_US);
                     if (inIdx >= 0) {
                         ByteBuffer inBuf = dec.getInputBuffer(inIdx);
+                        if (local != null && ex.getSampleTime() >= 0 && (ex.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0)
+                            throw new IOException("protected sample");
                         int n = ex.readSampleData(inBuf, 0);
                         if (n < 0) {
                             dec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
@@ -271,11 +309,16 @@ final class AudioTranscoder {
                 }
                 int outIdx = dec.dequeueOutputBuffer(info, TIMEOUT_US);
                 if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    if (local != null && sinkOpened) throw new IOException("format change");
                     MediaFormat outFmt = dec.getOutputFormat();
                     if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) curRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE);
                     if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) curCh = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
                     if (outFmt.containsKey(MediaFormat.KEY_PCM_ENCODING)) pcmEncoding = outFmt.getInteger(MediaFormat.KEY_PCM_ENCODING);
                 } else if (outIdx >= 0) {
+                    if (local != null && (curCh < 1 || curCh > 2 ||
+                            (pcmEncoding != AudioFormat.ENCODING_PCM_16BIT && pcmEncoding != AudioFormat.ENCODING_PCM_FLOAT) ||
+                            info.size % (curCh * (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT ? 4 : 2)) != 0))
+                        throw new IOException("PCM layout");
                     if (!sinkOpened) {
                         sink.onFormat(curRate, Math.min(2, Math.max(1, curCh)));
                         sinkOpened = true;

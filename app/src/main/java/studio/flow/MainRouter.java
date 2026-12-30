@@ -3,7 +3,7 @@ package studio.flow;
 /** Decode the Canvas action once. Opaque playlist/task IDs can contain colons. */
 final class MainRouter {
     enum Kind {
-        MODE, PREVIOUS, TOGGLE, NEXT, SYNC_LOCAL, REVIEW_MIX, CLEAR_MIX, SAVE_REMOTE,
+        MODE, PREVIOUS, TOGGLE, NEXT, TOGETHER, SYNC_LOCAL, REVIEW_MIX, CLEAR_MIX, SAVE_REMOTE,
         LEGACY
     }
 
@@ -21,6 +21,7 @@ final class MainRouter {
             case "mode": kind = Kind.MODE; break;
             case "prev": kind = Kind.PREVIOUS; break;
             case "next": kind = Kind.NEXT; break;
+            case "together": kind = Kind.TOGETHER; break;
             case "toggle": kind = Kind.TOGGLE; break;
             case "syncLocal": kind = Kind.SYNC_LOCAL; break;
             case "reviewMix": kind = Kind.REVIEW_MIX; break;

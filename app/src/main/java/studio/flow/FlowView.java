@@ -404,7 +404,9 @@ final class FlowView extends View {
             }
             ui.position=Math.min(ui.length,samplePos+(media.playing?(int)(now-sampleAt):0));
         }
-        ui.details=media.actualDetails;ui.actualTier=media.actualTier;ui.switching=media.switching;ui.guide=media.guide;
+        ui.details=media.actualDetails;ui.actualTier=media.actualTier;ui.togetherPending=media.handoff.togetherPending();
+        ui.together=media.player instanceof TogetherPlayer;
+        ui.switching=media.switching && !ui.togetherPending;ui.guide=media.guide;
         ui.effects=media.rack.info;
         ui.sourceLabel=activity.media.activeSourceLabel;
         ui.lyricsSheet=activity.media.activeLyrics;

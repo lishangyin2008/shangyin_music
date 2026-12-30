@@ -92,7 +92,67 @@ final class Handoff {
     Handoff(Playback p) { host = p;nextStream=new NextStream(); }
     void close() { cancel(); resolver.shutdownNow();endpoints.shutdownNow();passive.shutdownNow();buffering.shutdownNow();disposal.shutdown(); }
 
+    // A request never changes the active output until a second local decoder is aligned.
+    private boolean togetherChange, tryingMono, fading;
+    private float blend;
+
+    boolean togetherPending() { return togetherChange; }
+
+    void toggleTogether() {
+        if (togetherChange) { cancel(); host.refresh(); preload(); return; }
+        if (host.switching || !host.ready || host.player == null || host.online || host.usingCache ||
+                host.lib.activeFile < 0 || host.lib.activeFile >= host.lib.now().files.size() ||
+                host.lib.now().fileAt(host.lib.activeFile) == null || host.usb.enabled) {
+            message("一起听需要正在使用的普通本地音频和非直通输出");
+            return;
+        }
+        cancel();
+        togetherChange = hot = host.switching = true;
+        song = host.lib.now();
+        deadline = android.os.SystemClock.elapsedRealtime() + 45000;
+        QualityPlan.Choice same = new QualityPlan.Choice(host.lib.activeFile, 0, host.actualTier);
+        openLocal(generation, same, null, host.activeSourceLabel, host.actualDetails, host.actualTier);
+        host.refresh();
+    }
+
+    private void message(String text) {
+        android.widget.Toast.makeText(host, text, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private void gains() {
+        host.rack.volume(host.player, host.duck * (1 - blend));
+        host.rack.volume(standby, host.duck * blend);
+    }
+
+    private void crossfade(long g, MediaPlayer target, Runnable done, int step) {
+        if (g != generation || standby != target) return;
+        if (!host.hasFocus || !host.playing || host.dead) { cancel(); host.refresh(); return; }
+        try {
+            fading = true;
+            blend = step / 10f;
+            gains();
+            if (step == 0) target.start();
+            if (step < 10) host.main.postDelayed(() -> crossfade(g, target, done, step + 1), 10);
+            else {
+                fading = false;
+                done.run();
+            }
+        } catch (RuntimeException failure) { retry(g); }
+    }
+
+    private void finishTogether(MediaPlayer mp, QualityPlan.Choice choice, String label, String info, int tier) {
+        standby = null;
+        cancel();
+        failedPreload = null;
+        host.adopt(mp, choice, label, info, tier, true, false, true);
+    }
+
     void cancel() {
+        if (fading) {
+            if (standby != null) try { standby.pause(); } catch (IllegalStateException ignored) {}
+            host.rack.volume(host.player, host.duck);
+        }
+        fading = togetherChange = tryingMono = false;
         disarm();preparingStream=null;
         generation++;
         activeCancel.set(true);
@@ -110,6 +170,7 @@ final class Handoff {
         deadline = android.os.SystemClock.elapsedRealtime() + 36000;
         resolved.clear();
         song = host.lib.now();
+        if (!swap) failedPreload = null;
         desired = host.lib.prefer;
         ArrayList<QualityPlan.Choice> list = new ArrayList<>(QualityPlan.options(host.lib, song, Prefs.get(host).globalSourceOrder));
         // 若存在用户已主动缓存的离线完整音频，作为本地高优先级候选（即使处于仅本地离线模式也直接可播）
@@ -126,6 +187,27 @@ final class Handoff {
     }
 
     private void advance() {
+        if (togetherChange) {
+            cancel();
+            message("声道切换失败，已保留当前播放");
+            host.refresh();
+            preload();
+            return;
+        }
+        if (tryingMono) {
+            // Reopen this very file normally. A mix failure must not skip a playable song.
+            if (hot) {
+                cancel();
+                message("此版本暂不支持一起听，已保留当前播放");
+                host.refresh();
+                preload();
+                return;
+            }
+            host.together = false;
+            message("此文件暂不支持一起听，已恢复原声");
+            plan.addFirst(monoChoice);
+            deadline = android.os.SystemClock.elapsedRealtime() + 36000;
+        }
         final boolean swap = hot;
         cancel();
         host.switching = swap;
@@ -328,9 +410,16 @@ final class Handoff {
         return headers;
     }
 
-    private void localData(MediaPlayer p, Song s, int index) throws Exception {
+    private QualityPlan.Choice monoChoice;
+    private Song failedPreload;
+
+    private void localData(MediaPlayer p, Song s, int index, AtomicBoolean cancelled) throws Exception {
         String file = s.files.get(index).uri;
-        if (s.demo()) {
+        if (p instanceof TogetherPlayer) {
+            if (!(s.demo() ? file.startsWith("asset:") : file.startsWith("content://")))
+                throw new java.io.IOException("local source");
+            ((TogetherPlayer)p).open(host, file, cancelled);
+        } else if (s.demo()) {
             try (AssetFileDescriptor afd = host.getAssets().openFd(file.substring(6))) {
                 p.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
             }
@@ -356,14 +445,22 @@ final class Handoff {
         if(g!=generation)return;
         if(!hot)host.metrics.resolved(host.requestId,tier,choice.provider!=0?PlaybackMetrics.Source.ONLINE:
             file==null?PlaybackMetrics.Source.LOCAL:PlaybackMetrics.Source.OFFLINE);
-        limit(g,10000);
+        final boolean mono = file == null && choice.provider == 0 &&
+                (togetherChange ? !host.together : host.together && !host.usb.enabled);
+        final AtomicBoolean stop = activeCancel = new AtomicBoolean();
+        final int session = togetherChange ? host.player.getAudioSessionId() : 0;
+        tryingMono = mono;
+        if (mono) monoChoice = choice;
+        limit(g, mono ? 45000 : 10000);
         Song target=song;
         work=resolver.submit(()->{
             MediaPlayer p=null;
             try{
                 if(g!=generation)return;
-                p=new MediaPlayer();configure(p);
-                if(file==null)localData(p,target,choice.index);
+                p = mono ? new TogetherPlayer() : new MediaPlayer();
+                if (session > 0) p.setAudioSessionId(session);
+                configure(p);
+                if(file==null)localData(p,target,choice.index,stop);
                 else try(FileInputStream input=new FileInputStream(file)){p.setDataSource(input.getFD());}
                 final MediaPlayer m=p;
                 host.main.post(()->{
@@ -522,6 +619,16 @@ final class Handoff {
             if (c.provider != 0 && Prefs.get(host).globalSourceOrder == 3) { retry(g); return; }
             if(c.provider!=0&&!sameAccess()){begin(hot);return;}
             mp.setOnSeekCompleteListener(null);
+            if (togetherChange) {
+                if (Math.abs(curPos - target) > 120 || host.lib.now() != song || host.usb.enabled) {
+                    retry(g);
+                    return;
+                }
+                Runnable done = () -> finishTogether(mp, c, label, details, tier);
+                if (host.playing) crossfade(g, mp, done, 0);
+                else done.run();
+                return;
+            }
             standby = null;
             boolean wasHot = hot;
             NetworkGate.Scope transferred=request;request=null;
@@ -721,6 +828,7 @@ final class Handoff {
         linked=mixing=false;armed=null;fadeSpan=0;
     }
     void volume(){
+        if (fading) { gains(); return; }
         if(armed!=null&&mixing){tick();return;}
         host.rack.volume(host.player,host.duck);
         if(armed!=null)host.rack.volume(armed,host.duck);
@@ -766,7 +874,7 @@ final class Handoff {
         int id=l.adjacent(1);
         Song next=l.songs.get(id);
         if(nextStream.scope!=null&&!nextStream.valid())nextStream.clear();
-        if(next==l.now())return;
+        if(next==l.now() || (host.together && next==failedPreload))return;
         int order=Prefs.get(host).globalSourceOrder;
         List<QualityPlan.Choice> choices=QualityPlan.options(l,next,order);
         StreamCache.Entry cache=l.localQueue?null:StreamCache.get(next);
@@ -777,12 +885,15 @@ final class Handoff {
         nextId=id;preloading=true;nextQueue=l.queueVersion;localChoice=choice;localCache=cache;
         localOrder=order;localPref=next.preferredSource;localTier=l.prefer;
         final int session=host.player.getAudioSessionId();
+        final boolean mono = host.together && cache == null;
+        final AtomicBoolean stop = activeCancel = new AtomicBoolean();
         work=buffering.submit(()->{
             MediaPlayer p=null;
             try{
                 if(g!=generation)return;
-                p=new MediaPlayer();p.setAudioSessionId(session);configure(p);
-                if(cache==null)localData(p,next,choice.index);
+                p=mono ? new TogetherPlayer() : new MediaPlayer();
+                p.setAudioSessionId(session);configure(p);
+                if(cache==null)localData(p,next,choice.index,stop);
                 else try(FileInputStream input=new FileInputStream(cache.file)){p.setDataSource(input.getFD());}
                 final MediaPlayer m=p;
                 host.main.post(()->{
@@ -801,7 +912,14 @@ final class Handoff {
                         m.prepareAsync();
                     }catch(RuntimeException e){cancel();}
                 });
-            }catch(Exception e){dispose(p);host.main.post(()->{if(g==generation)cancel();});}
+            } catch (Exception e) {
+                dispose(p);
+                host.main.post(() -> {
+                    if (g != generation) return;
+                    if (mono) failedPreload = next;
+                    cancel();
+                });
+            }
         });
     }
     boolean takeNext(){

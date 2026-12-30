@@ -86,7 +86,14 @@ final class AudioRack {
         }catch(RuntimeException e){detach();info="设备不支持音效 · 已回退原声";}
     }
     void volume(MediaPlayer p,float gain){
-        if(p!=null)try{p.setVolume(direct?gain:profile.channel(true)*gain,direct?gain:profile.channel(false)*gain);}catch(IllegalStateException ignored){}
+        if (p == null) return;
+        try {
+            float left = direct ? gain : profile.channel(true) * gain;
+            float right = direct ? gain : profile.channel(false) * gain;
+            // Balance is a stereo preference. Retain it for restoration without muting one listener.
+            if (p instanceof TogetherPlayer) left = right = Math.min(1f, (left + right) * .5f);
+            p.setVolume(left, right);
+        } catch (IllegalStateException ignored) {}
     }
     static String route(MediaPlayer player){
         try{

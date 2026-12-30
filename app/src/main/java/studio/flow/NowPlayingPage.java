@@ -44,6 +44,22 @@ final class NowPlayingPage {
         u.g.restore();
     }
 
+    static void together(Studio u, float y) {
+        float sw = 42, x = u.w - 36 - sw;
+        u.glass(20, y, u.w - 40, 56, 18, SURFACE_CARD, 0x0c141418, false);
+        u.left("一起听", 36, y+17, 15, true, TEXT_PRIMARY, x-46);
+        u.left("两颗心终会同频。", 36, y+38, 12, false, TEXT_SECONDARY, x-46);
+        if (u.togetherPending) {
+            u.right("取消切换", u.w-36, y+28, 13, true, PLAYER_SELECTED, 64);
+        } else {
+            u.g.fill(x, y+16, sw, 24, 12, u.together ? PLAYER_SELECTED : 0x30ffffff);
+            u.g.fill(x + (u.together ? 21 : 3), y+19, 18, 18, 9,
+                    u.together ? BG_ELEVATED : PLAYER_IDLE);
+        }
+        String action = u.togetherPending ? "取消切换" : u.together ? "关闭" : "开启";
+        u.hit(20, y, u.w-40, 56, "together", action + "一起听");
+    }
+
     static void toolbar(Studio u, boolean interactive) {
         float y = u.nav + 30, seg = (u.w - 60) / 4;
         u.glass(30, y - 24, u.w - 60, 48, 24, SURFACE_GLASS_TOP, SURFACE_GLASS_BOT, true);

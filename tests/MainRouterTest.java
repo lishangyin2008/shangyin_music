@@ -11,6 +11,7 @@ final class MainRouterTest {
         for (String key : new String[]{"input","searchFilter","source","searchType","clear","forgetQueries"}) {
             assert new MainRouter(key).keepInput;
         }
+        assert new MainRouter("together").kind == MainRouter.Kind.TOGETHER;
         assert new MainRouter("mode").kind == MainRouter.Kind.MODE;
         assert new MainRouter("reviewMix").kind == MainRouter.Kind.REVIEW_MIX;
         assert new MainRouter("cycleFolder:-1").index == -1;
