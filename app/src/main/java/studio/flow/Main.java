@@ -85,7 +85,7 @@ public final class Main extends Activity {
             }
             if(awaiting!=null){Runnable r=awaiting;awaiting=null;r.run();}
         }
-        public void onServiceDisconnected(ComponentName n){onlineSearch.cancel();media=null;}
+        public void onServiceDisconnected(ComponentName n){onlineSearch.cancel();external.invalidate();lastExtSyncKey=-1;media=null;}
     };
     void syncPrefsToUi(){
         if(ui==null)return;
@@ -149,70 +149,60 @@ public final class Main extends Activity {
             return prepareSearch(request);
         }
     });
-    private Future<?> loading;
-    private NetworkGate.Scope pageRequests;
-    private Netease.Recent recentTracks=new Netease.Recent();
-    private void stopPages(){
-        if(pageRequests!=null)pageRequests.cancel();
-        if(loading!=null)loading.cancel(true);
-        pageRequests=null;loading=null;
-    }
-    private int syncGeneration,pageGeneration,syncPending;
-    private RemotePlaylist inFlight,queueOrigin,pendingOrigin;
+    private Netease.Recent recentTracks = new Netease.Recent();
+    private RemotePlaylist queueOrigin, pendingOrigin;
     private int queued;
     private long queueRevision;
-    private final Set<RemotePlaylist> finished=Collections.newSetFromMap(new WeakHashMap<>());
-    private void invalidateOnline(){
-        syncGeneration++;pageGeneration++;onlineSearch.cancel();
-        stopPages();recentTracks=new Netease.Recent();finished.clear();
-        inFlight=null;queueOrigin=null;pendingOrigin=null;
+
+    private final ExternalPlaylistSync external = new ExternalPlaylistSync(new ExternalPlaylistSync.Host() {
+        public Studio view() { return ui; }
+        public boolean online() { return !isDestroyed() && media != null && !media.offline(); }
+        public void post(Runnable job) { main.post(job); }
+        public void notice(String text) { Main.this.notice(text); }
+        public void repaint() { canvas.invalidate(); }
+        public void saveBookmarks() { BookmarkStore.save(media.rack.sp, ui.bookmarks); }
+        public void loaded(RemotePlaylist list, String error) { exportDialog.loaded(list, error); }
+        public void extend(RemotePlaylist list, boolean reset) {
+            if (queueOrigin != list) return;
+            if (reset) queued = 0;
+            extendQueue(list);
+        }
+        public ExternalPlaylistSync.Source bind(OnlineTrack.Platform platform, boolean requireAccount) {
+            String auth = AuthManager.get(Main.this).cookie(platform);
+            if (requireAccount && auth.isEmpty()) return null;
+            boolean qq = platform == OnlineTrack.Platform.QQ;
+            Netease.Recent recent = recentTracks;
+            return new ExternalPlaylistSync.Source() {
+                public Collection<RemotePlaylist> playlists() throws Exception {
+                    return qq ? QqMusic.userPlaylists(auth) : Netease.userPlaylists(auth);
+                }
+                public List<RemotePlaylist> discover() throws Exception {
+                    return qq ? QqMusic.discover(auth) : Netease.discover(auth);
+                }
+                public void load(RemotePlaylist list, ExternalPlaylistSync.Page page) throws Exception {
+                    if (qq) QqMusic.pages(list, auth, page::append);
+                    else Netease.playlist(String.valueOf(list.id), PlaylistLink.cookie(auth), page::append, recent);
+                }
+            };
+        }
+    }, lists, feeds, pages);
+
+    private void invalidateOnline() {
+        onlineSearch.cancel();
+        external.invalidate();
+        recentTracks = new Netease.Recent();
+        queueOrigin = pendingOrigin = null;
         ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();ui.qqPlaylists.clear();ui.qqSubscribed.clear();
         ui.shelf.mix.invalidate();
         ui.fusion.clear();ui.bookmarks.clearDetails();ui.feed.clear();ui.extLoading=false;ui.extTracksLoading=false;ui.activeExtPlaylist=null;
         ui.onlineResults.clear();ui.pendingOnlineTrack=null;
         if("extPlaylist".equals(ui.sheet)||"onlineAction".equals(ui.sheet))showSheet("");
     }
-    private boolean validSync(int generation){
-        return generation==syncGeneration&&!isDestroyed()&&media!=null&&!media.offline();
-    }
-    private void loadExternalPlaylists(boolean force){
-        if(media==null||media.offline()||ui==null||isDestroyed()||ui.extLoading)return;
-        if(force)recentTracks=new Netease.Recent();
-        final int generation=++syncGeneration;
-        syncPending=0;
-        for(OnlineTrack.Platform platform:new OnlineTrack.Platform[]{OnlineTrack.Platform.NETEASE,OnlineTrack.Platform.QQ}){
-            final String auth=AuthManager.get(this).cookie(platform);
-            if(auth.isEmpty())continue;
-            boolean ne=platform==OnlineTrack.Platform.NETEASE;
-            syncPending++;
-            lists.execute(NetworkGate.scoped(()->{
-                ArrayList<RemotePlaylist> found=new ArrayList<>();
-                try{found.addAll(ne?Netease.userPlaylists(auth):QqMusic.userPlaylists(auth));}catch(Exception ignored){}
-                main.post(()->{
-                    if(!validSync(generation))return;
-                    if(!found.isEmpty()){
-                        if(ne){ui.neteaseCreated.clear();ui.neteaseSubscribed.clear();}
-                        else {ui.qqPlaylists.clear();ui.qqSubscribed.clear();}
-                        for(RemotePlaylist rp:found)(ne?(rp.subscribed?ui.neteaseSubscribed:ui.neteaseCreated):(rp.subscribed?ui.qqSubscribed:ui.qqPlaylists)).add(rp);
-                    }else notice((ne?"网易云":"QQ 音乐")+"未返回歌单，请检查登录状态");
-                    ui.extLoading=--syncPending>0;
-                    ui.extPlaylistStatus=ui.extLoading?"正在同步…":"";
-                    canvas.invalidate();
-                });
-            }));
-            feeds.execute(NetworkGate.scoped(()->{
-                List<RemotePlaylist> picks=ne?Netease.discover(auth):QqMusic.discover(auth);
-                main.post(()->{
-                    if(!validSync(generation)||picks.isEmpty())return;
-                    ui.feed.removeIf(p->p.platform==platform);ui.feed.addAll(picks);
-                    ui.feed.sort(Comparator.comparingInt(p->p.id==0?0:1));
-                    canvas.invalidate();
-                });
-            }));
+    private void loadExternalPlaylists(boolean force) {
+        if (force && ui != null && !ui.extLoading && media != null && !media.offline()) {
+            recentTracks = new Netease.Recent();
         }
-        ui.extLoading=syncPending>0;ui.extPlaylistStatus=ui.extLoading?"正在同步外部歌单…":"";
-        if(!ui.extLoading&&force)notice("先绑定网易云或 QQ 音乐");
-        canvas.invalidate();
+        external.refresh(force);
     }
     void openExternalPlaylist(String spec){
         if(media.offline()){notice("仅本地模式已开启");return;}
@@ -222,62 +212,13 @@ public final class Main extends Activity {
         List<RemotePlaylist> src="saved".equals(group)?ui.bookmarks.items:"nc".equals(group)?ui.neteaseCreated:"ns".equals(group)?ui.neteaseSubscribed:"feed".equals(group)?ui.feed:"qs".equals(group)?ui.qqSubscribed:ui.qqPlaylists;
         if(idx<0||idx>=src.size())return;
         RemotePlaylist rp=src.get(idx);ui.activeExtPlaylist=rp;
-        ui.extTracksLoading=inFlight==rp;showSheet("extPlaylist");
+        ui.extTracksLoading=external.loading(rp);showSheet("extPlaylist");
         ui.extRetry=false;
-        if(inFlight==rp||(finished.contains(rp)&&!"saved".equals(group))||("feed".equals(group)&&rp.id==0))return;
+        if(external.loading(rp)||(external.complete(rp)&&!"saved".equals(group))||("feed".equals(group)&&rp.id==0))return;
         loadTracks(rp);
     }
-    void loadTracks(RemotePlaylist rp){
-        if(media==null||media.offline()||rp==null||rp==inFlight)return;
-        ui.extRetry=false;finished.remove(rp);
-        stopPages();
-        final NetworkGate.Scope requests=pageRequests=new NetworkGate.Scope();
-        final Netease.Recent recent=recentTracks;
-        final int generation=++pageGeneration;
-        String auth=AuthManager.get(this).cookie(rp.platform);
-        inFlight=rp;ui.extTracksLoading=true;
-        loading=pages.submit(requests.wrap(()->{
-            Netease.Page callback=new Netease.Page(){
-                int offset;
-                public void append(List<OnlineTrack> batch,int total,boolean complete)throws java.io.IOException{
-                    NetworkGate.check();
-                    final int start=offset;offset+=batch.size();
-                    main.post(()->{
-                        if(generation!=pageGeneration||isDestroyed()||media==null||media.offline())return;
-                        if(start==0){rp.tracks.clear();if(queueOrigin==rp)queued=0;}
-                        rp.tracks.addAll(batch);rp.trackCount=total;
-                        rp.useTrackCover(batch);
-                        if(complete){
-                            ui.shelf.mix.invalidate();
-                            finished.add(rp);rp.syncedAt=System.currentTimeMillis();
-                            if(ui.bookmarks.update(rp))BookmarkStore.save(media.rack.sp,ui.bookmarks);
-                        }
-                        if(queueOrigin==rp)extendQueue(rp);
-                        canvas.invalidate();
-                    });
-                }
-            };
-            String problem="";
-            try{
-                if(rp.platform==OnlineTrack.Platform.QQ)QqMusic.pages(rp,auth,callback);
-                else Netease.playlist(String.valueOf(rp.id),PlaylistLink.cookie(auth),callback,recent);
-            }catch(Exception e){problem=NetworkGate.reason(e);}
-            finally{requests.cancel();}
-            String error=problem;
-            main.post(()->{
-                if(generation!=pageGeneration||isDestroyed()||media==null)return;
-                inFlight=null;
-                exportDialog.loaded(rp,error);
-                if(ui.activeExtPlaylist==rp){
-                    ui.extTracksLoading=false;
-                    ui.extRetry=!error.isEmpty();
-                    if(ui.extRetry)notice(error+" · 可点重试");
-                    else if(rp.tracks.size()<rp.trackCount)notice("平台返回 "+rp.tracks.size()+" / "+rp.trackCount+" 首");
-                    canvas.invalidate();
-                }
-            });
-        }));
-    }
+    void loadTracks(RemotePlaylist list) { external.load(list); }
+
     private void chooseTrack(OnlineTrack track,RemotePlaylist origin,boolean menu){
         pendingOrigin=origin;ui.pendingOnlineTrack=track;
         SharedPreferences sp=media.rack.sp;
@@ -310,7 +251,7 @@ public final class Main extends Activity {
             main.postDelayed(()->{extending=false;if(queueOrigin!=null)extendQueue(queueOrigin);},12);
         }else if(assembled.contains(lib.current)){
             lib.setQueue(assembled);queueRevision=lib.queueVersion;media.queueChanged();
-            if(inFlight!=p||finished.contains(p))media.store();
+            if(!external.loading(p)||external.complete(p))media.store();
             media.refresh();
         }
     }
@@ -383,8 +324,8 @@ public final class Main extends Activity {
     @Override protected void onPause(){resumed=false;if(canvas!=null)canvas.freeze(true);main.removeCallbacks(tick);main.removeCallbacks(downloadTick);super.onPause();}
     @Override protected void onDestroy(){
         exportDialog.destroy();
-        syncGeneration++;pageGeneration++;onlineSearch.destroy();
-        stopPages();
+        onlineSearch.destroy();
+        external.invalidate();
         lists.shutdownNow();feeds.shutdownNow();pages.shutdownNow();search.shutdownNow();
         main.removeCallbacksAndMessages(null);
         if(Build.VERSION.SDK_INT>=33&&backCallback!=null){

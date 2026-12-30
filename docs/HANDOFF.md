@@ -1,5 +1,10 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-30 · 0.14.6 架构 ⑤ 外部歌单请求
+
+- [aeac0f8 三项 CI](https://github.com/lishangyin2008/shangyin_music/actions/runs/52705459109) 已通过。JDK 21.0.13.1 的本地与 API 28 任务 DEX 和完整未签名包 SHA-256 均一致（7fda7c9a、3fe25018）。升级路径的校验不变。
+- ExternalPlaylistSync 管理歌单刷新及推荐、分页、取消和 UI 交付。原账号绑定及音源接口不动，队列、收藏和导出仍由原入口接收。换账号、切页、断开服务和销毁时旧回调失效。合成调度器覆盖双平台、重复刷新、旧代、换账号、分页快照、部分失败与重试、离线阻断。Java 全套及 50 帧通过，Android 编译和探针验包通过。未访问真实平台。
+
 ## 2026-12-30 · 0.14.6 准备 ④ 模拟器对齐 JDK 21
 
 - [7c8a360 CI](https://github.com/lishangyin2008/shangyin_music/actions/runs/52673163441) 三项成功。API 28 回读原包哈希，已安装 0.14.5 / 34，收藏红心像素 160 → 0 → 重启后 160。34 → 35 明确跳过。该次模拟器 JDK 25 的 DEX 摘要 50a36724 与本机 JDK 21 的 7fda7c9a 不同。
