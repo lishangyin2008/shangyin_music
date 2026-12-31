@@ -71,6 +71,16 @@ block = (
     f"<!-- SHA-256 {digest} -->\n"
 )
 if args.update:
+    if version == "0.17.0" and "### 0.17.0 ·" not in after:
+        after = after.replace("0.14.6 或 0.14.7 同签名", "0.14.6、0.14.7 或 0.16.0 同签名", 1)
+        after = after.replace("`versionCode 37`", "`versionCode 38`", 1)
+        after = after.replace("### 0.16.0 ·", """### 0.17.0 · 全局动效与猫耳声波
+
+- 新图标与可轻触跳过的冷启动动画，返回应用时不重复播放。
+- 首页、唱片架、导航和播放器跟随显示帧节拍，支持的设备在交互时请求无缝高刷新率。实际刷新率由系统决定。
+- 歌词跟随与玻璃形变更柔和，保留封面多色柔焦。触觉反馈仅用于前台操作，遵循系统和应用设置。
+
+### 0.16.0 ·""", 1)
     if version == "0.16.0" and "### 0.16.0 ·" not in after:
         after = after.replace("0.14.5 或 0.14.6 同签名", "0.14.5、0.14.6 或 0.14.7 同签名", 1)
         after = after.replace("`versionCode 36`", "`versionCode 37`", 1)

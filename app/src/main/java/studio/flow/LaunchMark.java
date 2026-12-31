@@ -95,9 +95,22 @@ final class LaunchMark extends View {
     }
     @Override protected void onDraw(Canvas c){
         if(done)return;
-        long now=getDrawingTime();
-        if(first<0)first=now;
-        long t=now-first;
+        // The first frame timestamp can predate service binding, layout and
+        // shader compilation by hundreds of milliseconds. Let the home view
+        // submit its first frame before spending the short reveal interval.
+        Main owner=(Main)getContext();
+        if(first<0){
+            render(c,getWidth(),getHeight(),getResources().getDisplayMetrics().density,0);
+            if(owner.canvas!=null&&owner.canvas.isLaidOut()){
+                postOnAnimation(()->{
+                    if(done||first>=0)return;
+                    first=SystemClock.uptimeMillis();
+                    invalidate();
+                });
+            }
+            return;
+        }
+        long t=Math.max(0,getDrawingTime()-first);
         elapsed=t;draws++;
         if(t>=DURATION||!ValueAnimator.areAnimatorsEnabled()){finish();return;}
         render(c,getWidth(),getHeight(),getResources().getDisplayMetrics().density,t);

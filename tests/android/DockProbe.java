@@ -304,6 +304,25 @@ public final class DockProbe extends Instrumentation {
             if(android.graphics.Color.green(bitmap.getPixel(x,y))>160)lit++;
         return lit;
     }
+    private void pointer(long down,int action,float y){
+        MotionEvent event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,
+            origin[0]+105*scale,origin[1]+y*scale,0);
+        try{sendPointerSync(event);}finally{event.recycle();}
+    }
+    private void reverseDrag(Bundle out)throws Exception{
+        float y=mini+29;
+        long down=SystemClock.uptimeMillis();
+        pointer(down,MotionEvent.ACTION_DOWN,y);
+        pointer(down,MotionEvent.ACTION_MOVE,y-235);
+        await("mini drag",()->(float)get(studio,"playerOpen")>.3f);
+        float peak=(float)ui(()->get(studio,"playerOpen"));
+        pointer(down,MotionEvent.ACTION_MOVE,y-22);
+        await("reverse drag",()->(float)get(studio,"playerOpen")<.09f);
+        float back=(float)ui(()->get(studio,"playerOpen"));
+        pointer(down,MotionEvent.ACTION_UP,y-22);
+        await("return to mini",()->!(boolean)get(studio,"player")&&(float)get(studio,"playerOpen")==0);
+        out.putString("reversal","mini -> "+peak+" -> "+back+" -> dock");
+    }
     private void experience(Activity a,Intent intent,Bundle out)throws Exception{
         View mark=(View)ui(()->get(a,"intro"));
         if(mark==null)throw new AssertionError("launcher intro missing, enabled="+android.animation.ValueAnimator.areAnimatorsEnabled());
@@ -343,6 +362,7 @@ public final class DockProbe extends Instrumentation {
         await("rapid tabs",()->(int)get(studio,"tab")==0);
         if(pulse!=(long)get(canvas,"lastPulse"))throw new AssertionError("view haptics disabled");
         ui(()->{canvas.setHapticFeedbackEnabled(true);return true;});
+        reverseDrag(out);
         tap(105,mini+29);
         await("full player",()->(float)get(studio,"playerOpen")>=.9999f&&
             a.getRequestedOrientation()==android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER);

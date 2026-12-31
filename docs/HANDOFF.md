@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2027-01-01 · 0.17.0 / 38 候选构建与实测门槛
+
+- cd5bbdd 的 [CI](https://github.com/lishangyin2008/shangyin_music/actions/runs/53056336133) 构建与 Android 9 通过，Android 15 通过玻璃、冷启动、旋转、热重入、减动效、快速切页和播放器三轮开合，末段一起听第二首对齐超时。上次首屏时间戳过早，9/15 含退出只记录 2/4 次绘制。本提交改为首页首次提交后按下一帧起算，保留触摸中止和并行绑定，增加迷你栏中途反拖验收。对齐门槛、音频及数据逻辑不动。
+- 本地临时树两次写入 0.17.0 / 38 均通过，未触碰正式包。JDK 21、SDK 35、Build Tools 35.0.0，运行 `bash tools/rebuild-0160.sh --rc-0170`，核对工作树及独立 git archive 的 out/Flow-0.17.0-unsigned.apk。独立预览仅用于功能验证。CI 中 37→38 缺正式签名时明确跳过。
+- 仅授权发布方对校验后的未签名文件用原证书签发。一次性全新 API 28 模拟器运行 `bash tools/smoke-api28.sh --upgrade-0170 /path/to/signed.apk`，检查原签名、独立重建的全部非签名载荷、同包名、版本、安装字节、身份、收藏重启和第二首播放。通过后在独立发布树执行 `python3 tools/prepare-0147.py --rc-0170 --stage-release`，将同一已验签发件放到 out/android/Flow.apk，再运行 `python3 tools/readme_apk.py --update`。按 AGENTS.md 检查发布提交与正式 CI，确认无并行变更才快进 main。
+
 ## 2027-01-01 · 0.17 双系统入口验收
 
 - dbfd999 动效提交已回读。DockProbe 在一次性 Android 9/15 模拟器的独立预览上新增 MAIN + LAUNCHER 冷启动、桌面图标自适应资源、快速切页、关闭 View 触觉、横竖屏、返回、热重入和减少动效重启。测试只在模拟器内暂开动画，退出还原。

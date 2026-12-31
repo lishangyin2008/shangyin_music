@@ -78,7 +78,10 @@ public final class Main extends Activity {
             syncAccountFlag();
             if(intro==null||intro.getParent()!=root)root.removeAllViews();
             root.addView(canvas,0);
-            if(intro!=null&&ui.sound.reduceMotion)intro.finish();
+            if(intro!=null){
+                if(ui.sound.reduceMotion)intro.finish();
+                else intro.invalidate();
+            }
             media.changed=()->{if(ui.tab==2&&ui.filter==4&&lastCacheRevision!=StreamCache.revision)rebuildOffline();main.removeCallbacks(tick);tick.run();};
             canvas.requestApplyInsets();
             main.removeCallbacks(downloadTick);downloadTick.run();
