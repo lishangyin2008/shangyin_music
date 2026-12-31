@@ -151,7 +151,21 @@ public final class DockProbe extends Instrumentation {
             thread.quitSafely();
         }
     }
-    private void capture(String name)throws Exception{
+    // The view clamps dt, so elapsed wall time on a slow emulator is not
+    // sufficient to guarantee that the frame shows the requested cover.
+    private void capture(String name, Bitmap cover, Bundle result)throws Exception{
+        Field colors=Class.forName("studio.flow.CoverLoader").getDeclaredField("COLORS");
+        colors.setAccessible(true);
+        Object sample=((java.util.Map<?,?>)colors.get(null)).get(cover);
+        int sky=(int)get(sample,"ambient"), glow=(int)get(sample,"glow");
+        Object light=ui(()->get(studio,"light"));
+        java.lang.reflect.Method moving=light.getClass().getDeclaredMethod("moving");
+        moving.setAccessible(true);
+        await("settled light "+name,()->!(boolean)moving.invoke(light)
+            && (int)get(light,"sky")==sky && (int)get(light,"glow")==glow);
+        result.putString("settled_"+name,Integer.toHexString(sky)+"/"+Integer.toHexString(glow));
+        // Allow SurfaceFlinger to present the verified frame before screencap.
+        SystemClock.sleep(200);
         String file="/data/local/tmp/light-"+name+".png";
         try(java.io.InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(
                 getUiAutomation().executeShellCommand("screencap -p "+file))){
@@ -189,20 +203,19 @@ public final class DockProbe extends Instrumentation {
             scale=(float)get(canvas,"scale");mini=(float)get(studio,"mini");
             sync.invoke(canvas);return true;
         });
-        SystemClock.sleep(1200);
-        capture("home");
+        capture("home",covers[0],result);
         frames(activity,result,"homeLight");
+        frames(activity,result,"homeLightRepeat");
         tap(105,mini+29);
         await("mini to player",()->(float)get(studio,"playerOpen")>=.999f);
-        SystemClock.sleep(1200);
-        capture("player");
+        capture("player",covers[0],result);
         frames(activity,result,"playerLight");
+        frames(activity,result,"playerLightRepeat");
         int idx=ui(()->(int)get(lib,"current"));
         for(int i=1;i<=3;i++){
             Bitmap b=covers[i];
             ui(()->{art.put(((List<?>)get(lib,"songs")).get(idx),b);sync.invoke(canvas);return true;});
-            SystemClock.sleep(1200);
-            capture("cover"+i);
+            capture("cover"+i,b,result);
         }
         sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
         await("return to dock",()->!(boolean)get(studio,"player")&&(float)get(studio,"playerOpen")<.005f);
