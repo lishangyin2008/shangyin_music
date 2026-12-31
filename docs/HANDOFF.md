@@ -1,5 +1,13 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-31 · 0.15.0-dev2 验收完成 · 独立预览
+
+- 从 dev1 的 1dc9a5a 接续，分支 `feat/android-015-playback-cache`。应用改动仅 [AudioWindow 879b2ac](https://github.com/lishangyin2008/shangyin_music/commit/879b2ac5f5d9aea87694026034e7c27646d0ca08)，候选源码及探针 [61156a7](https://github.com/lishangyin2008/shangyin_music/commit/61156a7e4328a2dc4a1dbcecd082658c9648f8b6)。[最终 CI 三项成功](https://github.com/lishangyin2008/shangyin_music/actions/runs/52964785801)。本次交接只改文档。
+- [下载 flow-build](https://github.com/lishangyin2008/shangyin_music/actions/runs/52964785801/artifacts/18330345849)（14 天），Flow.apk 为临时签名独立预览 `studio.flow.music.preview015`、0.15.0-dev2 / 37，SHA-256 `fbb9ebadc9c479be04ffef332ac4225ca06f21c66a52487e1bad87712a3f5a01`。不要卸载正式版。不同 CI 的预览证书可能不同，请使用空模拟器。按下节重建未签名预览，build、Android 9、Android 15 和 Android 9 二次复建均为 `813b74360fb20a70863240f0d317088f45bfb8202e28c7bf9dbb112320b1f409`。
+- [Android 9](https://github.com/lishangyin2008/shangyin_music/actions/runs/52964785801/job/163986126360) 和 [Android 15](https://github.com/lishangyin2008/shangyin_music/actions/runs/52964785801/job/163986126186) 均经安装包的 SegmentSource.readAt 证实在预读正文仍受阻时命中另一已缓存分段，换账号、no-store、坏 CRC 均正确回退，无重试。复现用干净模拟器，令 GITHUB_REF_NAME 为本分支名，分别执行 `bash tools/smoke-api28.sh`、`bash tools/smoke-glass.sh`，查看 cached-seek.txt。
+- 已测本地播放、快速切歌、固定随机往返及恢复、起播失败、一起听及熄屏控制。Android 15 首页播放暂停、搜索本地播放、歌单和导出通过。一起听再次开启偏差 15 / 23 ms，恢复 0 / 8 ms。前一轮 Android 15 同应用代码 290 ms 失败仍记为偶发风险，不作已修复结论。
+- Android 9 正式历史 35 → 36 同签名升级、安装字节与身份、收藏重启和第二首播放通过。未签发或验证 36 → 新正式版。未测实体耳机、真实锁屏、移动网络首声或功耗。仅解决可验证的不同块磁盘命中排队，未命中仍可能等候网络。没有推断手机自动切歌原因，本阶段停止。
+
 ## 2026-12-31 · dev2 分段入口探针与预览构建复核
 
 - 应用代码 [879b2ac](https://github.com/lishangyin2008/shangyin_music/commit/879b2ac5f5d9aea87694026034e7c27646d0ca08) 回读一致。[首轮 CI](https://github.com/lishangyin2008/shangyin_music/actions/runs/52963564448) 构建、Android 9 通过，历史 35 → 36 安装字节、重启收藏、第二首播放通过。Android 15 随机队列等用例通过后，[一起听本地合成音频再开](https://github.com/lishangyin2008/shangyin_music/actions/runs/52963564448/job/163982053286) 四次对齐后仍差 290 ms，保持立体声，任务失败。该用例不经分段源。未改混音或 120 ms 上限，继续用同一应用代码复测。
