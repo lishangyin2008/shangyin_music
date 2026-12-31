@@ -42,8 +42,8 @@ mkdir "$tmp/classes" "$tmp/dex"
 probe="$preview_package.probe"
 provider=""
 if [[ "$testClass" == TogetherProbe ]]; then
-  [[ "$preview_package" == studio.flow.music.preview015 ]]
-  provider='<provider android:name="studio.flow.probe.TogetherProbe$Tones" android:authorities="studio.flow.music.preview015.probe.tones" android:exported="true" />'
+  [[ "$preview_package" == studio.flow.music.preview016 ]]
+  provider='<provider android:name="studio.flow.probe.TogetherProbe$Tones" android:authorities="studio.flow.music.preview016.probe.tones" android:exported="true" />'
 fi
 cat > "$tmp/AndroidManifest.xml" <<MANIFEST
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$probe">
@@ -53,8 +53,10 @@ cat > "$tmp/AndroidManifest.xml" <<MANIFEST
 </manifest>
 MANIFEST
 "$bt/aapt2" link -o "$tmp/app.apk" -I "$plat" --manifest "$tmp/AndroidManifest.xml"
+extra=()
+if [[ "$testClass" == DockProbe ]]; then extra=(tools/CoverFixtures.java); fi
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 \
-  -bootclasspath "$plat" -classpath "$bt/core-lambda-stubs.jar" -d "$tmp/classes" "tests/android/$testClass.java"
+  -bootclasspath "$plat" -classpath "$bt/core-lambda-stubs.jar" -d "$tmp/classes" "tests/android/$testClass.java" "${extra[@]}"
 "$bt/d8" --min-api 28 --lib "$plat" --output "$tmp/dex" "$tmp"/classes/studio/flow/probe/*.class
 (cd "$tmp/dex" && zip -q -0 "$tmp/app.apk" classes*.dex)
 "$bt/zipalign" -f 4 "$tmp/app.apk" "$tmp/aligned.apk"
@@ -79,6 +81,12 @@ elif [[ "$testClass" == DockProbe ]]; then
     adb shell am force-stop "$preview_package"
     run_probe dock dock
     adb shell am force-stop "$preview_package"
+    run_probe light cover-light
+    for name in home player cover1 cover2 cover3; do
+        adb pull "/data/local/tmp/light-$name.png" "$output/light-$name.png"
+        test -s "$output/light-$name.png"
+    done
+    adb shell am force-stop "$preview_package"
 elif [[ "$testClass" == TogetherProbe ]]; then
     adb shell am force-stop "$preview_package"
     run_probe together together
@@ -91,7 +99,7 @@ elif [[ "$testClass" == ProfileProbe ]]; then
     run_probe write profile-write
     adb shell am force-stop "$preview_package"
     run_probe read profile-read
-    if [[ "$preview_package" == studio.flow.music.preview015 ]]; then
+    if [[ "$preview_package" == studio.flow.music.preview016 ]]; then
         adb shell am force-stop "$preview_package"
         run_probe shelf shelf-locator
         adb shell am force-stop "$preview_package"

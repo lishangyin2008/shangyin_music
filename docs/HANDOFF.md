@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-31 · 0.16 视觉基线 · 封面与玻璃
+
+- 独立分支 `feat/android-016-cover-light` 从已验收的 0.15.0-dev2 交接 1aa8ac2 建立，保留分段预读两步修复。本步不改应用源码。原版样本中青蓝山景上的小红日能使整个播放器偏红，首页、竖屏、横屏取色来源不同。
+- 新增四张程序生成的合成封面。隔离包 `studio.flow.music.preview016`，开发预览 0.16.0-dev1 / 37。Android 9、15 DockProbe 通过缓存置入合成图，实点迷你条、切换封面并返回，记录窗口截图和静态重绘 6 帧预热后 36 帧 DRAW_DURATION 以及着色器缓存槽换入次数。只用于同脚本对照，不等于真机性能。保留原有触控及真实玻璃检查。
+- 本地 `bash tools/render.sh --test-only` 基线通过，30 帧操作区域摘要 19da7d35。仅供后续前后对照，未签发，正式 main 不变。
+
 ## 2026-12-31 · 0.15.0-dev2 验收完成 · 独立预览
 
 - 从 dev1 的 1dc9a5a 接续，分支 `feat/android-015-playback-cache`。应用改动仅 [AudioWindow 879b2ac](https://github.com/lishangyin2008/shangyin_music/commit/879b2ac5f5d9aea87694026034e7c27646d0ca08)，候选源码及探针 [61156a7](https://github.com/lishangyin2008/shangyin_music/commit/61156a7e4328a2dc4a1dbcecd082658c9648f8b6)。[最终 CI 三项成功](https://github.com/lishangyin2008/shangyin_music/actions/runs/52964785801)。本次交接只改文档。

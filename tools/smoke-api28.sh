@@ -64,14 +64,14 @@ if [[ -z "$candidate" && "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuf
     python3 tools/prepare-0147.py --unsigned
 fi
 # Exercise this branch in its own sandbox before the historical release checks.
-if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == "feat/android-015-playback-cache" ]] ||
+if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == "feat/android-016-cover-light" ]] ||
    [[ -z "$candidate" && ( "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" ||
        "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" ||
        "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" ) ]]; then
     source tools/preview-version.sh
     bash tools/build.sh
     bash tools/check-apk.sh
-    if [[ "${GITHUB_REF_NAME:-}" == "feat/android-015-playback-cache" ]]; then
+    if [[ "${GITHUB_REF_NAME:-}" == "feat/android-016-cover-light" ]]; then
         # Ensure an unsigned-only rebuild matches the actual input to preview signing.
         sha256sum out/android/preview-unsigned.apk >out/api28/preview.sha256
         bash tools/build.sh --preview-unsigned
@@ -82,7 +82,7 @@ if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == "feat/android-015-playback-cache" ]] 
     fi
     adb install out/android/Flow.apk
     bash tools/probe-playback.sh
-    if [[ "$preview_package" == studio.flow.music.preview015 ]]; then
+    if [[ "$preview_package" == studio.flow.music.preview016 ]]; then
         bash tools/probe-playback.sh --dock28
         bash tools/probe-playback.sh --seek28
         bash tools/probe-playback.sh --together28

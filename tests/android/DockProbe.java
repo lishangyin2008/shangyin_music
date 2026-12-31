@@ -31,7 +31,8 @@ public final class DockProbe extends Instrumentation {
         return false;
     }
 
-    @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+    private boolean lighting;
+    @Override public void onCreate(Bundle args){super.onCreate(args);lighting="light".equals(args.getString("phase"));start();}
     private static Field field(Object o,String name)throws Exception{
         Field f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f;
     }
@@ -101,15 +102,124 @@ public final class DockProbe extends Instrumentation {
             SystemClock.sleep(85);
         }
     }
+    // Repaint a settled window without gestures or currently playing audio. Count
+    // shader slot replacements independently of emulator GPU/host scheduling.
+    private void frames(Activity activity, Bundle result, String page) throws Exception {
+        android.os.HandlerThread thread=new android.os.HandlerThread("light-frame-metrics");
+        thread.start();
+        Handler worker=new Handler(thread.getLooper());
+        Object brush=get(canvas,"brush");
+        Object[] ramps=(Object[])get(brush,"ramps"), halos=(Object[])get(brush,"halos");
+        Object[] prior=new Object[ramps.length+halos.length];
+        int[] counters={0,0};
+        android.view.ViewTreeObserver.OnDrawListener observer=()->{
+            int n=0;
+            for(int i=0;i<prior.length;i++){
+                Object shader=i<ramps.length?ramps[i]:halos[i-ramps.length];
+                if(shader!=prior[i])n++;
+                prior[i]=shader;
+            }
+            if(++counters[0]>6)counters[1]+=n;
+        };
+        java.util.concurrent.ArrayBlockingQueue<Long> samples=new java.util.concurrent.ArrayBlockingQueue<>(80);
+        android.view.Window.OnFrameMetricsAvailableListener listener=(window,frame,skipped)->{
+            long ns=frame.getMetric(android.view.FrameMetrics.DRAW_DURATION);
+            if(ns>0)samples.offer(ns);
+        };
+        ui(()->{
+            canvas.getViewTreeObserver().addOnDrawListener(observer);
+            activity.getWindow().addOnFrameMetricsAvailableListener(listener,worker);
+            return true;
+        });
+        try{
+            long[] costs=new long[36];
+            for(int i=-6;i<costs.length;i++){
+                canvas.postInvalidateOnAnimation();
+                Long ns=samples.poll(4,TimeUnit.SECONDS);
+                if(ns==null)throw new AssertionError("missing frame "+page);
+                if(i>=0)costs[i]=ns;
+            }
+            java.util.Arrays.sort(costs);
+            result.putString(page, "DRAW_DURATION n=36 medianUs="+costs[17]/1000+
+                " p95Us="+costs[34]/1000+" shaderSlotChanges="+counters[1]+" draws="+counters[0]);
+        }finally{
+            ui(()->{
+                activity.getWindow().removeOnFrameMetricsAvailableListener(listener);
+                canvas.getViewTreeObserver().removeOnDrawListener(observer);
+                return true;
+            });
+            thread.quitSafely();
+        }
+    }
+    private void capture(String name)throws Exception{
+        String file="/data/local/tmp/light-"+name+".png";
+        try(java.io.InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                getUiAutomation().executeShellCommand("screencap -p "+file))){
+            while(in.read()!=-1){}
+        }
+    }
+    @SuppressWarnings("unchecked")
+    private void light(Activity activity,Bundle result)throws Exception{
+        // Keep synthetic art in this disposable process. Exercise the real sampling
+        // and cache lookup without loading any network image or writing a library.
+        java.lang.reflect.Method sample=Class.forName("studio.flow.CoverLoader").getDeclaredMethod("sample",Bitmap.class);
+        sample.setAccessible(true);
+        Field cache=Class.forName("studio.flow.Files").getDeclaredField("art");cache.setAccessible(true);
+        android.util.LruCache<Object,Bitmap> art=(android.util.LruCache<Object,Bitmap>)cache.get(null);
+        java.lang.reflect.Method sync=canvas.getClass().getDeclaredMethod("syncTargets");
+        sync.setAccessible(true);
+        Bitmap[] covers=new Bitmap[4];
+        for(int i=0;i<4;i++){
+            covers[i]=Bitmap.createBitmap(CoverFixtures.image(i),400,400,Bitmap.Config.ARGB_8888);
+            sample.invoke(null,covers[i]);
+        }
+        Object lib=get(studio,"lib");
+        ui(()->{
+            List<?> songs=(List<?>)get(lib,"songs");
+            field(lib,"current").setInt(lib,0);
+            field(studio,"index").setInt(studio,0);
+            for(int i=0;i<4;i++){
+                Object song=songs.get(i);
+                field(song,"art").setInt(song,-1-i);
+                field(song,"name").set(song,new String[]{"潮汐以北","日落之后","午夜航线","雾中山谷"}[i]);
+                field(song,"artist").set(song,"商隐工作室");
+                art.put(song,covers[i]);
+            }
+            canvas.getLocationOnScreen(origin);
+            scale=(float)get(canvas,"scale");mini=(float)get(studio,"mini");
+            sync.invoke(canvas);return true;
+        });
+        SystemClock.sleep(1200);
+        capture("home");
+        frames(activity,result,"homeLight");
+        tap(105,mini+29);
+        await("mini to player",()->(float)get(studio,"playerOpen")>=.999f);
+        SystemClock.sleep(1200);
+        capture("player");
+        frames(activity,result,"playerLight");
+        int idx=ui(()->(int)get(lib,"current"));
+        for(int i=1;i<=3;i++){
+            Bitmap b=covers[i];
+            ui(()->{art.put(((List<?>)get(lib,"songs")).get(idx),b);sync.invoke(canvas);return true;});
+            SystemClock.sleep(1200);
+            capture("cover"+i);
+        }
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+        await("return to dock",()->!(boolean)get(studio,"player")&&(float)get(studio,"playerOpen")<.005f);
+        result.putString("light","four synthetic covers, tap mini, return");
+    }
     @Override public void onStart(){
         Bundle out=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
-            if(!pkg.equals("studio.flow.music.preview015"))throw new AssertionError("preview only");
+            if(!pkg.equals("studio.flow.music.preview016"))throw new AssertionError("preview only");
             Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));
             await("ready",()->(canvas=(View)get(a,"canvas"))!=null&&canvas.hasWindowFocus()
                 &&(studio=get(a,"ui"))!=null&&(float)get(studio,"mini")>0);
+            if(lighting){
+                light(a,out);out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);return;
+            }
             history(1);
             Bitmap first=sample(a);
             history(2);
