@@ -280,6 +280,56 @@ public final class SegmentCacheTest {
             throw new AssertionError("concurrent mismatch at " + pos);
     }
 
+    // Pin a speculative body read. The foreground should be able to use a verified
+    // disk block, just as it can already use an in-memory block during the stall.
+    private static void diskDuringPrefetch(File root) throws Exception {
+        final int target = 8 * B;
+        try (AudioWindow seed = open(root, "reader", "seek", TAG)) {
+            read(seed, target, 32);
+        }
+        until(() -> SegmentCache.diskBytes(root) == B + 4L);
+        CountDownLatch entered = new CountDownLatch(1), resume = new CountDownLatch(1);
+        AtomicInteger opens = new AtomicInteger();
+        ExecutorService pool = Executors.newFixedThreadPool(5);
+        try (AudioWindow w = new AudioWindow(start -> {
+            opens.incrementAndGet();
+            return new AudioWindow.Part(new ByteArrayInputStream(AUDIO, (int)start, AUDIO.length - (int)start) {
+                @Override public int read(byte[] dest, int offset, int length) {
+                    if (pos == B) {
+                        entered.countDown();
+                        try {
+                            if (!resume.await(8, TimeUnit.SECONDS)) throw new AssertionError("stalled worker");
+                        } catch (InterruptedException e) { throw new AssertionError(e); }
+                    }
+                    return super.read(dest, offset, length);
+                }
+            }, AUDIO.length, AUDIO.length, "same-resource", TAG, true);
+        }, root, "seek", "reader")) {
+            read(w, 0, B);
+            Future<?> ahead = pool.submit(() -> { w.readAhead(0); return null; });
+            try {
+                check(entered.await(3, TimeUnit.SECONDS), "prefetch body started");
+                NetworkGate.Scope cancelled = new NetworkGate.Scope();
+                cancelled.cancel();
+                fails(() -> cancelled.io(() -> w.read(target, new byte[32], 0, 32)), "cancelled disk hit");
+                List<Future<?>> hits = new ArrayList<>();
+                for (int i = 0; i < 4; i++) {
+                    int pos = target + i * 100;
+                    hits.add(pool.submit(() -> { verifyBytes(w, pos); return null; }));
+                }
+                for (Future<?> hit : hits) hit.get(3, TimeUnit.SECONDS);
+                check(!ahead.isDone() && w.networkBytes == B, "hit before body release");
+                check(w.cacheBytes == B && opens.get() == 1, "one disk promotion, no extra connection");
+            } finally { resume.countDown(); }
+            ahead.get(3, TimeUnit.SECONDS);
+            read(w, target, 32);
+            check(w.cacheBytes == B && w.networkBytes == 2L * B && w.retries == 0, "stable accounting after seek");
+            read(w, 9 * B, 32);
+            check(opens.get() == 2 && w.networkBytes == 3L * B, "next miss resumes at requested offset");
+            System.out.println("PASS four disk readers before prefetch release, one verified block");
+        } finally { resume.countDown(); pool.shutdownNow(); SegmentCache.clearDisk(root); }
+    }
+
     private static void concurrentReads() throws Exception {
         int readers = 5;
         ExecutorService pool = Executors.newFixedThreadPool(readers);
@@ -331,7 +381,7 @@ public final class SegmentCacheTest {
     public static void main(String[] args) throws Exception {
         File root = Files.createTempDirectory("flow-segment-test-").toFile();
         try {
-            ranges(); recovery(); delayedOpen(); disk(root); storage(root); pressure(); concurrentReads();
+            ranges(); recovery(); delayedOpen(); disk(root); storage(root); pressure(); diskDuringPrefetch(root); concurrentReads();
             System.out.println("SegmentCacheTest: " + checks + " checks passed (synthetic byte streams)");
         } finally { remove(root); }
     }

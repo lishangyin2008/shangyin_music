@@ -353,9 +353,9 @@ public final class ProfileProbe extends Instrumentation {
     private void navigation(Activity a,Bundle result)throws Exception{
         Object u=ui(()->get(a,"ui"));
         String version=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
-        if (!"0.15.0-dev1".equals(version)
+        if (!"0.15.0-dev2".equals(version)
                 || a.getPackageManager().getPackageInfo(a.getPackageName(),0).getLongVersionCode() != 37) {
-            throw new AssertionError("expected 0.15.0-dev1 / 37");
+            throw new AssertionError("expected 0.15.0-dev2 / 37");
         }
         waitFor(()->(int)get(u,"tab")==0&&target(u,"search","搜索音乐"),"home search");
         Object lib=ui(()->get(u,"lib"));

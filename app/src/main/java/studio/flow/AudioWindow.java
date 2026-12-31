@@ -109,7 +109,9 @@ final class AudioWindow implements Closeable {
     };
     private final String etag, resource;
     private final boolean strong;
-    private SegmentCache disk;
+    private volatile SegmentCache disk;
+    // Published only while a validated, cacheable speculative body owns io.
+    private volatile long aheadRead = -1;
     private Part part;
     private long cursor;
     private volatile boolean closed;
@@ -166,6 +168,14 @@ final class AudioWindow implements Closeable {
             throw new InterruptedIOException("预读已过期");
     }
 
+    private int readBody(long offset, byte[] data, int done, boolean ahead) throws IOException {
+        int count = (int)Math.min(data.length - done, part.end - cursor);
+        if (!ahead || disk == null) return part.stream.read(data, done, count);
+        aheadRead = offset;
+        try { return part.stream.read(data, done, count); }
+        finally { aheadRead = -1; }
+    }
+
     private void fill(long offset, byte[] data, boolean ahead) throws IOException {
         long began = System.nanoTime();
         int done = 0, attempts = 0;
@@ -178,7 +188,7 @@ final class AudioWindow implements Closeable {
                     check();
                     checkRead(offset, ahead, began);
                 }
-                int n = part.stream.read(data, done, (int)Math.min(data.length - done, part.end - cursor));
+                int n = readBody(offset, data, done, ahead);
                 if (n <= 0) throw new EOFException("音频未完整返回");
                 networkBytes += n;
                 cursor += n;
@@ -204,18 +214,42 @@ final class AudioWindow implements Closeable {
         synchronized (blocks) { return blocks.get(start); }
     }
 
+    // Never touch the shared connection from this path. A miss, a changed
+    // response policy or a finished read falls back to the serialized path.
+    private byte[] diskDuringRead(long start, int size) throws IOException {
+        long active = aheadRead;
+        if (active < 0 || active == start) return null;
+        SegmentCache cache = disk;
+        if (cache == null) return null;
+        byte[] hit = cache.get(start, size);
+        if (hit == null) return null;
+        synchronized (blocks) {
+            check();
+            byte[] resident = blocks.get(start);
+            if (resident != null) return resident;
+            if (aheadRead != active || disk != cache) return null;
+            blocks.put(start, hit);
+            cacheBytes += size;
+            return hit;
+        }
+    }
+
     private byte[] block(long start, long expectedDemand) throws IOException {
         byte[] data = cached(start);
         if (data != null) return data; // decoder can hit memory while read-ahead is in flight
+        int size = (int)Math.min(BLOCK, length - start);
+        if (expectedDemand < 0) {
+            data = diskDuringRead(start, size);
+            if (data != null) return data;
+        }
         synchronized (io) {
             check();
             if (expectedDemand >= 0 && demand != expectedDemand) return null;
             data = cached(start);
             if (data != null) return data;
-            int size = (int)Math.min(BLOCK, length - start);
             if (disk != null) data = disk.get(start, size);
             if (data != null) {
-                cacheBytes += size;
+                synchronized (blocks) { cacheBytes += size; }
                 // The opening response authorised the hit. Stop its body now.
                 drop();
             } else {

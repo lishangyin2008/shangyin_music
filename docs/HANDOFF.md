@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-31 · 0.15.0-dev2 · 已验证的磁盘命中不再等待预读正文
+
+- 从 `feat/android-015-playback-cache` 的 1dc9a5a 接续。dev1 读窗在预读正文时持有 io 锁，前台跳到磁盘已存的另一分段仍需排队。合成分段延迟 150 ms，dev1 提前完成 0/30，P50 151.092 ms、P95 153.098 ms。修改后 30/30，P50 0.289 ms、P95 1.253 ms。仅为本机 JVM 前台取块耗时，不是首声或手机网络实测。
+- 只在授权且允许落盘的预读正文读取期间，前台可复用同一读窗的 SegmentCache 命中。仍按账号、曲目、资源、强 ETag、长度隔离，检查代次、有效期和 CRC。命中后复核取消、窗口和读取状态，同块只入内存与计数一次。未命中、同块、策略改变或读取已结束走原串行路径。没有增加连接或重试，也不从前台关闭后台正在使用的流。
+- 新增 SegmentCacheTest.diskDuringPrefetch。旧版闩锁测试超时，修改后四个读者在解除停顿前取到正确字节，后续缺块恢复正常。JDK 21 `bash tools/render.sh --test-only` 全通过，主断言 1,471、分段 634、另有 4 项指标解析测试。dev1 延迟开段的取消和跳转仍为 0 字节。仅隔离预览改为 0.15.0-dev2 / 37。Android CI 和分段入口复核待回读，正式 main 与下载不变。
+
 ## 2026-12-31 · 0.15.0-dev1 分段预读验收 · 独立预览
 
 - 分支 `feat/android-015-playback-cache`，[源码 440f6a3](https://github.com/lishangyin2008/shangyin_music/commit/440f6a36b8132ab22197ecd6cc45d2d4d4081495)，[CI 52955480175](https://github.com/lishangyin2008/shangyin_music/actions/runs/52955480175) 的 build、upgrade、glass 首轮均成功。Actions 的 [flow-build](https://github.com/lishangyin2008/shangyin_music/actions/runs/52955480175/artifacts/18324454648) 保留期 14 天，Flow.apk 为隔离包 `studio.flow.music.preview015`，0.15.0-dev1 / 37，SHA-256 `e02ad13b5442ccf81908121dabf03eb49596e842ebd6009b0b95b7cf2880f67c`。哈希仅标识本次临时签名产物。
