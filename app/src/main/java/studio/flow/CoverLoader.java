@@ -48,7 +48,7 @@ final class CoverLoader {
     private static final Set<Song> LOCAL_IN_FLIGHT = ConcurrentHashMap.newKeySet();
     private static final LruCache<String,Long> FAILED=new LruCache<>(512);
     private static final LruCache<Song,Boolean> EMPTY=new LruCache<>(256);
-    private static final java.util.Map<Bitmap,Integer> COLORS=java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<Bitmap,PerceptualPalette.Swatch> COLORS=java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final java.util.concurrent.ThreadPoolExecutor POOL=new java.util.concurrent.ThreadPoolExecutor(
         3,3,30,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(42));
     private static boolean offer(Runnable job){
@@ -60,22 +60,23 @@ final class CoverLoader {
     }
     private static void fail(String key){FAILED.put(key,android.os.SystemClock.elapsedRealtime()+30000);}
     static void detach(Runnable owner){if(owner==listener)listener=null;}
-    static int tone(Song s){
-        Bitmap b=Files.art.get(s);Integer result=b==null?null:COLORS.get(b);
-        return result==null?0:result;
+    static PerceptualPalette.Swatch palette(Song song) {
+        if (song.art >= 0) return null;
+        Bitmap bitmap = Files.art.get(song);
+        return bitmap == null ? null : COLORS.get(bitmap);
     }
-    private static void sample(Bitmap b){
-        float[] hsv=new float[3];float best=-1;int color=0;
-        for(int x=1;x<10;x+=2)for(int y=1;y<10;y+=2){
-            int c=b.getPixel(b.getWidth()*x/10,b.getHeight()*y/10);
-            android.graphics.Color.colorToHSV(c,hsv);
-            float weight=hsv[1]*(1-Math.abs(.62f-hsv[2]));
-            if(weight>best){best=weight;color=c;}
-        }
-        android.graphics.Color.colorToHSV(color,hsv);
-        hsv[1]=Math.min(.64f,hsv[1]*.82f);hsv[2]=.47f;
-        COLORS.put(b,android.graphics.Color.HSVToColor(hsv));
+
+    // Decode workers only. Sample the same centre crop as the cover, never a full-size copy.
+    static void sample(Bitmap b) {
+        int grid = PerceptualPalette.GRID;
+        int side = Math.min(b.getWidth(), b.getHeight());
+        int left = (b.getWidth() - side) / 2, top = (b.getHeight() - side) / 2;
+        int[] pixels = new int[grid * grid];
+        for (int y = 0; y < grid; y++) for (int x = 0; x < grid; x++)
+            pixels[y * grid + x] = b.getPixel(left + (2*x+1)*side/(2*grid), top + (2*y+1)*side/(2*grid));
+        COLORS.put(b, PerceptualPalette.fromPixels(pixels));
     }
+
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static Context appCtx;
     private static volatile Runnable listener;
@@ -153,7 +154,7 @@ final class CoverLoader {
                     if (uri != null && uri.startsWith("content://")) {
                         Files.loadCover(ctx, s, uri);
                         Bitmap local=Files.art.get(s);
-                        if(local!=null)sample(local);else EMPTY.put(s,true);
+                        if(local==null)EMPTY.put(s,true);
                         scheduleNotify();
                     }else EMPTY.put(s,true);
                 } finally {

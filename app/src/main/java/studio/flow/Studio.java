@@ -107,8 +107,8 @@ final class Studio {
     String renderSheet = "";
     float coverBreath = -1f;
     float trackSlide = 0f;
-    int bgFrom = SKY[0], bgTo = SKY[0], glowFrom = GLOW[0], glowTo = GLOW[0];
-    boolean frosted,adaptiveTone;
+    final CoverLight light = new CoverLight();
+    boolean frosted;
     private boolean lens;
     float tabLift,playAmount=-1;
     void transport(float x,float y,float size){
@@ -140,7 +140,7 @@ final class Studio {
         return tab==Navigation.SEARCH&&keyboardHeight>0?h-keyboardHeight:h;
     }
     float contentBottom(){return Navigation.listEnd(mini,h,tab==Navigation.SEARCH?keyboardHeight:0);}
-    float bgMix = 1f, ambientPhase = 0f;
+    float ambientPhase = 0f;
     float toastAlpha = -1f;
     String pressedKey = "";
     float pressScale = 1f;
@@ -150,8 +150,7 @@ final class Studio {
     Studio(Library l) { lib = l; }
 
     int accent() {
-        int tone = (lib.deck.isEmpty() ? 0 : artIndex(lib.songs.get(lib.deck.get(wrapIndex(Math.round(resolvedDeckPos(lib.deck.size())), lib.deck.size())))));
-        return Spring.lerpColor(Theme.accentFor(accentMode,tone),Theme.accentFor(accentMode,artIndex(lib.now())),resolvedPlayer());
+        return accentMode == Theme.ACCENT_COVER ? light.accent : Theme.accentFor(accentMode, 0);
     }
 
     /** playerOpen == -1f 为静止哨兵；关闭时的微幅负值用于驱动底栏回弹缓冲。 */
@@ -245,21 +244,6 @@ final class Studio {
         for (int i = 0; i < 5; i++) g.fill(x + i * 4.6f, y - lengths[i] * .5f, 2.6f, lengths[i], 1.3f, col);
     }
 
-    private int palette(int[] colors,int tone,int from,int to) {
-        int n=lib.deck.size();
-        int target=adaptiveTone?to:colors[tone];
-        int playingColor=Spring.lerpColor(from,target,bgMix);
-        if(n==0)return playingColor;
-        float pos=resolvedDeckPos(n);
-        int base=(int)Math.floor(pos);
-        int a=artIndex(lib.songs.get(lib.deck.get(wrapIndex(base,n))));
-        int b=artIndex(lib.songs.get(lib.deck.get(wrapIndex(base+1,n))));
-        int homeColor=Spring.lerpColor(colors[a],colors[b],pos-base);
-        return Spring.lerpColor(homeColor,playingColor,resolvedPlayer());
-    }
-    int blendedSky(int tone){return palette(SKY,tone,bgFrom,bgTo);}
-    int blendedGlow(int tone){return palette(GLOW,tone,glowFrom,glowTo);}
-
     float fullCoverSize() {
         float available = nav + 60 - top;
         return Math.max(204, Math.min(w - 52, available - 386));
@@ -268,10 +252,9 @@ final class Studio {
     void draw(Brush brush, float width, float height, float head, float foot) {
         g = brush; w = width; h = height; top = head; upper = 0; lower = h; hits.clear();
         nav = Navigation.barTop(h,foot); mini = Navigation.miniTop(nav);
-        int n = lib.deck.size();
-        int tone = artIndex(lib.now());
-        int bgTop = tab == 0 ? blendedSky(tone) : tab==Navigation.SHELF?0xff111927:Theme.BG_VOID;
-        int bgGlow = blendedGlow(tone);
+        light.prepare(this);
+        int bgTop = tab == 0 ? light.sky : tab==Navigation.SHELF?0xff111927:Theme.BG_VOID;
+        int bgGlow = light.glow;
 
         surface=homeFx;
         g.dockBlur=homeFx.blur();g.panelBlur=sheetFx.blur();
@@ -282,11 +265,11 @@ final class Studio {
         float pOpen = Spring.clamp(pRaw, 0f, 1f);
         float closeRecoil = sound.reduceMotion?0:pRaw<0?Math.max(-.08f,pRaw):scene.landing.value;
         lens=!frosted&&w<=h&&pOpen<1&&g.beginDock(w,h,mini);
-        // Keep a painted base on the frame where the dock render node drops out.
+        // At full expansion the opaque player gradient paints the entire window.
         if(pOpen<1){
             g.gradient(0,0,w,h,0,Spring.lerpColor(Theme.BG_VOID,bgTop,.80f),Theme.BG_VOID);
             if(tab==0)g.glow(w*.24f,top+120,w*.92f,Spring.withAlpha(bgGlow,.20f));
-        }else if(w<=h)g.fill(0,0,w,h,0,blendedSky(tone));
+        }
 
         if (pOpen < 1 && w<=h) {
             float bgScale = 1f - Math.min(0.03f, pOpen * 0.03f);
@@ -343,7 +326,6 @@ final class Studio {
     private void drawMorphPlayer(float p) {
         hits.clear();
         Song s=lib.now();
-        int tone=artIndex(s);
         // The top rolls out first. The foot stays anchored a little longer.
         float rest=1-p, swell=sound.reduceMotion?0:4*p*rest*Math.min(1.48f,playerFx.shape());
         float x=14*rest*rest, y=mini*(rest-.105f*swell);
@@ -354,8 +336,8 @@ final class Studio {
         float opacity=ramp(0,.14f,p);
         g.save();
         if(p<1)g.clipPlayer(x,y,w-x,bottom,10*swell,crown,heel);
-        int sky=Spring.lerpColor(Theme.BG_VOID,blendedSky(tone),.90f);
-        int glow=blendedGlow(tone);
+        int sky=Spring.lerpColor(Theme.BG_VOID,light.sky,.90f);
+        int glow=light.glow;
         int tint=Spring.lerpColor(0xff252731,sky,p);
         g.gradient(x,y,width,height,0,Spring.withAlpha(tint,opacity),
             Spring.withAlpha(Spring.lerpColor(0xff181a22,Theme.BG_VOID,p),opacity));
@@ -364,7 +346,7 @@ final class Studio {
         float spread=.65f+.35f*playerFx.blur();
         g.glow(x+width*.22f+dx,y+height*.28f+dy,width*.90f*spread,Spring.withAlpha(glow,.39f*p));
         g.glow(x+width*.88f-dx,y+height*.57f-dy,width*.74f*spread,Spring.withAlpha(glow,.34f*p));
-        g.glow(x+width*.34f-dx,y+height*.87f,width*.61f,Spring.withAlpha(Theme.COVER_ACCENT[(tone+3)%4],.075f*p));
+        g.glow(x+width*.34f-dx,y+height*.87f,width*.61f,Spring.withAlpha(light.accent,.075f*p));
         float controls=ramp(.43f,.96f,p);
         if(controls>0){
             g.saveAlpha(x,y,width,height,controls);
@@ -393,7 +375,8 @@ final class Studio {
     }
     private void dockGlass(float y,float height,float radius){
         // Tint the two lenses only. Without blur, obscure sharp text behind our labels.
-        g.fill(14,y,w-28,height,radius,lens?0x600c1320:0xd9111723);
+        int tint = Spring.lerpColor(0xff0c1320, light.sky, lens ? .42f : .20f);
+        g.fill(14,y,w-28,height,radius,(tint & 0xffffff) | (lens ? 0x60000000 : 0xd9000000));
         glass(14,y,w-28,height,radius,Theme.SURFACE_GLASS_TOP,Theme.SURFACE_GLASS_BOT,true);
     }
     void dock(float foot, float miniAlpha, float closeRecoil) {
@@ -402,7 +385,7 @@ final class Studio {
         float y = mini + 30;
         if(miniAlpha>.04f){
             g.glow(w*.2f+resolvedTabPill()*21,mini+61,154,Spring.withAlpha(acc,.115f*miniAlpha));
-            g.glow(w*.92f,nav+20,129,Spring.withAlpha(blendedGlow(artIndex(s)),.13f*miniAlpha));
+            g.glow(w*.92f,nav+20,129,Spring.withAlpha(light.glow,.13f*miniAlpha));
         }
         if (miniAlpha > 0.02f) {
             float fullScale = 1f + closeRecoil * 0.42f;

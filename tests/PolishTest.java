@@ -30,7 +30,8 @@ final class PolishTest {
     }
     private static void playerFrames(){
         Studio u=new Studio(new Library());u.deckPos=2;u.spin=157;u.coverBreath=.91f;
-        u.adaptiveTone=true;u.bgTo=0xff3c2833;u.glowTo=0xff554488;
+        PerceptualPalette.Swatch sample = new PerceptualPalette.Swatch(0xff3c2833, Theme.SILVER, 0xff554488);
+        u.light.source=song->song==u.lib.now()?sample:null;
         for(int mode=0;mode<3;mode++){
             u.sound.vinyl=mode==1;
             u.lyricsOpen=mode==2;
@@ -81,8 +82,8 @@ final class PolishTest {
                 if(((c>>16)&255)+((c>>8)&255)+(c&255)>165)bright++;
             }
             check(bright>140,"artwork remains visible at "+progress);
-            int sky=u.blendedSky(0);u.player=!u.player;
-            check(sky==u.blendedSky(0),"same backdrop when reversing");
+            int sky=u.light.sky;u.player=!u.player;u.light.prepare(u);
+            check(sky==u.light.sky,"same backdrop when reversing");
         }
         String cover="https://p.qpic.cn/music/a?b=1&c=2";
         check(cover.equals(RemotePlaylist.qqImage("//p.qpic.cn/music/a?b=1&amp;c=2")),"QQ protocol relative");

@@ -7,9 +7,8 @@ final class WidePlayer {
     static void draw(Studio u){
         Brush g=u.g;Library.Song s=u.lib.now();
         float w=u.w,h=u.h,top=u.top,bottom=u.nav+65,split=w*.43f;
-        int tone=Studio.artIndex(s);
-        g.gradientDiag(0,0,w,h,0,AMBIENT[tone],BG_VOID);
-        g.glow(w*.4f,h*.42f,h*.88f,Spring.withAlpha(COVER_GLOW[tone],.35f));
+        g.gradientDiag(0,0,w,h,0,u.light.sky,BG_VOID);
+        g.glow(w*.4f,h*.42f,h*.88f,Spring.withAlpha(u.light.glow,.35f));
         float cx=split/2+10,cy=top+30;
         u.icon(DOWN,42,cy,20,2,TEXT_PRIMARY);u.hit(10,top,70,60,"back","收起");
         float visible=Spring.clamp(u.wideTools,0,1);
@@ -27,7 +26,7 @@ final class WidePlayer {
             g.restore();
         }
         float size=Math.min(split-48,bottom-top-146),y=top+59;
-        u.softShadow(cx-size/2,y,size,size,19,COVER_GLOW[tone],0.85f);
+        u.softShadow(cx-size/2,y,size,size,19,u.light.glow,0.85f);
         g.art(s.art,cx-size/2,y,size,size,19);
         g.edgeDiag(cx-size/2,y,size,size,19,.8f,0x60ffffff,0x0affffff);
         u.center(s.name,cx,y+size+27,22,true,TEXT_PRIMARY,split-48);

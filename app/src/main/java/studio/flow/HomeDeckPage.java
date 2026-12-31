@@ -105,7 +105,7 @@ final class HomeDeckPage {
         if (Math.abs(rot) > 0.02f) ui.g.rotate(rot, cx, cy);
 
         float shadowLift = .95f - .4f * influence * Spring.clamp((1 - ui.cardScale) * 32, 0, 1);
-        ui.softShadow(x, v, a, b, 22, Theme.COVER_GLOW[Studio.artIndex(s)], shadowLift);
+        ui.softShadow(x, v, a, b, 22, ui.light.shadow(s), shadowLift);
         ui.g.art(s.art, x, v, a, b, 22);
         if (backLevel > 0.01f) {
             ui.g.fill(x, v, a, b, 22, Spring.withAlpha(0xff000000, Math.min(0.32f, backLevel * 0.16f)));

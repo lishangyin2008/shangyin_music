@@ -29,7 +29,6 @@ final class FlowView extends View {
     String key;
     boolean seeking,touchDown,longPressFired,choreographerActive,insetsReady;
     long lastFrameNanos;
-    int lastPalette=-1;
     VelocityTracker velocity;
 
     private final Runnable longPressTask=new Runnable(){
@@ -59,7 +58,6 @@ final class FlowView extends View {
     private final Spring filterSpring=Spring.fromResponse(0f,0.29f,0.67f,0.002f);
     private final Spring coverSpring=Spring.fromResponse(0.93f,0.38f,0.85f,0.001f);
     private final Spring trackSlideSpring=Spring.fromResponse(0f,0.24f,0.88f,0.004f); // 切歌干脆归零
-    private final Spring bgSpring=Spring.fromResponse(1f,0.40f,1.0f,0.003f);
     private final Spring toastSpring=Spring.fromResponse(0f,0.24f,0.86f,0.004f);
     private final Spring pressSpring=Spring.fromResponse(1f,0.19f,0.58f,0.0015f); // 全按钮弹性回弹
     private long sampleAt;
@@ -68,7 +66,7 @@ final class FlowView extends View {
     private final Spring lyrics=Spring.fromResponse(0,.38f,.78f,.001f);
     private final Spring lyricFocus=Spring.fromResponse(0,.42f,.81f,.001f);
     private long lyricIdle;
-    private int lastColor,dragRow=-1;
+    private int dragRow=-1;
     private Library.Song lastSong;
     private final Spring knob=Spring.fromResponse(0,.21f,.82f,.001f);
     private final Spring overscrollSpring=Spring.fromResponse(0f,0.32f,0.88f,0.08f);
@@ -101,7 +99,7 @@ final class FlowView extends View {
         setClickable(true);
         setOnApplyWindowInsetsListener((v,ins)->{updateSafeArea();invalidate();return ins;});
         deckPosSpring.snap(ui.index);
-        syncPalette(true);
+        ui.light.source=CoverLoader::palette;
         pushToStudio();
     }
 
@@ -115,37 +113,12 @@ final class FlowView extends View {
         if(n>0)ui.index=wrapDeck(Math.round(deckPosSpring.target));
     }
 
-    private void syncPalette(boolean instant){
-        // The home deck is interpolated in Studio. Keep the player's palette
-        // bound to its track even if the destination changes mid-gesture.
-        int p=Studio.artIndex(ui.lib.now());
-        int tone=CoverLoader.tone(ui.lib.now());
-        if(p==lastPalette&&tone==lastColor&&!instant)return;
-        lastColor=tone;ui.adaptiveTone=tone!=0;
-        int sky=tone==0?Studio.SKY[p]:Spring.lerpColor(0xff0b0b10,tone,.42f);
-        int glow=tone==0?Studio.GLOW[p]:tone;
-        if(lastPalette<0||instant){
-            ui.bgFrom=ui.bgTo=sky;
-            ui.glowFrom=ui.glowTo=glow;
-            bgSpring.snap(1f);
-        }else{
-            ui.bgFrom=Spring.lerpColor(ui.bgFrom,ui.bgTo,ui.bgMix);
-            ui.glowFrom=Spring.lerpColor(ui.glowFrom,ui.glowTo,ui.bgMix);
-            ui.bgTo=sky;
-            ui.glowTo=glow;
-            bgSpring.snap(0f);
-            bgSpring.setTarget(1f);
-        }
-        lastPalette=p;
-    }
-
     /** 触发切歌横向丝滑齿轮入场动画（dir = +1 下一首从右咔哒落位，-1 上一首从左咔哒落位）。 */
     void animateTrackSwitch(int dir){
         trackSlideSpring.setResponse(0.24f,0.88f);
         trackSlideSpring.snap(dir>0?0.62f:-0.62f);
         trackSlideSpring.setTarget(0f);
         trackSlideSpring.velocity=dir>0?-2.2f:2.2f;
-        syncPalette(false);
         ensureAnimating();
     }
 
@@ -196,7 +169,6 @@ final class FlowView extends View {
             if(diff<-n/2)diff+=n;
             deckPosSpring.setTarget(cur+diff);
         }
-        syncPalette(false);
         ensureAnimating();
     }
 
@@ -236,7 +208,7 @@ final class FlowView extends View {
         if(ui.sound.reduceMotion){
             if(!touchDown){
                 for(Spring a:new Spring[]{lyrics,lyricFocus,knob,deckPosSpring,cardScaleSpring,cardTiltSpring,playerSpring,sheetSpring,
-                    transport,tabLift,tabSpring,filterSpring,coverSpring,trackSlideSpring,bgSpring,toastSpring,pressSpring,overscrollSpring})a.snap(a.target);
+                    transport,tabLift,tabSpring,filterSpring,coverSpring,trackSlideSpring,toastSpring,pressSpring,overscrollSpring})a.snap(a.target);
             }
         }
         if("records".equals(ui.sheet)||ui.tab==Navigation.SHELF){
@@ -289,7 +261,7 @@ final class FlowView extends View {
         if(gesture!=TAB_DRAG)active|=tabSpring.step(dt,ui.homeFx);
         active|=filterSpring.step(dt,ui.homeFx);
         active|=coverSpring.step(dt,ui.playerFx);
-        active|=bgSpring.step(dt,ui.homeFx);
+        active|=ui.light.step(dt,ui);
         active|=toastSpring.step(dt,ui.sheetFx);
         active|=pressSpring.step(dt);
         if(!touchDown&&pressSpring.settled()&&!ui.pressedKey.isEmpty()){
@@ -322,7 +294,6 @@ final class FlowView extends View {
         ui.filterPill=filterSpring.value;
         ui.coverBreath=coverSpring.value;
         ui.trackSlide=trackSlideSpring.value;
-        ui.bgMix=bgSpring.value;
         ui.toastAlpha=toastSpring.value;
         ui.pressScale=pressSpring.value;
         ui.overscrollY=overscrollSpring.value;
@@ -435,6 +406,8 @@ final class FlowView extends View {
         }
         ui.draw(brush,getWidth()/scale,getHeight()/scale,head/scale,foot/scale);
         cv.restore();brush.cv=null;
+        if(ui.light.moving() || brush.artChanged)ensureAnimating();
+        brush.artChanged=false;
     }
 
     float clamp(float f,float max){return Math.max(0,Math.min(f,max));}

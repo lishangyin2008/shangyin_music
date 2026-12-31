@@ -21,38 +21,75 @@ final class PerceptualPalette {
     private PerceptualPalette() {}
 
     /** 从一组采样 ARGB 像素计算受限深色主题配色（自动过滤极端黑/白/灰像素）。 */
+    static final Swatch NEUTRAL = new Swatch(0xff202a3a, Theme.SILVER, 0xff495974);
+    static final int GRID = 9;
+
     static Swatch fromPixels(int[] argb) {
-        if (argb == null || argb.length == 0) {
-            return new Swatch(Theme.AMBIENT[0], Theme.COVER_ACCENT[0], Theme.COVER_GLOW[0]);
-        }
-        double sinSum = 0, cosSum = 0, satSum = 0, wSum = 0;
+        if (argb == null || argb.length == 0) return NEUTRAL;
+        // Cluster neighbouring hues, including both sides of 0°. Give area
+        // more influence than saturation so a small logo cannot tint a record.
+        float[] weight = new float[12], hueSum = new float[12], saturation = new float[12];
+        float[] hsl = new float[3];
+        int visible = 0;
         for (int c : argb) {
-            int a = (c >>> 24) & 255;
-            if (a < 128) continue;
-            float[] hsl = rgbToHsl(c);
-            // 抑制极暗/极亮/低饱和像素，优先保留主色相
-            float chromaWeight = hsl[1] * (1f - Math.abs(hsl[2] * 2f - 1f));
-            if (chromaWeight < 0.04f) continue;
-            double rad = hsl[0] * Math.PI / 180.0;
-            sinSum += Math.sin(rad) * chromaWeight;
-            cosSum += Math.cos(rad) * chromaWeight;
-            satSum += hsl[1] * chromaWeight;
-            wSum += chromaWeight;
+            if ((c >>> 24) < 128) continue;
+            visible++;
+            rgbToHsl(c, hsl);
+            float chroma = hsl[1] * (1 - Math.abs(hsl[2] * 2 - 1));
+            if (chroma < .065f) continue;
+            float amount = Math.min(1, chroma * 3);
+            int bin = Math.round(hsl[0] / 30) % 12;
+            float delta = hsl[0] - bin * 30;
+            if (delta > 180) delta -= 360;
+            weight[bin] += amount;
+            hueSum[bin] += delta * amount;
+            saturation[bin] += hsl[1] * amount;
         }
-        if (wSum < 0.01) {
-            return new Swatch(Theme.AMBIENT[3], Theme.SILVER, Theme.COVER_GLOW[3]);
+        float best = 0, hue = 0, sat = 0;
+        for (int i = 0; i < 12; i++) {
+            int left = (i + 11) % 12, right = (i + 1) % 12;
+            float sum = weight[i] + .6f * (weight[left] + weight[right]);
+            if (sum <= best) continue;
+            best = sum;
+            hue = i * 30 + (hueSum[i] + .6f * (hueSum[left] + hueSum[right]
+                + 30 * (weight[right] - weight[left]))) / sum;
+            sat = (saturation[i] + .6f * (saturation[left] + saturation[right])) / sum;
         }
-        float hue = (float) Math.toDegrees(Math.atan2(sinSum, cosSum));
-        if (hue < 0) hue += 360f;
-        float avgSat = (float) Math.max(0.18, Math.min(0.68, satSum / wSum));
-        // 深色环境底：低明度 + 克制饱和度；高对比强调色：高明度保证 AA 对比
-        int ambient = hslToRgb(hue, Math.min(0.46f, avgSat * 0.78f), 0.21f);
-        int glow = hslToRgb(hue, Math.min(0.48f, avgSat * 0.72f), 0.42f);
-        int accent = hslToRgb(hue, Math.min(0.62f, avgSat + 0.10f), 0.80f);
+        if (best == 0 || best < visible * .06f) return NEUTRAL;
+        hue = (hue + 360) % 360;
+        sat = Spring.clamp(sat, .20f, .65f);
+        // Keep a blue-black floor and cap green/yellow as well as red/blue.
+        int ambient = capped(hue, sat * .87f, .235f, .044);
+        int glow = capped(hue, sat * .93f, .405f, .115);
+        int accent = hslToRgb(hue, Math.min(.60f, sat + .08f), .82f);
         return new Swatch(ambient, accent, glow);
     }
 
+    private static int capped(float hue, float sat, float light, double limit) {
+        int c;
+        do {
+            c = Spring.lerpColor(0xff101824, hslToRgb(hue, sat, light), .86f);
+            light -= .01f;
+        } while (luminance(c) > limit && light > .05f);
+        return c;
+    }
+
+    private static double linear(int value) {
+        double v = (value & 255) / 255.0;
+        return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4);
+    }
+
+    static double luminance(int c) {
+        return .2126 * linear(c >> 16) + .7152 * linear(c >> 8) + .0722 * linear(c);
+    }
+
     static float[] rgbToHsl(int argb) {
+        float[] result = new float[3];
+        rgbToHsl(argb, result);
+        return result;
+    }
+
+    private static void rgbToHsl(int argb, float[] result) {
         float r = ((argb >>> 16) & 255) / 255f;
         float g = ((argb >>> 8) & 255) / 255f;
         float b = (argb & 255) / 255f;
@@ -69,7 +106,7 @@ final class PerceptualPalette {
             h *= 60f;
             if (h < 0) h += 360f;
         }
-        return new float[]{h, s, l};
+        result[0] = h; result[1] = s; result[2] = l;
     }
 
     static int hslToRgb(float h, float s, float l) {

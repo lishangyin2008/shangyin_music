@@ -52,7 +52,7 @@ final class PlayerScene {
         radius=Spring.lerp(Math.min(w/2,radius),w/2,vinyl);
         u.g.saveAlpha(0,y-40,u.w,h+90,alpha);
         u.g.rotate(-3.4f*stretch,cx,cy);
-        u.softShadow(x,y,w,h,radius,Theme.COVER_GLOW[Studio.artIndex(s)],p*(1-mix*.55f));
+        u.softShadow(x,y,w,h,radius,u.light.glow,p*(1-mix*.55f));
         if(vinyl>0){
             u.g.fill(x,y,w,h,radius,0xff121319);
             float margin=.18f*w*vinyl;

@@ -45,7 +45,7 @@ final class Files {
             BitmapFactory.decodeByteArray(raw,0,raw.length,op);
             op.inJustDecodeBounds=false;op.inSampleSize=1;
             while(Math.max(op.outWidth,op.outHeight)/op.inSampleSize>800)op.inSampleSize*=2;
-            Bitmap b=BitmapFactory.decodeByteArray(raw,0,raw.length,op);if(b!=null)art.put(song,b);
+            Bitmap b=BitmapFactory.decodeByteArray(raw,0,raw.length,op);if(b!=null){CoverLoader.sample(b);art.put(song,b);}
         }catch(RuntimeException ignored){}
     }
     static void loadCover(Context context,Song song,String uri){

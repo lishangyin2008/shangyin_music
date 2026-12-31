@@ -8,6 +8,7 @@ import java.io.*;
 
 final class AndroidBrush extends Brush {
     Canvas cv;
+    boolean artChanged;
     private Dock31 dock;
     @Override boolean beginDock(float w,float h,float mini){
         if(dockBlur<=0||android.os.Build.VERSION.SDK_INT<31||!cv.isHardwareAccelerated()||mini<12)return false;
@@ -137,10 +138,32 @@ final class AndroidBrush extends Brush {
     private final int[] colorA=new int[128],colorB=new int[128];
     private final RadialGradient[] halos=new RadialGradient[24];
     private final int[] colors=new int[24];
+    private final int[] rampAge=new int[ramps.length], haloAge=new int[halos.length];
+    private int use;
+    // Several translucent rims have the same low hash bits. Keep hot neighbours
+    // instead of evicting the same two gradients on every frame.
+    private int rampSlot(int a,int b){
+        int key=a*31+b, first=(key^(key>>>16))&127, oldest=first;
+        for(int n=0;n<4;n++){
+            int i=(first+n)&127;
+            if(ramps[i]==null || (colorA[i]==a && colorB[i]==b))return i;
+            if(rampAge[i]<rampAge[oldest])oldest=i;
+        }
+        return oldest;
+    }
+    private int haloSlot(int c){
+        int first=((c^(c>>>16))&0x7fffffff)%halos.length, oldest=first;
+        for(int n=0;n<4;n++){
+            int i=(first+n)%halos.length;
+            if(halos[i]==null || colors[i]==c)return i;
+            if(haloAge[i]<haloAge[oldest])oldest=i;
+        }
+        return oldest;
+    }
     private final Matrix transform=new Matrix();
     private final float[] coords={0,0,0,0,0,0,0,0,1};
     private LinearGradient ramp(float x,float y,float dx,float dy,int a,int b){
-        int key=(a*31+b);int i=(key^(key>>>16))&127;
+        int i=rampSlot(a,b);rampAge[i]=++use;
         if(ramps[i]==null||colorA[i]!=a||colorB[i]!=b){
             ramps[i]=new LinearGradient(0,0,1,0,a,b,Shader.TileMode.CLAMP);colorA[i]=a;colorB[i]=b;
         }
@@ -149,7 +172,7 @@ final class AndroidBrush extends Brush {
         return ramps[i];
     }
     private RadialGradient halo(float x,float y,float radius,int c){
-        int i=((c^(c>>>16))&0x7fffffff)%halos.length;
+        int i=haloSlot(c);haloAge[i]=++use;
         if(halos[i]==null||colors[i]!=c){
             halos[i]=new RadialGradient(0,0,1,c,c&0xffffff,Shader.TileMode.CLAMP);colors[i]=c;
         }
@@ -258,7 +281,7 @@ final class AndroidBrush extends Brush {
             boolean large=Math.max(w,h)>=160f;
             if((b==null||large&&b.getWidth()<350&&song.files.isEmpty())&&!song.coverUrl.isEmpty()){
                 Bitmap better=CoverLoader.peekOrLoad(song.coverUrl,large);
-                if(better!=null&&better!=b){b=better;Files.art.put(song,b);}
+                if(better!=null&&better!=b){b=better;Files.art.put(song,b);if(large||song==lib.now())artChanged=true;}
             }
             if(b==null){
                 CoverLoader.requestSongCover(song);

@@ -279,7 +279,7 @@ public final class FlowTest {
             for(float p:new float[]{-0.97f,-0.4f,0.0f,0.35f,0.5f,0.78f,0.96f,0.99f,1.0f,1.4f,1.97f,3.85f,3.96f,4.0f}){
                 s.deckPos=p;
                 s.draw(brush,412,892,26,14);
-                int blended=s.blendedSky(0);
+                int blended=s.light.sky;
                 if(p==0.0f)sky0=blended;
                 if(p==0.5f)skyMid=blended;
                 if(p==1.0f)sky1=blended;
