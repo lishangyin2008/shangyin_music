@@ -1,5 +1,10 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-31 · 0.14.7 / 36 原证书签发候选
+
+- 基于已通过三项 CI 的候选 ef97cab，原证书签发、包名和版本、对齐、APK 所有非签名条目与已经验收的未签名构建完全一致；SHA-256 48dd7496aad3466d755a092424310fbe6457128e189747e9eaccae47fc756ff1，8,947,016 字节。旧 0.14.6 的摘要也已核实。
+- README 与 APK 同步，本提交待三项 CI 验证，尤其实际 35→36 覆盖升级、数据保留和第二首播放；通过才合入 main，不提前宣称已正式发布。
+
 ## 2026-12-31 · 0.14.7 / 36 固定随机队列验收 · 停在候选
 
 - 分支 `feat/android-0147-fixed-shuffle`，候选源码 [b610089f89cf102d0a5ab8ab1c122c4c07c1bd8e](https://github.com/lishangyin2008/shangyin_music/commit/b610089f89cf102d0a5ab8ab1c122c4c07c1bd8e)。[三项 CI](https://github.com/lishangyin2008/shangyin_music/actions/runs/52927436248) 最终均成功。本条只更新交接。未改 main、正式下载、账号授权和 PC。

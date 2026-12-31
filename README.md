@@ -1,13 +1,18 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.14.6.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.14.6.apk)
+## [下载安卓安装包 · Flow-0.14.7.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.14.7.apk)
 
-Android 9 及以上　·　8.5 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.14.6.apk)
-<!-- SHA-256 a92b65ff47417d2d621c393724aa8909a9578e190fe09372629b7f07bdcf88cd -->
+Android 9 及以上　·　8.5 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.14.7.apk)
+<!-- SHA-256 48dd7496aad3466d755a092424310fbe6457128e189747e9eaccae47fc756ff1 -->
 <!-- flow-apk:end -->
 
-**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0、0.13.1、0.14.3 或 0.14.5 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 35`）。
+**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0、0.13.1、0.14.3、0.14.5 或 0.14.6 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 36`）。
+
+### 0.14.7 · 固定随机播放队列
+
+- 随机顺序一次生成，上一首、下一首、循环、手选和重启沿同一排列；添加或删除曲目保留原有相对顺序。
+- 失败起播保留游标；Android 9/15 随机队列回归通过，真机耳机和锁屏待验证。
 
 ### 0.14.6 · 架构维护与本地一起听
 
