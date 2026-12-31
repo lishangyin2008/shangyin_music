@@ -183,6 +183,9 @@ public final class DockProbe extends Instrumentation {
             });
         }
         result.putString("settled_"+name,Integer.toHexString(sky)+"/"+Integer.toHexString(glow));
+        captureWindow(name);
+    }
+    private void captureWindow(String name)throws Exception{
         // Allow SurfaceFlinger to present the verified frame before screencap.
         SystemClock.sleep(200);
         String file="/data/local/tmp/light-"+name+".png";
@@ -250,18 +253,42 @@ public final class DockProbe extends Instrumentation {
         java.lang.reflect.Method parse=Class.forName("studio.flow.Lyrics").getDeclaredMethod("parse",String.class);
         parse.setAccessible(true);
         Object demo=parse.invoke(null,"[00:00.00]当前行 · 文字对比测试\n[00:10.00]第二行 · 近景\n[00:16.00]第三行 · 中景\n[00:22.00]第四行 · 远景\n[00:30.00]第五行 · 结束");
-        ui(()->{field(studio,"lyricsSheet").set(studio,demo);return true;});
+        // FlowView rebinds from the service on every draw. Only modify this
+        // disposable service, never persist lyrics or contact a provider.
+        ui(()->{
+            Object media=get(activity,"media");
+            field(media,"activeLyrics").set(media,demo);
+            field(media,"guide").setBoolean(media,false);
+            return true;
+        });
         toggleLyrics(true);
+        await("synthetic lyric sheet",()->get(studio,"lyricsSheet")==demo && !(boolean)get(studio,"guide"));
         capture("lyrics",covers[0],result);
         for(int i=1;i<=3;i++){
             Bitmap b=covers[i];
             ui(()->{art.put(((List<?>)get(lib,"songs")).get(idx),b);sync.invoke(canvas);return true;});
             capture("cover"+i,b,result);
         }
+        int[] patches=new int[400*400];
+        for(int y=0;y<400;y++)for(int x=0;x<400;x++)
+            patches[y*400+x]=x+0.42*y<192?0xffe17849:y-.28*x<118?0xff5941cc:
+                x+.48*y<414?0xff157d9d:0xffd24372;
+        Bitmap collage=Bitmap.createBitmap(patches,400,400,Bitmap.Config.ARGB_8888);
+        sample.invoke(null,collage);
+        Object song=ui(()->((List<?>)get(lib,"songs")).get(idx));
+        ui(()->{art.put(song,collage);sync.invoke(canvas);return true;});
+        capture("patches",collage,result);
+        ui(()->{art.remove(song);sync.invoke(canvas);return true;});
+        Object mist=get(get(canvas,"brush"),"mist"),fade=get(mist,"fade");
+        java.lang.reflect.Method active=fade.getClass().getDeclaredMethod("moving");
+        active.setAccessible(true);
+        await("missing cover fade",()->get(mist,"wanted")==null&&!(boolean)active.invoke(fade));
+        captureWindow("missing");
+        result.putString("lyrics","active synthetic sheet, spatial patches and missing art passed");
         toggleLyrics(false);
         sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
         await("return to dock",()->!(boolean)get(studio,"player")&&(float)get(studio,"playerOpen")<.005f);
-        result.putString("light","four synthetic covers, tap mini, return");
+        result.putString("light","five synthetic covers, tap mini, lyrics, return");
     }
     @Override public void onStart(){
         Bundle out=new Bundle();

@@ -9,11 +9,20 @@ baseline=downloads/Flow-0.14.6.apk
 verify=(python3 tools/verify-0146.py --candidate "$baseline")
 candidate=""
 published=false
-if [[ $# == 2 && "$1" == --upgrade-0147 && -n "$2" ]]; then
+release=""
+if [[ $# == 2 && "$1" == --upgrade-0160 && -n "$2" ]]; then
+    release=$(realpath -m "$2")
+    candidate=downloads/Flow-0.14.7.apk
+    published=true
+elif [[ $# == 2 && "$1" == --upgrade-0147 && -n "$2" ]]; then
     candidate=$(realpath -m "$2")
 elif [[ $# != 0 ]]; then
-    echo "usage: bash tools/smoke-api28.sh [--upgrade-0147 signed.apk]" >&2
+    echo "usage: bash tools/smoke-api28.sh [--upgrade-0147 signed.apk | --upgrade-0160 signed.apk]" >&2
     exit 2
+elif [[ "$version" == 0.16.0 ]]; then
+    release=downloads/Flow-0.16.0.apk
+    candidate=downloads/Flow-0.14.7.apk
+    published=true
 elif [[ "$version" == 0.14.7 ]]; then
     candidate=downloads/Flow-0.14.7.apk
     published=true
@@ -35,6 +44,12 @@ if [[ -n "$candidate" ]]; then
         comparison=(--against "$unsigned")
     fi
     "${verify[@]}" --successor "$candidate" "${comparison[@]}"
+fi
+if [[ -n "$release" ]]; then
+    # Reject the old release, previews and missing signatures before any install.
+    python3 tools/prepare-0147.py --rc-0160 --unsigned
+    rc=(--successor "$candidate" --release-0160 "$release" --against out/Flow-0.16.0-unsigned.apk)
+    "${verify[@]}" "${rc[@]}"
 fi
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 28
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
@@ -76,6 +91,9 @@ if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == "feat/android-016-cover-light" ]] ||
         sha256sum out/android/preview-unsigned.apk >out/api28/preview.sha256
         bash tools/build.sh --preview-unsigned
         sha256sum -c out/api28/preview.sha256
+        python3 tools/prepare-0147.py --rc-0160 --unsigned
+        cp out/Flow-0.16.0-unsigned.apk out/api28/
+        bash tools/test-0160-gate.sh
     fi
     if [[ "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" ]]; then
         bash tools/test-0147-gate.sh
@@ -188,6 +206,31 @@ if [[ -n "$candidate" ]]; then
 else
     echo "SKIP 0.14.6 -> 0.14.7: no signed 0.14.7 supplied."
 fi
+if [[ -n "$release" ]]; then
+    # Force a write on 36, then install exactly the verified 37 without clearing data.
+    adb shell input tap 282 733
+    sleep 3
+    capture v0147Off
+    adb shell input tap 282 733
+    sleep 3
+    adb shell am force-stop "$pkg"
+    launch
+    capture v0147Seed
+    java -Djava.awt.headless=true tools/CheckFavorite.java out/api28 --seed-0147
+    adb shell am force-stop "$pkg"
+    adb install -r "$release"
+    test "$before" = "$(identity)"
+    "${verify[@]}" "${rc[@]}" --installed
+    launch
+    capture v0160
+    adb shell am force-stop "$pkg"
+    launch
+    test "$before" = "$(identity)"
+    capture v0160Restart
+    java -Djava.awt.headless=true tools/CheckFavorite.java out/api28 --after-0160
+elif [[ "${GITHUB_REF_NAME:-}" == feat/android-016-cover-light ]]; then
+    echo "SKIP 36 -> 37: no signed 0.16.0 supplied. Preview is isolated."
+fi
 capture upgraded
 java -Djava.awt.headless=true tools/CheckFavorite.java out/api28
 adb shell input tap 180 245
@@ -240,7 +283,9 @@ capture calendar
 adb shell pidof "$pkg"
 adb logcat -b crash -d >out/api28/crash.txt
 if grep -F "$pkg" out/api28/crash.txt; then exit 1; fi
-if [[ -n "$candidate" ]]; then
+if [[ -n "$release" ]]; then
+    echo "PASS signed 0.14.7 / 36 -> 0.16.0 / 37, same identity, favorite after restart and second track playing"
+elif [[ -n "$candidate" ]]; then
     echo "PASS signed 0.14.6 / 35 -> 0.14.7 / 36, same identity, favorite after restart and second track playing"
 else
     echo "PASS historical chain through 0.14.6 / 35 only, stable identity, favorite and playback"

@@ -82,7 +82,7 @@ elif [[ "$testClass" == DockProbe ]]; then
     run_probe dock dock
     adb shell am force-stop "$preview_package"
     run_probe light cover-light
-    for name in home player lyrics cover1 cover2 cover3; do
+    for name in home player lyrics cover1 cover2 cover3 patches missing; do
         adb pull "/data/local/tmp/light-$name.png" "$output/light-$name.png"
         test -s "$output/light-$name.png"
     done

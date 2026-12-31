@@ -16,6 +16,10 @@ if [[ "${GITHUB_REF_NAME:-}" == "feat/android-016-cover-light" || "${GITHUB_REF_
 fi
 bash tools/check-apk.sh "$apk"
 mkdir -p out/glass
+if [[ "${GITHUB_REF_NAME:-}" == feat/android-016-cover-light ]]; then
+    bash tools/rebuild-0160.sh
+    sha256sum out/Flow-0.16.0-unsigned.apk >out/glass/rc0160.sha256
+fi
 adb shell wm size 824x1784
 adb shell wm density 320
 adb shell input keyevent 82

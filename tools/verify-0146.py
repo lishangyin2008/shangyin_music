@@ -1,4 +1,4 @@
-"""Gate the 0.14.6 -> 0.14.7 emulator test. Verification never installs or signs an APK."""
+"""Gate the signed 0.14.6 -> 0.14.7 -> 0.16.0 emulator test. Verification never installs or signs an APK."""
 import argparse
 import hashlib
 import os
@@ -69,11 +69,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, help="original-signed 0.14.6 APK")
     parser.add_argument("--successor", type=Path, help="original-signed 0.14.7 APK")
+    parser.add_argument("--release-0160", type=Path, help="signed successor to the pinned 0.14.7 release")
     parser.add_argument("--installed", action="store_true", help="also compare the API 28 emulator's base APK")
     comparison = parser.add_mutually_exclusive_group()
     comparison.add_argument("--published-0147", action="store_true", help="require the published signed 0.14.7 file")
     comparison.add_argument("--against", type=Path, help="compare signed payload with the freshly built unsigned APK")
     args = parser.parse_args()
+    if args.release_0160:
+        require(args.candidate and args.successor and args.against,
+                "0.16.0 needs both previous releases and a freshly built unsigned APK")
     require(not args.published_0147 or args.successor, "Published 0.14.7 APK required")
     require(args.candidate or not (args.against or args.successor), "0.14.6 baseline required")
     digest = inspect(PRIOR, "0.14.5", 34)
@@ -89,9 +93,17 @@ def main():
             name, code = "0.14.7", 36
             target = args.successor
             digest = inspect(target.resolve(), name, code)
-            if args.published_0147:
+            if args.published_0147 or args.release_0160:
                 require(digest == "48dd7496aad3466d755a092424310fbe6457128e189747e9eaccae47fc756ff1",
                         "0.14.7 release bytes changed")
+        if args.release_0160:
+            name, code = "0.16.0", 37
+            target = args.release_0160
+            digest = inspect(target.resolve(), name, code)
+            require(not target.samefile(args.against), "Expected an independent unsigned build")
+            bt = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"
+            require(subprocess.run([bt / "apksigner", "verify", args.against],
+                                   capture_output=True).returncode != 0, "Comparison APK must be unsigned")
         if args.against:
             require(payload(target) == payload(args.against), "Signed payload differs from current source build")
             print("PASS signed candidate matches all unsigned build entries")

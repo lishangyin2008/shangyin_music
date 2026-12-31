@@ -86,10 +86,16 @@ def build():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rc-0160", action="store_true", help="prepare 0.16.0 from the 0.14.7 baseline")
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--unsigned", action="store_true", help="build in an isolated temporary tree, no signing")
     modes.add_argument("--stage-release", action="store_true", help="update three source version fields in this checkout")
     args = parser.parse_args()
+    if args.rc_0160:
+        VERSION, CODE = "0.16.0", 37
+        # The existing 0.14.7 stamp is the only acceptable input version.
+        STAMPS = {name: [(prior, prior.replace("0.14.7", VERSION).replace("36", str(CODE)))
+                         for _, prior in edits] for name, edits in STAMPS.items()}
     if args.stage_release:
         stamp(ROOT)
         print("Staged version fields only. No APK, signature, Git index or download changed.")

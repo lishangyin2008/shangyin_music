@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2027-01-01 · 0.16.0 / 37 · 正式候选与升级验收入口
+
+- [6cdc126 三项通过](https://github.com/lishangyin2008/shangyin_music/actions/runs/53002566768)。实点迷你栏，从首次变化到全开，Android 9 / 15 各 12 次绘制，用时 899 / 3257 ms。动画步长上限 25 ms，低帧率下会拉长。289 ms 是默认参数，未证实真机加快 15%。Android 15 三次开合含提前返回，25 个采样窗口未全黑。原截图显示内置导览，本步改在隔离播放服务注入合成测试文字，并检查真实歌词、四色拼贴与无图。
+- 运行 `bash tools/rebuild-0160.sh` 从工作区及 git archive 独立构建相同版本。Android 9 产物 api28-check 含正式未签名 APK，Android 15 比较 archive 并保留摘要。隔离版本字段已在本地重复验证，待候选 CI。
+- 签发方仅对核验过的未签名产物使用原证书。空白 Android 9 模拟器执行 `bash tools/smoke-api28.sh --upgrade-0160 /绝对路径/已签名.apk`，安装前校验原证书、包名、版本和当前源码非签名载荷，写入 36 收藏，再核验安装字节、身份、37 重启收藏和第二首播放。无签名时只测历史正式版到 36，不能当作 37 升级通过。通过后再在独立正式工作区运行 `python3 tools/prepare-0147.py --rc-0160 --stage-release`，已验证正式包放到 out/android/Flow.apk 后执行 `FLOW_KEY_ALIAS=release python3 tools/readme_apk.py --update` 同步 README 和 downloads。本分支不动正式下载。
+
 ## 2027-01-01 · 0.16.0-dev2 · 玻璃和开合动效
 
 - 71a6868 的隔离包成功构建安装，探针仅允许数字后缀，已修正为 studio.flow.music.preview0162 并复查原包名约束，未放宽防护。

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Compare the working candidate with a second build using only committed files.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source tools/emulator-jdk.sh
+sha=$(git rev-parse --verify HEAD)
+apk=out/Flow-0.16.0-unsigned.apk
+python3 tools/prepare-0147.py --rc-0160 --unsigned
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+git archive "$sha" app/src/main app/libs app/build.gradle tools/build.sh tools/prepare-0147.py | tar -x -C "$work"
+(
+    cd "$work"
+    python3 tools/prepare-0147.py --rc-0160 --unsigned
+)
+cmp "$apk" "$work/$apk"
+echo "PASS clean archive $sha matches working candidate"
+sha256sum "$apk"

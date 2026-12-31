@@ -71,6 +71,16 @@ block = (
     f"<!-- SHA-256 {digest} -->\n"
 )
 if args.update:
+    if version == "0.16.0" and "### 0.16.0 ·" not in after:
+        after = after.replace("0.14.5 或 0.14.6 同签名", "0.14.5、0.14.6 或 0.14.7 同签名", 1)
+        after = after.replace("`versionCode 36`", "`versionCode 37`", 1)
+        after = after.replace("### 0.14.7 ·", """### 0.16.0 · 封面柔焦与播放器动效
+
+- 播放器和歌词背景保留封面的色块分布，切歌时柔和过渡。减少动效开启时直接切换。
+- 迷你栏与导航玻璃更通透，默认展开时长由 340 毫秒调至 289 毫秒，收起后轻微回弹。
+- 保留银白控件、固定随机队列与本地一起听，包含分段缓存与预读修复。
+
+### 0.14.7 ·""", 1)
     Path("README.md").write_text(before + start + block + end + after, encoding="utf-8")
 elif block != old:
     raise SystemExit("README 下载链接、版本或校验值不符，请核对发布包和暂存区")
