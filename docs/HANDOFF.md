@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-31 · 0.15 播放稳定性第一步 · 延迟开段后放弃过期预读
+
+- 从正式 a7f6d63 建 `feat/android-015-playback-cache`。审查 Handoff 预加载、SegmentSource 调度、AudioWindow 读窗和 SegmentCache 后，只改读窗。原先发起新分段时检查了需求，连接返回后直接读正文。现仅在新连接返回后补查取消、原有时限及预读距离，再沿现有异常路径关流。缓存命中、正常两块预读、前台重试及播放引擎均沿用。
+- 合成对照用闩锁卡住第二段打开，期间前台跳到内存中第 8 块或取消作用域。旧版两者都额外读 65,536 字节，修复后均为 0，关流一次，后续前台读逐字节一致。正常预读均 131,072 字节，三组重试均 0。只计应用读取的响应正文，不代表网络实际节流或首声耗时。未解决已阻塞在 read 内的等待，未推断真机自动切歌原因。
+- JDK 21 下 `bash tools/render.sh --test-only` 全过，主断言 1,471，分段 623 项另复跑三次，指标解析 4 项通过。SDK 35、Build Tools 35.0.0，`bash tools/build.sh && bash tools/check-apk.sh` 构建独立预览 `studio.flow.music.preview015`、0.15.0-dev1 / 37，仅供测试。模拟器结果待回读。历史升级以已发布 36 整包哈希、原签名和安装字节验收，显式候选仍须比对当次源码重建内容。未签发新版。
+
 ## 2026-12-31 · 0.14.7 / 36 已正式发布
 
 - 原证书签发的 [a7f6d63](https://github.com/lishangyin2008/shangyin_music/commit/a7f6d63df26dbd0add5421a39d94e6c60c13b221) 已快进至 main。包名 studio.flow.music，固定随机队列已交付。README 与 downloads/Flow-0.14.7.apk 回读一致，8,947,016 字节，SHA-256 为 `48dd7496aad3466d755a092424310fbe6457128e189747e9eaccae47fc756ff1`。

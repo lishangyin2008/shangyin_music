@@ -8,7 +8,7 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=studio.flow.music
 version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
 apk="downloads/Flow-$version.apk"
-if [[ "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" || "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" || "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" || "${GITHUB_REF_NAME:-}" == "feat/v0143-profile-preview" || "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
+if [[ "${GITHUB_REF_NAME:-}" == "feat/android-015-playback-cache" || "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" || "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" || "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" || "${GITHUB_REF_NAME:-}" == "feat/v0143-profile-preview" || "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
     source tools/preview-version.sh
     pkg=$preview_package
     bash tools/build.sh
@@ -86,7 +86,7 @@ capture held
 adb shell 'input motionevent MOVE 188 1640; input motionevent UP 142 1640'
 capture released
 java -Djava.awt.headless=true -cp out/verify CheckGlass out/glass
-if [[ "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" || "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" ]]; then
+if [[ "${GITHUB_REF_NAME:-}" == "feat/android-015-playback-cache" || "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" || "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" ]]; then
     adb shell dumpsys activity service "$pkg/studio.flow.Playback" | grep -F 'FlowDiagnostics v1'
 fi
 
@@ -135,11 +135,11 @@ if [[ "$pkg" == studio.flow.music.preview0143 ]]; then
     if grep -F "$pkg" out/glass/crash.txt; then exit 1; fi
 fi
 
-if [[ "$pkg" == studio.flow.music.preview01430 || "$pkg" == studio.flow.music.preview0147 ]]; then
-    if [[ "$pkg" == studio.flow.music.preview0147 ]]; then bash tools/probe-playback.sh --dock35; fi
+if [[ "$pkg" == studio.flow.music.preview01430 || "$pkg" == studio.flow.music.preview015 ]]; then
+    if [[ "$pkg" == studio.flow.music.preview015 ]]; then bash tools/probe-playback.sh --dock35; fi
     bash tools/probe-playback.sh --export
 fi
-if [[ "$pkg" == studio.flow.music.preview0147 ]]; then
+if [[ "$pkg" == studio.flow.music.preview015 ]]; then
     adb shell am force-stop "$pkg"
     bash tools/probe-playback.sh --profile
     bash tools/probe-playback.sh --shuffle35

@@ -109,6 +109,62 @@ public final class SegmentCacheTest {
         }
     }
 
+    // A range can finish opening after the player has moved or cancelled.
+    // Hold the opener, not the body, so the ordering doesn't depend on sleeps.
+    private static void delayedOpen() throws Exception {
+        for (String action : new String[]{"continue", "seek", "cancel"}) {
+            CountDownLatch opening = new CountDownLatch(1), resume = new CountDownLatch(1);
+            NetworkGate.Scope scope = new NetworkGate.Scope();
+            AtomicInteger bytes = new AtomicInteger(), closes = new AtomicInteger();
+            ExecutorService worker = Executors.newSingleThreadExecutor();
+            try (AudioWindow w = new AudioWindow(start -> {
+                if (start == 0) return new AudioWindow.Part(new ByteArrayInputStream(AUDIO, 0, B),
+                        B, AUDIO.length, "same-resource", TAG, true);
+                if (start != B) return part(start, TAG);
+                opening.countDown();
+                try {
+                    if (!resume.await(5, TimeUnit.SECONDS)) throw new AssertionError("open blocked");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new InterruptedIOException();
+                }
+                InputStream body = new ByteArrayInputStream(AUDIO, B, AUDIO.length - B) {
+                    @Override public int read(byte[] buf, int off, int n) {
+                        int count = super.read(buf, off, n);
+                        if (count > 0) bytes.addAndGet(count);
+                        return count;
+                    }
+                    @Override public void close() { closes.incrementAndGet(); }
+                };
+                return new AudioWindow.Part(body, AUDIO.length, AUDIO.length, "same-resource", TAG, true);
+            })) {
+                read(w, 8 * B, 32); // foreground can seek here without waiting for I/O
+                read(w, 0, B);
+                Future<Boolean> ahead = worker.submit(() -> {
+                    try { return scope.io(() -> { w.readAhead(0); return true; }); }
+                    catch (IOException stopped) { return false; }
+                });
+                try {
+                    check(opening.await(5, TimeUnit.SECONDS), "prefetch opening");
+                    if (action.equals("seek")) read(w, 8 * B, 32);
+                    if (action.equals("cancel")) scope.cancel();
+                } finally { resume.countDown(); }
+                boolean completed = ahead.get(5, TimeUnit.SECONDS);
+                System.out.println("Delayed range " + action + ": body=" + bytes + " retries=" + w.retries);
+                check(w.retries == 0, "speculation must never retry");
+                if (action.equals("continue")) {
+                    check(completed && bytes.get() == 2 * B, "normal lookahead retained");
+                    read(w, B, 32);
+                    check(bytes.get() == 2 * B, "foreground reuses prefetch");
+                } else {
+                    check(bytes.get() == 0 && closes.get() == 1, "obsolete body read after " + action);
+                    read(w, 9 * B, 32);
+                    check(w.networkBytes == 3L * B, "new demand only");
+                }
+            } finally { resume.countDown(); worker.shutdownNow(); }
+        }
+    }
+
     private static void disk(File root) throws Exception {
         String account = "first-user", track = "track-A";
         try (AudioWindow cold = open(root, account, track, TAG)) {
@@ -275,7 +331,7 @@ public final class SegmentCacheTest {
     public static void main(String[] args) throws Exception {
         File root = Files.createTempDirectory("flow-segment-test-").toFile();
         try {
-            ranges(); recovery(); disk(root); storage(root); pressure(); concurrentReads();
+            ranges(); recovery(); delayedOpen(); disk(root); storage(root); pressure(); concurrentReads();
             System.out.println("SegmentCacheTest: " + checks + " checks passed (synthetic byte streams)");
         } finally { remove(root); }
     }

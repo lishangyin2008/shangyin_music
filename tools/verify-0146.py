@@ -70,8 +70,11 @@ def main():
     parser.add_argument("--candidate", type=Path, help="original-signed 0.14.6 APK")
     parser.add_argument("--successor", type=Path, help="original-signed 0.14.7 APK")
     parser.add_argument("--installed", action="store_true", help="also compare the API 28 emulator's base APK")
-    parser.add_argument("--against", type=Path, help="compare signed payload with the freshly built unsigned APK")
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument("--published-0147", action="store_true", help="require the published signed 0.14.7 file")
+    comparison.add_argument("--against", type=Path, help="compare signed payload with the freshly built unsigned APK")
     args = parser.parse_args()
+    require(not args.published_0147 or args.successor, "Published 0.14.7 APK required")
     require(args.candidate or not (args.against or args.successor), "0.14.6 baseline required")
     digest = inspect(PRIOR, "0.14.5", 34)
     require(digest == PRIOR_SHA, "Previous release bytes changed")
@@ -86,6 +89,9 @@ def main():
             name, code = "0.14.7", 36
             target = args.successor
             digest = inspect(target.resolve(), name, code)
+            if args.published_0147:
+                require(digest == "48dd7496aad3466d755a092424310fbe6457128e189747e9eaccae47fc756ff1",
+                        "0.14.7 release bytes changed")
         if args.against:
             require(payload(target) == payload(args.against), "Signed payload differs from current source build")
             print("PASS signed candidate matches all unsigned build entries")

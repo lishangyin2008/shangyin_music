@@ -8,6 +8,7 @@ version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle
 baseline=downloads/Flow-0.14.6.apk
 verify=(python3 tools/verify-0146.py --candidate "$baseline")
 candidate=""
+published=false
 if [[ $# == 2 && "$1" == --upgrade-0147 && -n "$2" ]]; then
     candidate=$(realpath -m "$2")
 elif [[ $# != 0 ]]; then
@@ -15,6 +16,7 @@ elif [[ $# != 0 ]]; then
     exit 2
 elif [[ "$version" == 0.14.7 ]]; then
     candidate=downloads/Flow-0.14.7.apk
+    published=true
 elif [[ "$version" != 0.14.6 ]]; then
     echo "Update the signed upgrade path for $version" >&2
     exit 2
@@ -24,8 +26,15 @@ unsigned=out/Flow-0.14.7-unsigned.apk
 if [[ -n "$candidate" ]]; then
     "${verify[@]}" --successor "$candidate"
     test ! "$candidate" -ef "$unsigned"
-    python3 tools/prepare-0147.py --unsigned
-    "${verify[@]}" --successor "$candidate" --against "$unsigned"
+    if [[ "$published" == true ]]; then
+        # Historical release: pin the entire signed file, not the new development DEX.
+        comparison=(--published-0147)
+    else
+        # Explicit candidates must still match a fresh build of the supplied source.
+        python3 tools/prepare-0147.py --unsigned
+        comparison=(--against "$unsigned")
+    fi
+    "${verify[@]}" --successor "$candidate" "${comparison[@]}"
 fi
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 28
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
@@ -55,7 +64,10 @@ if [[ -z "$candidate" && "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuf
     python3 tools/prepare-0147.py --unsigned
 fi
 # Exercise this branch in its own sandbox before the historical release checks.
-if [[ -z "$candidate" && ( "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" || "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" || "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" ) ]]; then
+if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == "feat/android-015-playback-cache" ]] ||
+   [[ -z "$candidate" && ( "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" ||
+       "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" ||
+       "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" ) ]]; then
     source tools/preview-version.sh
     bash tools/build.sh
     bash tools/check-apk.sh
@@ -64,7 +76,7 @@ if [[ -z "$candidate" && ( "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-sh
     fi
     adb install out/android/Flow.apk
     bash tools/probe-playback.sh
-    if [[ "$preview_package" == studio.flow.music.preview0147 ]]; then
+    if [[ "$preview_package" == studio.flow.music.preview015 ]]; then
         bash tools/probe-playback.sh --dock28
         bash tools/probe-playback.sh --together28
     fi
@@ -158,7 +170,7 @@ if [[ -n "$candidate" ]]; then
     adb shell am force-stop "$pkg"
     adb install -r "$candidate"
     test "$before" = "$(identity)"
-    "${verify[@]}" --successor "$candidate" --against "$unsigned" --installed
+    "${verify[@]}" --successor "$candidate" "${comparison[@]}" --installed
     launch
     capture v0147
     adb shell am force-stop "$pkg"

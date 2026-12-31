@@ -105,7 +105,7 @@ public final class DockProbe extends Instrumentation {
         Bundle out=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
-            if(!pkg.equals("studio.flow.music.preview0147"))throw new AssertionError("preview only");
+            if(!pkg.equals("studio.flow.music.preview015"))throw new AssertionError("preview only");
             Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));
             await("ready",()->(canvas=(View)get(a,"canvas"))!=null&&canvas.hasWindowFocus()

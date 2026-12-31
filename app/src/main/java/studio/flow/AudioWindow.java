@@ -143,8 +143,8 @@ final class AudioWindow implements Closeable {
         NetworkGate.check();
     }
 
-    private void seek(long start) throws IOException {
-        if (part != null && cursor == start && start < part.end) return;
+    private boolean seek(long start) throws IOException {
+        if (part != null && cursor == start && start < part.end) return false;
         drop();
         check();
         cursor = start;
@@ -155,6 +155,15 @@ final class AudioWindow implements Closeable {
             throw new Rejected("音频版本变化");
         }
         if (!part.storable) disk = null;
+        return true;
+    }
+
+    private void checkRead(long offset, boolean ahead, long began) throws IOException {
+        // Socket timeouts reset on every read. Bound a drip-feed response too.
+        if (System.nanoTime() - began > (ahead ? 2_500_000_000L : 6_000_000_000L))
+            throw new Rejected("音频读取超时");
+        if (ahead && (demand < offset - 2L * BLOCK || demand > offset))
+            throw new InterruptedIOException("预读已过期");
     }
 
     private void fill(long offset, byte[] data, boolean ahead) throws IOException {
@@ -163,12 +172,12 @@ final class AudioWindow implements Closeable {
         while (done < data.length) {
             check();
             try {
-                // Socket timeouts reset on every read. Bound a drip-feed response too.
-                if (System.nanoTime() - began > (ahead ? 2_500_000_000L : 6_000_000_000L))
-                    throw new Rejected("音频读取超时");
-                if (ahead && (demand < offset - 2L * BLOCK || demand > offset))
-                    throw new InterruptedIOException("预读已过期");
-                seek(offset + done);
+                checkRead(offset, ahead, began);
+                if (seek(offset + done)) {
+                    // Opening a new range may block across a seek, cancellation or deadline.
+                    check();
+                    checkRead(offset, ahead, began);
+                }
                 int n = part.stream.read(data, done, (int)Math.min(data.length - done, part.end - cursor));
                 if (n <= 0) throw new EOFException("音频未完整返回");
                 networkBytes += n;
