@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2027-01-01 · 0.16.0 / 37 已正式发布
+
+- 原证书签发提交 [55a75db](https://github.com/lishangyin2008/shangyin_music/commit/55a75db67314b961c16b48ee83656d990ac157fb) 已非强制快进 main，原包名 studio.flow.music。正式 APK [Flow-0.16.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.16.0.apk)，8,955,208 字节，SHA-256 d5ae9e7335dc0b614e3a8b98d92060f7172e6f4ae4a2c3db254e063316858623。远端 main、README、版本及 APK Git blob 已回读。
+- [正式签发 CI 53009597970](https://github.com/lishangyin2008/shangyin_music/actions/runs/53009597970) 三项全部通过。[Android 9 升级日志](https://github.com/lishangyin2008/shangyin_music/actions/runs/53009597970/job/164135788236) 明确 36→37 同身份覆盖升级、安装字节、收藏重启保留及第二首播放均通过。原证书、签后非签名载荷与可复现未签名包一致。
+- 本版含 0.15 两轮分段缓存及预读取消修复、0.16 封面空间色块重度柔焦、透明玻璃与展开 340→289 ms 参数、收起回弹峰值约增加 15%。屏幕真实帧率、首声、实体耳机、真实锁屏及网络仍待真机验证；不把模拟器参数变化当作真机提速。按用户授权到此发布并暂停，不开启后续版本。
+
 ## 2027-01-01 · 0.16.0 / 37 · 原正式证书已签发候选，等待完整 CI
 
 - 签发输入 SHA-256 `6fadc257de22c74634e0ea946dd481bcd81658eead0f12176b677ffbb5e89f9a` 与已通过三项 CI 的未签名候选精确匹配；已验原证书 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`、签后所有非签名载荷、包名 `studio.flow.music`、版本 0.16.0 / 37、APK 对齐和完整性。正式候选 `downloads/Flow-0.16.0.apk` 大小 8,955,208 字节，SHA-256 `d5ae9e7335dc0b614e3a8b98d92060f7172e6f4ae4a2c3db254e063316858623`，README 与三处正式版本字段一致。临时签名材料已清除。
