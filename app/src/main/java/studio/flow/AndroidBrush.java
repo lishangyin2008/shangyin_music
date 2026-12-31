@@ -21,12 +21,14 @@ final class AndroidBrush extends Brush {
         cv=dock.begin(cv,w,h,mini);
         return true;
     }
+    @Override boolean lensHighlightsLimited(){return dock!=null && dock.limited;}
     @Override void endDock(){
         if(android.os.Build.VERSION.SDK_INT>=31)cv=dock.finish();
     }
 
     // Replay one vector display list. Only the band behind the two controls needs an effect layer.
     private static final class Dock31 {
+        boolean limited;
         final float amount;
         Dock31(float amount){this.amount=amount;}
         private final RenderNode scene=new RenderNode("Page"),band=new RenderNode("Dock");
@@ -45,8 +47,9 @@ final class AndroidBrush extends Brush {
                 band.setPosition(0,0,cols,158);
                 RenderEffect blur=RenderEffect.createBlurEffect(5*amount,5*amount,Shader.TileMode.CLAMP);
                 RenderEffect effect=blur;
+                limited=false;
                 if(android.os.Build.VERSION.SDK_INT>=33){
-                    try { effect=Lens33.create(w,blur); }
+                    try { effect=Lens33.create(w,blur); limited=true; }
                     catch(RuntimeException unavailable){android.util.Log.w("FlowGlass","Using blur fallback");}
                 }
                 band.setRenderEffect(effect);
@@ -94,7 +97,7 @@ final class AndroidBrush extends Brush {
             "float topLight=pow(max(0.0,dot(n,float2(-0.45,-0.89))),3.0)*smoothstep(-8.0,0.0,d);"+
             "float botRim=pow(max(0.0,dot(n,float2(0.45,0.89))),4.0)*smoothstep(-6.0,0.0,d);"+
             "half luma=dot(c.rgb,half3(0.2126,0.7152,0.0722));"+
-            "half3 tint=c.rgb/(1.0+0.75*luma*luma);"+
+            "half3 tint=c.rgb/(1.0+1.45*luma*luma);"+
             "return half4(tint+half3(topLight*0.18+botRim*0.09),1.0);}";
         static RenderEffect create(float w,RenderEffect blur){
             RuntimeShader shader=new RuntimeShader(LENS);

@@ -376,9 +376,13 @@ final class Studio {
     }
     private void dockGlass(float y,float height,float radius){
         // Tint the two lenses only. Without blur, obscure sharp text behind our labels.
-        int tint = Spring.lerpColor(0xff0c1320, light.sky, lens ? .42f : .20f);
-        g.fill(14,y,w-28,height,radius,(tint & 0xffffff) | (lens ? 0x60000000 : 0xd9000000));
-        glass(14,y,w-28,height,radius,Theme.SURFACE_GLASS_TOP,Theme.SURFACE_GLASS_BOT,true);
+        int tint = Spring.lerpColor(0xff0c1320, light.sky, lens ? .52f : .30f);
+        // The blurred page is the glass body. No opaque card or offset shadow
+        // inside the lens. Keep a stronger veil where text cannot be blurred.
+        int veil=lens?(g.lensHighlightsLimited()?0x4a:0x88):0xc9;
+        g.fill(14,y,w-28,height,radius,(tint & 0xffffff) | (veil<<24));
+        g.gradientDiag(14,y,w-28,height,radius,surface.glass(0x1cf2f8ff),surface.glass(0x080f1c30));
+        g.edgeDiag(14.4f,y+.4f,w-28.8f,height-.8f,radius-.4f,.8f,0x65f4faff,0x27c6d9f4);
     }
     void dock(float foot, float miniAlpha, float closeRecoil) {
         Song s = lib.now();

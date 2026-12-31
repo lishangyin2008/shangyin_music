@@ -527,7 +527,7 @@ public final class ProfileProbe extends Instrumentation {
         Bundle out=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
-            boolean p1=pkg.equals("studio.flow.music.preview016b");
+            boolean p1=pkg.equals("studio.flow.music.preview0162");
             if(!p1&&!pkg.equals("studio.flow.music.preview0143"))throw new AssertionError(pkg);
             Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));

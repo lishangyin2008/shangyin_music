@@ -52,9 +52,12 @@ final class PolishTest {
         for(int hz:new int[]{60,90,120,144}){
             Spring p=Spring.fromResponse(0,.5f,1,.001f);
             p.settlePlayer(true);
-            for(int i=0;i<hz/5;i++)p.step(1f/hz);
+            int mid=Math.round(.17f*hz);
+            for(int i=0;i<mid;i++)p.step(1f/hz);
             check(p.value>.55f&&p.value<.78f,"opening has room to decelerate");
-            for(int i=hz/5;i<Math.ceil(.34*hz);i++){p.settlePlayer(true);p.step(1f/hz);}
+            for(int i=mid;i<Math.ceil(.289*hz);i++){
+                check(!p.settled(),"no premature snap at "+hz);p.settlePlayer(true);p.step(1f/hz);
+            }
             check(p.settled()&&p.value==1,"no opening tail at "+hz);
             p.settlePlayer(false);
             for(int i=0;i<Math.ceil(.30*hz);i++)p.step(1f/hz);

@@ -58,6 +58,7 @@ final class Spring {
 
     // Bounded Hermite travel. Repeated UI syncs must not restart the clock.
     private float travel, elapsed, origin, initialSlope;
+    // 340 ms × 0.85 at normal speed. Leave the return gesture clock alone.
     void settlePlayer(boolean open) {
         float next = open ? 1 : 0;
         if (travel > 0 && target == next) return;
@@ -65,7 +66,7 @@ final class Spring {
         origin = value;
         target = next;
         elapsed = 0;
-        travel = (open ? .34f : .30f) * (.35f + .65f * (float)Math.sqrt(Math.abs(next - origin)));
+        travel = (open ? .289f : .30f) * (.35f + .65f * (float)Math.sqrt(Math.abs(next - origin)));
         initialSlope = clamp(velocity * travel / (next - origin), 0, 2.6f);
     }
 

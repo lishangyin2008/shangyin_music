@@ -225,8 +225,24 @@ public final class DockProbe extends Instrumentation {
         capture("home",covers[0],result);
         frames(activity,result,"homeLight");
         frames(activity,result,"homeLightRepeat");
-        tap(105,mini+29);
-        await("mini to player",()->(float)get(studio,"playerOpen")>=.999f);
+        Field openness=field(studio,"playerOpen");
+        long[] time=new long[3];
+        android.view.ViewTreeObserver.OnDrawListener clock=()->{
+            try{
+                float p=openness.getFloat(studio);
+                if(p>0&&time[0]==0)time[0]=SystemClock.elapsedRealtimeNanos();
+                if(p>0&&time[1]==0)time[2]++;
+                if(p==1&&time[1]==0)time[1]=SystemClock.elapsedRealtimeNanos();
+            }catch(IllegalAccessException impossible){throw new AssertionError(impossible);}
+        };
+        ui(()->{canvas.getViewTreeObserver().addOnDrawListener(clock);return true;});
+        try{
+            tap(105,mini+29);
+            await("mini to player",()->time[1]!=0);
+            result.putString("opening","first changing draw to fully open us="+(time[1]-time[0])/1000+" draws="+time[2]);
+        }finally{
+            ui(()->{canvas.getViewTreeObserver().removeOnDrawListener(clock);return true;});
+        }
         capture("player",covers[0],result);
         frames(activity,result,"playerLight");
         frames(activity,result,"playerLightRepeat");
@@ -251,7 +267,7 @@ public final class DockProbe extends Instrumentation {
         Bundle out=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
-            if(!pkg.equals("studio.flow.music.preview016b"))throw new AssertionError("preview only");
+            if(!pkg.equals("studio.flow.music.preview0162"))throw new AssertionError("preview only");
             Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));
             await("ready",()->(canvas=(View)get(a,"canvas"))!=null&&canvas.hasWindowFocus()

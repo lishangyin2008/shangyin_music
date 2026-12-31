@@ -16,7 +16,7 @@ final class PlayerScene {
                 return false;
             }
             if(peak>0){
-                amplitude=(.026f+.026f*style.values[1]/100f)*Studio.ramp(.06f,.58f,peak);
+                amplitude=(.030f+.030f*style.values[1]/100f)*Studio.ramp(.06f,.58f,peak);
                 peak=elapsed=0;
             }
             if(elapsed>=1||amplitude==0){value=0;return false;}

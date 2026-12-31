@@ -82,7 +82,7 @@ if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == "feat/android-016-cover-light" ]] ||
     fi
     adb install out/android/Flow.apk
     bash tools/probe-playback.sh
-    if [[ "$preview_package" == studio.flow.music.preview016b ]]; then
+    if [[ "$preview_package" == studio.flow.music.preview0162 ]]; then
         bash tools/probe-playback.sh --dock28
         bash tools/probe-playback.sh --seek28
         bash tools/probe-playback.sh --together28

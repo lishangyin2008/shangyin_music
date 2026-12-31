@@ -6,6 +6,7 @@ abstract class Brush {
     boolean profileArt(boolean cover,float x,float y,float w,float h,float r){return false;}
     float dockBlur=1,panelBlur=1;
     boolean beginDock(float w,float h,float mini){return false;}
+    boolean lensHighlightsLimited(){return false;}
     void endDock(){}
     boolean beginBackdrop(float w,float h){return false;}
     void endBackdrop(){}
