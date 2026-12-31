@@ -143,5 +143,6 @@ if [[ "$pkg" == studio.flow.music.preview015 ]]; then
     adb shell am force-stop "$pkg"
     bash tools/probe-playback.sh --profile
     bash tools/probe-playback.sh --shuffle35
+    bash tools/probe-playback.sh --seek35
     bash tools/probe-playback.sh --together35
 fi

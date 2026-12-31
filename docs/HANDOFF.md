@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-31 · dev2 分段入口探针与预览构建复核
+
+- 应用代码 [879b2ac](https://github.com/lishangyin2008/shangyin_music/commit/879b2ac5f5d9aea87694026034e7c27646d0ca08) 回读一致。[首轮 CI](https://github.com/lishangyin2008/shangyin_music/actions/runs/52963564448) 构建、Android 9 通过，历史 35 → 36 安装字节、重启收藏、第二首播放通过。Android 15 随机队列等用例通过后，[一起听本地合成音频再开](https://github.com/lishangyin2008/shangyin_music/actions/runs/52963564448/job/163982053286) 四次对齐后仍差 290 ms，保持立体声，任务失败。该用例不经分段源。未改混音或 120 ms 上限，继续用同一应用代码复测。
+- 局部分段回归加跑 10 轮，每轮 634 项通过。新增 CachedSeekProbe，仅限隔离模拟器的独立测试进程，在内存中提供合成 Range 响应，实际走 SegmentSource.readAt、预读线程和磁盘。换账号、中途禁止存储、CRC 损坏均须回到串行读取，校验字节、开段次数、重试和计数。JVM 用 Android 接口替身执行同一探针，dev1 命中用例超时，dev2 连续三次通过。模拟器日志待回读。
+- JDK 21、SDK 35、Build Tools 35.0.0，通过 `bash tools/build.sh --preview-unsigned` 单独生成 out/android/preview-unsigned.apk，固定打包时间。普通 `bash tools/build.sh` 输出同一预览的签名前哈希和可安装的临时签名 Flow.apk。Android 9 另做一次无签名重建对照。仅为独立预览，不改正式签名或版本。
+
 ## 2026-12-31 · 0.15.0-dev2 · 已验证的磁盘命中不再等待预读正文
 
 - 从 `feat/android-015-playback-cache` 的 1dc9a5a 接续。dev1 读窗在预读正文时持有 io 锁，前台跳到磁盘已存的另一分段仍需排队。合成分段延迟 150 ms，dev1 提前完成 0/30，P50 151.092 ms、P95 153.098 ms。修改后 30/30，P50 0.289 ms、P95 1.253 ms。仅为本机 JVM 前台取块耗时，不是首声或手机网络实测。

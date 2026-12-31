@@ -71,6 +71,12 @@ if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == "feat/android-015-playback-cache" ]] 
     source tools/preview-version.sh
     bash tools/build.sh
     bash tools/check-apk.sh
+    if [[ "${GITHUB_REF_NAME:-}" == "feat/android-015-playback-cache" ]]; then
+        # Ensure an unsigned-only rebuild matches the actual input to preview signing.
+        sha256sum out/android/preview-unsigned.apk >out/api28/preview.sha256
+        bash tools/build.sh --preview-unsigned
+        sha256sum -c out/api28/preview.sha256
+    fi
     if [[ "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" ]]; then
         bash tools/test-0147-gate.sh
     fi
@@ -78,6 +84,7 @@ if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == "feat/android-015-playback-cache" ]] 
     bash tools/probe-playback.sh
     if [[ "$preview_package" == studio.flow.music.preview015 ]]; then
         bash tools/probe-playback.sh --dock28
+        bash tools/probe-playback.sh --seek28
         bash tools/probe-playback.sh --together28
     fi
     adb shell am force-stop "$preview_package"

@@ -7,7 +7,8 @@ PLAT="$SDK/platforms/android-35/android.jar"
 case "$#:${1:-}" in
     0:) KEY_ALIAS="${FLOW_KEY_ALIAS:-androiddebugkey}" ;;
     1:--unsigned) KEY_ALIAS="" ;;
-    *) echo "usage: bash tools/build.sh [--unsigned]" >&2; exit 2 ;;
+    1:--preview-unsigned) KEY_ALIAS=androiddebugkey ;;
+    *) echo "usage: bash tools/build.sh [--unsigned|--preview-unsigned]" >&2; exit 2 ;;
 esac
 OUT="$PWD/out/android"
 mkdir -p "$OUT"
@@ -33,7 +34,7 @@ mapfile -d '' JAVA_FILES < <(find app/src/main/java -type f -name '*.java' ! -na
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 -bootclasspath "$PLAT" -classpath "$BT/core-lambda-stubs.jar:$T/deps" -d "$T/classes" "${JAVA_FILES[@]}"
 mapfile -d '' CLASS_FILES < <(find "$T/classes" "$T/deps" -type f -name '*.class' -print0 | sort -z)
 "$BT/d8" --min-api 28 --lib "$PLAT" --output "$T/dex" "${CLASS_FILES[@]}"
-if [[ "${1:-}" == --unsigned ]]; then
+if [[ "${1:-}" == --unsigned || "$KEY_ALIAS" == androiddebugkey ]]; then
     # Match aapt2's fixed ZIP date. Omit host-specific extra fields in the unsigned handoff.
     (cd "$T/dex" && export TZ=UTC && touch -t 198001010000 classes*.dex && zip -q -X -0 "$T/flow.apk" classes*.dex)
 else
@@ -43,6 +44,12 @@ fi
 if [[ "${1:-}" == --unsigned ]]; then
     mv "$T/aligned.apk" "$OUT/unsigned.apk"
     exit 0
+fi
+# Compare isolated preview inputs across builders before ephemeral signing.
+if [[ "$KEY_ALIAS" == androiddebugkey ]]; then
+    cp "$T/aligned.apk" "$OUT/preview-unsigned.apk"
+    sha256sum "$OUT/preview-unsigned.apk"
+    if [[ "${1:-}" == --preview-unsigned ]]; then exit 0; fi
 fi
 KS="${FLOW_DEBUG_KEY:-$HOME/.android/flow-debug.jks}"
 export STORE_PASS="${FLOW_STORE_PASS:-android}"

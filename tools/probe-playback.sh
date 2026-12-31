@@ -14,7 +14,10 @@ export STORE_PASS="${FLOW_STORE_PASS:-android}" KEY_PASS="${FLOW_KEY_PASS:-andro
 testClass=PlaybackProbe
 sdkLevel=28
 output=out/api28
-if [[ "${1:-}" == --dock28 || "${1:-}" == --dock35 ]]; then
+if [[ "${1:-}" == --seek28 || "${1:-}" == --seek35 ]]; then
+  testClass=CachedSeekProbe
+  if [[ "$1" == --seek35 ]]; then sdkLevel=35; output=out/glass; fi
+elif [[ "${1:-}" == --dock28 || "${1:-}" == --dock35 ]]; then
   testClass=DockProbe
   if [[ "$1" == --dock35 ]]; then sdkLevel=35; output=out/glass; fi
 elif [[ "${1:-}" == --together28 || "${1:-}" == --together35 ]]; then
@@ -68,7 +71,11 @@ run_probe(){
     grep -F 'INSTRUMENTATION_RESULT: probe=FLOW_PROBE_PASS' "$output/$2.txt"
     grep -F 'INSTRUMENTATION_CODE: -1' "$output/$2.txt"
 }
-if [[ "$testClass" == DockProbe ]]; then
+if [[ "$testClass" == CachedSeekProbe ]]; then
+    adb shell am force-stop "$preview_package"
+    run_probe seek cached-seek
+    adb shell am force-stop "$preview_package"
+elif [[ "$testClass" == DockProbe ]]; then
     adb shell am force-stop "$preview_package"
     run_probe dock dock
     adb shell am force-stop "$preview_package"
