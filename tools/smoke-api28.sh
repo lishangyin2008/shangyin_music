@@ -175,7 +175,8 @@ adb shell input tap 373 52
 sleep 3
 capture menu
 # Save the demo album, pull out its sleeve, then play its second track.
-adb shell input tap 202 737
+# Verified by AlbumEntryTest. The old y=737 toggles skip-unavailable.
+adb shell input tap 202 801
 sleep 3
 capture records
 adb shell input tap 194 270
@@ -232,7 +233,8 @@ if [[ -z "$candidate" && "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
     adb shell input tap 373 52
     sleep 3
     capture previewMenu
-    adb shell input tap 202 737
+    # Verified by AlbumEntryTest. The old y=737 toggles skip-unavailable.
+    adb shell input tap 202 801
     sleep 3
     capture previewRack
     adb shell input tap 194 270

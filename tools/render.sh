@@ -17,6 +17,7 @@ java -ea -cp out/check studio.flow.SegmentCacheTest
 java -ea -cp out/check studio.flow.ResolverTest
 java -ea -cp out/check studio.flow.V120Test
 java -ea -cp out/check studio.flow.ShuffleTest
+java -ea -Djava.awt.headless=true -cp out/check studio.flow.AlbumEntryTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.ExportPlanTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.DockTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.ShelfSeekTest
