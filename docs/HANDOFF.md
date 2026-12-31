@@ -1,5 +1,10 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-31 · 0.14.7 / 36 已正式发布
+
+- 原证书签发的 [a7f6d63](https://github.com/lishangyin2008/shangyin_music/commit/a7f6d63df26dbd0add5421a39d94e6c60c13b221) 已快进至 main。包名 studio.flow.music，固定随机队列已交付。README 与 downloads/Flow-0.14.7.apk 回读一致，8,947,016 字节，SHA-256 为 `48dd7496aad3466d755a092424310fbe6457128e189747e9eaccae47fc756ff1`。
+- [正式 CI 三项通过](https://github.com/lishangyin2008/shangyin_music/actions/runs/52953157646)。[Android 9 升级](https://github.com/lishangyin2008/shangyin_music/actions/runs/52953157646/job/163947516283) 已实装 35 → 36，核对安装文件及应用身份、重启后收藏保留、第二首手动播放。以下旧候选记录保留为过程证据。真机自动切歌原因仍未确认。
+
 ## 2026-12-31 · 0.14.7 / 36 原证书签发候选
 
 - 基于已通过三项 CI 的候选 ef97cab，原证书签发、包名和版本、对齐、APK 所有非签名条目与已经验收的未签名构建完全一致；SHA-256 48dd7496aad3466d755a092424310fbe6457128e189747e9eaccae47fc756ff1，8,947,016 字节。旧 0.14.6 的摘要也已核实。

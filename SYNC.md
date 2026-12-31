@@ -1,5 +1,10 @@
 # 商隐音乐同步记录
 
+## 2026-12-31 · 0.14.7 / 36 已正式发布
+
+- 原证书签发的 [a7f6d63](https://github.com/lishangyin2008/shangyin_music/commit/a7f6d63df26dbd0add5421a39d94e6c60c13b221) 已快进至 main。包名 studio.flow.music，固定随机队列已交付。README 与 downloads/Flow-0.14.7.apk 回读一致，8,947,016 字节，SHA-256 为 `48dd7496aad3466d755a092424310fbe6457128e189747e9eaccae47fc756ff1`。
+- [正式 CI 三项通过](https://github.com/lishangyin2008/shangyin_music/actions/runs/52953157646)。[Android 9 升级](https://github.com/lishangyin2008/shangyin_music/actions/runs/52953157646/job/163947516283) 已实装 35 → 36，核对安装文件及应用身份、重启后收藏保留、第二首手动播放。以下旧候选记录保留为过程证据。真机自动切歌原因仍未确认。
+
 ## 2026-12-29 · 0.14.3 正式签名包（合入 `dev/android-014` + `ci/v0143-assemble`）
 
 基于 `origin/main`（`bd675ff`，`0.13.1`），fast-forward 合入 `origin/dev/android-014`（`e2f97d7`）并采纳 `origin/ci/v0143-assemble`（`76ef534`）的三处版本号变更（保留正式 `.github/workflows/build.yml` 与 `tools/build.sh`），升版至 `0.14.3`（`versionCode 32`）。使用 GPT 云端任务 `52536539575`（`unsigned-143`）生成的 `unsigned.apk`（`8,836,225` B，SHA-256 `496b24aacbcc1e04a88a67560507324ef9f957860e776429704e9a933aa65457`），经本机原正式证书（SHA-256 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`，`CN=ShangyinMusic, O=Shangyin Studio`）使用 `apksigner.jar` 执行 APK Signature Scheme v3 签名发布。
