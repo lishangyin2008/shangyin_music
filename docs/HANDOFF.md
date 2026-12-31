@@ -1,5 +1,12 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-31 · 0.15.0-dev1 分段预读验收 · 独立预览
+
+- 分支 `feat/android-015-playback-cache`，[源码 440f6a3](https://github.com/lishangyin2008/shangyin_music/commit/440f6a36b8132ab22197ecd6cc45d2d4d4081495)，[CI 52955480175](https://github.com/lishangyin2008/shangyin_music/actions/runs/52955480175) 的 build、upgrade、glass 首轮均成功。Actions 的 [flow-build](https://github.com/lishangyin2008/shangyin_music/actions/runs/52955480175/artifacts/18324454648) 保留期 14 天，Flow.apk 为隔离包 `studio.flow.music.preview015`，0.15.0-dev1 / 37，SHA-256 `e02ad13b5442ccf81908121dabf03eb49596e842ebd6009b0b95b7cf2880f67c`。哈希仅标识本次临时签名产物。
+- 本地和 CI 均通过下节的延迟开段测试。另以本地临时 JVM 测具替代 Android MediaDataSource 抽象基类和 HTTP 传输，调用实际 SegmentSource.readAt 与后台调度，内存中返回分段。旧版跳转、取消各 20 次分别多读 1,310,720 字节，延迟 2.7 秒超时一次多读 65,536 字节，修改后三组均为 0，均无重试。仓库长期回归用 SegmentCacheTest.delayedOpen 的确定性闩锁用例。
+- 两个干净模拟器均安装新预览。本地播放、固定随机及重启、一起听通过。Android 15 实点首页下一首和播放暂停、中文离线检索与本地点歌、关于页版本及导出等通过。Android 9 另验证**历史正式包** 35 → 36，安装字节、身份、重启收藏及第二首播放通过。用本分支名设置 GITHUB_REF_NAME，分别在 API 28 和 35 执行 `bash tools/smoke-api28.sh` 和 `bash tools/smoke-glass.sh`。
+- 未测真实移动网络中的耗时、流量和耗电，未测实体耳机、真机锁屏或新版本覆盖升级。后续可用获授权的可控弱网素材复核。正式 main 仍为 a7f6d63，不改下载、数据、账号或签发环境。
+
 ## 2026-12-31 · 0.15 播放稳定性第一步 · 延迟开段后放弃过期预读
 
 - 从正式 a7f6d63 建 `feat/android-015-playback-cache`。审查 Handoff 预加载、SegmentSource 调度、AudioWindow 读窗和 SegmentCache 后，只改读窗。原先发起新分段时检查了需求，连接返回后直接读正文。现仅在新连接返回后补查取消、原有时限及预读距离，再沿现有异常路径关流。缓存命中、正常两块预读、前台重试及播放引擎均沿用。
