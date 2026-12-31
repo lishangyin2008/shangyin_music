@@ -7,6 +7,24 @@ final class PlayerReturnTest {
     public static void main(String[] args){
         for(int hz:new int[]{60,90,120,144}){
             float dt=1f/hz;
+            check(Spring.frameSeconds(0,9999999,hz)==dt,"display first frame");
+            check(Spring.frameSeconds(10,10,hz)==0,"same frame");
+            check(Spring.frameSeconds(10,999999999,hz)==.064f,"bounded recovery");
+            Spring clock=Spring.fromResponse(0,.56f,1,.001f);
+            clock.settlePlayer(true);
+            for(int i=1;i<=7;i++){
+                clock.step(Spring.frameSeconds(1+(i-1)*42000000L,1+i*42000000L,hz));
+                check(clock.settled()==(i==7),"missed vsync clock");
+            }
+            Studio u=new Studio(new Library());
+            u.tab=Navigation.SHELF;u.navigation.arrive(u);
+            check(u.navigation.arrival.value==15,"enter shelf");
+            u.navigation.step(u,.055f);
+            u.tab=0;u.navigation.arrive(u);
+            check(u.navigation.arrival.value<0&&u.navigation.arrival.value>-15,"reverse without stale distance");
+            u.sound.reduceMotion=true;
+            check(!u.navigation.step(u,dt)&&u.navigation.arrival.value==0,"reduce");
+
             for(int preset=0;preset<4;preset++){
                 MotionStyle style=new MotionStyle();style.preset(preset);
                 PlayerScene.Landing landing=new PlayerScene.Landing();

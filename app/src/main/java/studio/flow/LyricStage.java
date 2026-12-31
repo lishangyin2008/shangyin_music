@@ -5,8 +5,8 @@ import static studio.flow.Spring.*;
 
 /** Measured lines, inertial browsing, magnetic scrub guide and track-following. */
 final class LyricStage {
-    private final Spring scroll = Spring.fromResponse(0, .52f, .91f, .08f);
-    private final Spring focus = Spring.fromResponse(0, .39f, 1, .002f);
+    private final Spring scroll = Spring.fromResponse(0, .47f, .97f, .08f);
+    private final Spring focus = Spring.fromResponse(0, .36f, 1, .002f);
     private Lyrics.Sheet sheet;
     private float width, font, pitch, max, hold, velocity;
     float top, bottom;
@@ -184,9 +184,11 @@ final class LyricStage {
             Row row = rows[i];
             Lyrics.Line line = sheet.lines.get(i);
             float dist = i - focus.value;
-            float wave = clamp(scroll.target - scroll.value, -64, 64) * clamp(dist * .09f, -.14f, .26f);
+            float wave = showGuide || u.sound.reduceMotion ? 0 :
+                clamp(scroll.target - scroll.value, -48, 48) * clamp(dist * .065f, -.12f, .19f);
             float cy = base + row.center + wave;
             float near = sheet.synced ? Math.max(0, 1 - Math.abs(dist)) : 1;
+            near = near*near*(3-2*near);
             float guideNear = showGuide ? Math.max(0f, 1f - Math.abs(i - guideIdx)) : 0f;
             float edge = clamp(Math.min(cy - y, bottom - cy) / 56f, .05f, 1);
             float baseAlpha = showGuide ? .46f + guideNear * .48f + near * .10f : (.24f+.13f*clamp(1-Math.abs(dist)*.36f,0,1))*(1-near)+near;

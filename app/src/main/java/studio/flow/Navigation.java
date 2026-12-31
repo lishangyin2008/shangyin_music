@@ -27,6 +27,23 @@ final class Navigation {
     static float listEnd(float mini,float height,float ime){
         return Math.min(mini,height-ime)-8;
     }
+    // Animate only the incoming page. Its touch regions move with it and the
+    // glass samples this same draw, with no second surface or saved screenshot.
+    final Spring arrival=Spring.fromResponse(0,.29f,.88f,.035f);
+    private int shown=HOME_PAGE;
+    void arrive(Studio u){
+        if(shown==u.tab)return;
+        int direction=Integer.signum(slot(u.tab)-slot(shown));
+        shown=u.tab;
+        float drift=Spring.clamp(arrival.value+direction*15,-18,18);
+        arrival.snap(u.sound.reduceMotion||u.player?0:drift);
+        arrival.setTarget(0);
+    }
+    boolean step(Studio u,float dt){
+        if(u.sound.reduceMotion)arrival.snap(0);
+        return arrival.step(dt,u.homeFx);
+    }
+
     private int previous=HOME_PAGE;
     private int deviceOrigin=-1;
     private String deviceParent;

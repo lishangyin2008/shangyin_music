@@ -932,7 +932,7 @@ public final class Main extends Activity {
             }
             case "toggleHaptics":{
                 Prefs p=Prefs.get(this);p.hapticsEnabled=!p.hapticsEnabled;p.save();
-                syncPrefsToUi();notice(p.hapticsEnabled?"已开启齿轮触觉反馈":"已关闭触觉反馈");break;
+                syncPrefsToUi();notice(p.hapticsEnabled?"已开启触觉反馈":"已关闭触觉反馈");break;
             }
             case "cycleSourceOrder":{
                 Prefs p=Prefs.get(this);p.globalSourceOrder=(p.globalSourceOrder+1)%4;p.save();

@@ -13,6 +13,12 @@ final class Spring {
     static final float STIFF_SMOOTH = 195f, DAMP_SMOOTH = 27.9f;  // response 0.45, damping 1.00
     static final float STIFF_PRESS = 815f, DAMP_PRESS = 44.5f;    // response 0.22, damping 0.78
 
+    // Frame timestamps, never callback arrival times. Ignore stale or suspended time.
+    static float frameSeconds(long previous,long now,float hz) {
+        if(previous==0)return 1f/clamp(hz>0?hz:60,30,240);
+        return clamp((now-previous)*1e-9f,0,.064f);
+    }
+
     float value;
     float target;
     float velocity;
@@ -99,7 +105,7 @@ final class Spring {
     boolean step(float dt,MotionStyle style) {
         if(style!=null)dt*=style.speed();
         if (dt <= 0f) return !settled();
-        float remaining = Math.min(dt, 0.04f);
+        float remaining = Math.min(dt, 0.08f);
         if (travel > 0) {
             elapsed += remaining;
             if (elapsed >= travel - .000001f) { snap(target); return false; }

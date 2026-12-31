@@ -172,6 +172,7 @@ final class Studio {
     }
 
     void hit(float x, float y, float width, float height, String key, String label) {
+        if(drawingPage)x+=navigation.arrival.value;
         float yy = Math.max(y, upper), hh = Math.min(y + height, lower) - yy;
         if (hh > 0 && width > 0) hits.add(new Hit(x, yy, width, hh, key, label));
     }
@@ -280,6 +281,7 @@ final class Studio {
             }
             lower=contentBottom();
             drawingPage=true;
+            if(navigation.arrival.value!=0)g.translate(navigation.arrival.value,0);
             if (tab == 0) HomeDeckPage.draw(this);
             else if (tab == 3) devices();
             else if(tab==Navigation.SHELF)shelf.draw(this);
@@ -440,11 +442,12 @@ final class Studio {
         float pillPos = resolvedTabPill();
         float speed=sound.reduceMotion?0:Spring.clamp(tabStretch,-14,14);
         float lift=sound.reduceMotion?0:Spring.clamp(tabLift,0,1);
-        float stretch=Math.abs(speed)*1.5f;
+        // Compress through the turn, then recover with the moving pill.
+        float stretch=24f*(1-1/(1+Math.abs(speed)*.18f));
         float px=Navigation.INSET+span*Spring.clamp(pillPos,0,Navigation.COUNT-1);
         float l=Math.max(17,px-4*lift-stretch*.5f-speed*.38f);
         float r=Math.min(w-17,px+span+4*lift+stretch*.5f-speed*.38f);
-        float py=nav+5-3*lift+stretch*.06f,ph=52+4*lift-stretch*.12f;
+        float py=nav+5-3*lift+stretch*.115f,ph=52+4*lift-stretch*.23f;
         g.save();g.clip(l,py,r-l,ph,ph/2);
         g.gradientDiag(l,py,r-l,ph,ph/2,Spring.withAlpha(Theme.PLAYER_IDLE,.12f+lift*.12f),0x07ffffff);
         g.glow((l+r)/2+speed*2,py-5,span*.66f,Spring.withAlpha(0xffffffff,.06f+.14f*lift));

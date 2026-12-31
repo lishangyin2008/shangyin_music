@@ -5,7 +5,7 @@ import android.widget.OverScroller;
 import android.os.Build;
 
 /**
- * 120Hz Choreographer vsync 物理弹簧视图（零长按、直接丝滑滑动、卡片式跃入展开、全按钮 Q 弹反馈）：
+ * 动态刷新率 Choreographer vsync 物理弹簧视图（零长按、直接丝滑滑动、卡片式跃入展开、全按钮 Q 弹反馈）：
  * - 按下主卡轻缩一下，手指移动零等待直接丝滑划卡，松手按投影速度优雅回弹归位；
  * - 迷你播放器与全屏播放页左右滑换歌具备连续横向滑动与淡入过渡动画；
  * - 点击底部迷你播放栏以共享封面卡片形态跃入展开为全屏播放页；
@@ -40,9 +40,7 @@ final class FlowView extends View {
             gesture=0;
             cardScaleSpring.setResponse(0.24f,0.62f);
             cardScaleSpring.setTarget(1f);
-            if(Prefs.get(activity).hapticsEnabled){
-                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            }
+            pulse(HapticFeedbackConstants.LONG_PRESS);
             activity.act("custom");
             ensureAnimating();
         }
@@ -74,8 +72,9 @@ final class FlowView extends View {
     private final Choreographer.FrameCallback frameCallback=new Choreographer.FrameCallback(){
         @Override public void doFrame(long frameTimeNanos){
             choreographerActive=false;
-            float dt=lastFrameNanos==0L?1f/60f
-                :Math.max(0.001f,Math.min(0.025f,(frameTimeNanos-lastFrameNanos)/1_000_000_000f));
+            if(suspended)return;
+            if(lastFrameNanos==0&&getDisplay()!=null)displayHz=getDisplay().getRefreshRate();
+            float dt=Spring.frameSeconds(lastFrameNanos,frameTimeNanos,displayHz);
             lastFrameNanos=frameTimeNanos;
             boolean active=stepSprings(dt);
             pushToStudio();
@@ -123,10 +122,60 @@ final class FlowView extends View {
         ensureAnimating();
     }
 
+    private float displayHz=60,requestedHz;
+    private long lastPulse;
+    private final Runnable idleRate=this::releaseRate;
+
+    // Only ask for a seamless alternative of this mode. Older screens keep
+    // their system-selected cadence. Never switch resolution or pin idle audio.
+    private void interact(){
+        if(suspended||!activity.resumed||!hasWindowFocus()||ui.sound.reduceMotion||Build.VERSION.SDK_INT<31)return;
+        removeCallbacks(idleRate);
+        if(requestedHz==0&&getDisplay()!=null){
+            Window window=activity.getWindow();
+            WindowManager.LayoutParams lp=window.getAttributes();
+            if(lp.preferredRefreshRate!=0||lp.preferredDisplayModeId!=0)return;
+            android.os.PowerManager power=activity.getSystemService(android.os.PowerManager.class);
+            if(power==null||power.isPowerSaveMode())return;
+            Display.Mode mode=getDisplay().getMode();
+            float best=mode.getRefreshRate();
+            for(float hz:mode.getAlternativeRefreshRates())best=Math.max(best,hz);
+            if(best<=mode.getRefreshRate()+1)return;
+            requestedHz=lp.preferredRefreshRate=best;
+            window.setAttributes(lp);
+        }
+        if(requestedHz>0)postDelayed(idleRate,750);
+    }
+    private void releaseRate(){
+        removeCallbacks(idleRate);
+        if(requestedHz==0)return;
+        Window window=activity.getWindow();
+        WindowManager.LayoutParams lp=window.getAttributes();
+        if(lp.preferredRefreshRate==requestedHz){
+            lp.preferredRefreshRate=0;
+            window.setAttributes(lp);
+        }
+        requestedHz=0;
+    }
+    // Called only from deliberate touch paths. No override flags or vibrator service.
+    private void pulse(int kind){
+        if(suspended||!activity.resumed||!hasWindowFocus()||!isAttachedToWindow()
+            ||!ui.hapticsEnabled||ui.sound.reduceMotion||!isHapticFeedbackEnabled()
+            ||!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+        long now=android.os.SystemClock.uptimeMillis();
+        if(now-lastPulse<70)return;
+        if(android.provider.Settings.System.getInt(activity.getContentResolver(),
+            android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED,1)==0)return;
+        lastPulse=now;
+        performHapticFeedback(kind);
+    }
+    private void tickHaptic(){pulse(HapticFeedbackConstants.CLOCK_TICK);}
+
     private CollectionView dragRack;
     void freeze(boolean stop){
         suspended=stop;
         if(stop){
+            releaseRate();
             removeCallbacks(ambientTick);
             Choreographer.getInstance().removeFrameCallback(frameCallback);
             choreographerActive=false;lastFrameNanos=0;removeCallbacks(longPressTask);
@@ -156,6 +205,7 @@ final class FlowView extends View {
         }else{
             sheetSpring.setTarget(0f);
         }
+        ui.navigation.arrive(ui);
         if(gesture!=TAB_DRAG)tabSpring.setTarget(ui.navSlot());
         filterSpring.setTarget(ui.filter);
         coverSpring.setTarget(activity.media!=null&&activity.media.isPlaying()?1f:0.91f);
@@ -199,6 +249,7 @@ final class FlowView extends View {
 
     private boolean stepSprings(float dt){
         boolean active=false;
+        active|=ui.navigation.step(ui,dt);
         if(ui.sound.reduceMotion)folderSlide.snap(0);
         active|=folderSlide.step(dt,ui.sheetFx);ui.folderShift=folderSlide.value;
         if(ui.sound.reduceMotion)wideFade.snap(wideFade.target);
@@ -324,7 +375,7 @@ final class FlowView extends View {
         }
         int target=Math.round(deckPosSpring.target)+delta;
         deckPosSpring.settleCard(target,-velocityX/Math.max(150f,ui.coverW*.62f));
-        if(delta!=0&&ui.hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+
         ui.index=wrapDeck(target);
         ensureAnimating();
     }
@@ -426,6 +477,7 @@ final class FlowView extends View {
     }
 
     @Override protected void onDetachedFromWindow(){
+        releaseRate();removeCallbacks(ambientTick);lastFrameNanos=0;
         removeCallbacks(longPressTask);
         removeCallbacks(hideWide);wideActive=false;
         tabLift.snap(0);tabSpring.snap(ui.navSlot());playerSpring.snap(ui.player?1:0);
@@ -461,6 +513,7 @@ final class FlowView extends View {
         if(wideActive&&event.getActionMasked()!=MotionEvent.ACTION_MOVE)resetWide();
         switch(event.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
+                interact();
                 removeCallbacks(longPressTask);
                 scroller.forceFinished(true);
                 lyricIdle=0;
@@ -480,7 +533,7 @@ final class FlowView extends View {
                     gesture=SHELF_SEEK;ui.shelf.scrub(ui,x);invalidate();
                 }else if(key.startsWith("moveQueue:")){
                     dragRow=Integer.parseInt(key.substring(10));gesture=9;
-                    if(ui.hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    tickHaptic();
                 }else if(key.startsWith("eq:")||key.equals("balance")||key.equals("crossfade")||key.equals("crossfeed")){
                     gesture=8;
                     ui.audio.drag(ui.sound,key,x,y);invalidate();
@@ -506,6 +559,7 @@ final class FlowView extends View {
                 return true;
 
             case MotionEvent.ACTION_MOVE:
+                if(requestedHz>0){removeCallbacks(idleRate);postDelayed(idleRate,750);}
                 if(gesture==SHELF_SEEK){
                     ui.shelf.scrub(ui,x);invalidate();return true;
                 }
@@ -580,10 +634,14 @@ final class FlowView extends View {
                     tabSpring.snap(at);
                     if(hovered!=Math.round(at)){
                         hovered=Math.round(at);
-                        if(ui.hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        tickHaptic();
                     }
                 }
-                if(gesture==RACK_DRAG)dragRack.browse(dx);
+                if(gesture==RACK_DRAG){
+                    int before=Math.round(dragRack.rack.value);
+                    dragRack.browse(dx);
+                    if(Math.round(dragRack.rack.value)!=before)tickHaptic();
+                }
                 if(gesture==SLEEVE_DRAG)ui.collection.dragSleeve(dx,ui.w);
                 if(gesture==5){
                     if(!overlay){
@@ -600,7 +658,7 @@ final class FlowView extends View {
                         ui.lib.queue.add(to,ui.lib.queue.remove(dragRow));ui.lib.queueVersion++;
                         if(activity.media!=null&&activity.media.playing&&!activity.media.switching)activity.media.handoff.cancel();
                         y0+=(to-dragRow)*66;dragRow=to;
-                        if(ui.hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        tickHaptic();
                         invalidate();
                     }
                 }
@@ -640,7 +698,7 @@ final class FlowView extends View {
                     if(Math.abs(distance)>=24){
                         activity.act(distance<0?"cycleFolder:1":"cycleFolder:-1");
                         folderSlide.snap(distance<0?20:-20);
-                        if(ui.hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        tickHaptic();
                     }
                     folderSlide.setTarget(0);
                 }
@@ -659,13 +717,16 @@ final class FlowView extends View {
                 if(finishedGesture==SLEEVE_DRAG)ui.collection.releaseSleeve(vxDp,false);
                 if(finishedGesture==0&&key!=null&&key.equals(ui.at(x,y))){
                     performClick();
+                    if((key.startsWith("tab:")&&!key.equals("tab:"+ui.navSlot()))||key.startsWith("like:")
+                        ||key.equals("toggle")||key.equals("full")||key.equals("next")||key.equals("prev")
+                        ||key.equals("nextCard")||key.equals("mode"))tickHaptic();
                     activity.act(key);
                 }
                 if(finishedGesture==1){
                     int step=Spring.gearStep(dx,vxDp,28f,180f);
                     int targetCard=dragStartCard+step;
                     deckPosSpring.settleCard(targetCard,-vxDp/Math.max(150f,ui.coverW*.62f));
-                    if(step!=0&&ui.hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    if(step!=0)tickHaptic();
                     ui.index=wrapDeck(targetCard);
                 }
                 if(finishedGesture==2){
@@ -682,7 +743,7 @@ final class FlowView extends View {
                 if(finishedGesture==4){
                     int step=Spring.gearStep(dx,vxDp,26f,180f);
                     if(step!=0){
-                        if(Prefs.get(activity).hapticsEnabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        tickHaptic();
                         activity.act(step>0?"next":"prev");
                     }else{
                         trackSlideSpring.setResponse(0.24f,0.88f);
@@ -693,7 +754,9 @@ final class FlowView extends View {
                     if(overlay){
                         if(dy>72f||vyDp>480f)activity.handleBack();
                     }else{
-                        ui.player=Studio.expand(playerSpring.value,dy,vyDp);
+                        boolean expand=Studio.expand(playerSpring.value,dy,vyDp);
+                        if(ui.player!=expand)tickHaptic();
+                        ui.player=expand;
                         playerSpring.velocity=Spring.clamp(-vyDp/Math.max(1,ui.h*.61f),-4,4);
                     }
                     syncTargets();
