@@ -1,5 +1,45 @@
 # 商隐音乐 Android 开发交接
 
+## 2027-01-01 · 0.16.0 / 37 · 已验证未签名候选，等待原证书验收
+
+- 源码 `c9b9df112289f2d8e9b67976307ed06da61249a2`，[CI 53007643546](https://github.com/lishangyin2008/shangyin_music/actions/runs/53007643546) 三项通过。包名 `studio.flow.music`，签发输入 [api28-check](https://github.com/lishangyin2008/shangyin_music/actions/runs/53007643546/artifacts/18346938914) 中的 `Flow-0.16.0-unsigned.apk`，8,941,445 字节，SHA-256 `6fadc257de22c74634e0ea946dd481bcd81658eead0f12176b677ffbb5e89f9a`。Android 9 构建、Android 15 构建及独立 git archive 重建三份一致。下载的 ZIP 与 APK 已回验，DEX、Manifest、资源表、内置素材均核对。flow-build 属独立临时签名预览，不能用于正式签发。
+- 1524 项断言，分段缓存 634 项、固定随机、一起听、搜索与 151 歌单回归通过。两端实际点迷你栏 → 封面 → 合成歌词，包括四色拼贴、灰度及无图。背景换图时迷你栏 / 导航的像素差，Android 9 从 18 / 8 到 32 / 19，Android 15 从 44 / 30 到 57 / 49。稳定重绘每组 36 帧，渐变缓存槽均无替换。
+- 按相同默认预设模拟 60 Hz 展开从 21 帧到 18 帧、120 Hz 从 41 到 35 帧。收起下移峰值约 1.37 → 1.58 dp 后归零。实际软件模拟器各 12 次绘制，首次变化至全开约 861 / 1745 ms。Android 15 三轮含提前返回，25 个亮度样本均未全黑。尚无手机端实测，不作实机提速或无掉帧承诺。
+- 拒绝旧正式包、预览包、未签名包与缺包的四个安装前检查通过。历史正式升级仅验证至 0.14.7 / 36，**尚未验证 36 → 37**。不改 main 或正式下载。下方操作只交给已授权签发方，在干净工作区和空白一次性模拟器上执行。
+
+### 签发方复现与验收
+
+使用 JDK 21、Android SDK 35、Build Tools 35.0.0。可在候选提交的独立工作区直接运行以下步骤。签名环境沿用已有受保护变量，别在日志输出变量内容。若由独立签名服务处理，只交付摘要核对通过的原始未签名包，并将返回文件放到 out/Flow-0.16.0-signed.apk，跳过本地签名行。
+
+```bash
+set -eu
+bash tools/rebuild-0160.sh
+echo '6fadc257de22c74634e0ea946dd481bcd81658eead0f12176b677ffbb5e89f9a  out/Flow-0.16.0-unsigned.apk' | sha256sum -c -
+bt="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?}}/build-tools/35.0.0"
+test -f "${FLOW_DEBUG_KEY:?}" && test "${FLOW_KEY_ALIAS:?}" != androiddebugkey || exit 1
+"$bt/apksigner" sign --ks "$FLOW_DEBUG_KEY" --ks-key-alias "$FLOW_KEY_ALIAS" \
+  --ks-pass env:FLOW_STORE_PASS --key-pass env:FLOW_KEY_PASS \
+  --out out/Flow-0.16.0-signed.apk out/Flow-0.16.0-unsigned.apk
+python3 tools/verify-0146.py --candidate downloads/Flow-0.14.6.apk \
+  --successor downloads/Flow-0.14.7.apk --release-0160 out/Flow-0.16.0-signed.apk \
+  --against out/Flow-0.16.0-unsigned.apk
+bash tools/smoke-api28.sh --upgrade-0160 out/Flow-0.16.0-signed.apk
+```
+
+如使用独立签发环境，验收命令可在独立测试环境执行，无需签名密钥。只有确认 36 → 37 升级、安装字节、身份、收藏重启、第二首播放均通过，才准备正式分支的版本与下载区。仅在测试环境运行下列命令，不携带签名凭据。
+
+```bash
+set -eu
+python3 tools/prepare-0147.py --rc-0160 --stage-release
+mkdir -p out/android
+cp out/Flow-0.16.0-signed.apk out/android/Flow.apk
+FLOW_KEY_ALIAS=release python3 tools/readme_apk.py --update
+git add app/build.gradle app/src/main/AndroidManifest.xml app/src/main/java/studio/flow/Studio.java README.md downloads/Flow-0.16.0.apk
+python3 tools/readme_apk.py --staged
+```
+
+签发方再复核正式分支完整 CI、原证书、无并行发布、最新 main 与签发包摘要，最后非强制快进。
+
 ## 2027-01-01 · 0.16.0 / 37 · 正式候选与升级验收入口
 
 - [6cdc126 三项通过](https://github.com/lishangyin2008/shangyin_music/actions/runs/53002566768)。实点迷你栏，从首次变化到全开，Android 9 / 15 各 12 次绘制，用时 899 / 3257 ms。动画步长上限 25 ms，低帧率下会拉长。289 ms 是默认参数，未证实真机加快 15%。Android 15 三次开合含提前返回，25 个采样窗口未全黑。原截图显示内置导览，本步改在隔离播放服务注入合成测试文字，并检查真实歌词、四色拼贴与无图。
