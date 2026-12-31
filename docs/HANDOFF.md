@@ -1,5 +1,13 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-31 · 0.14.7 / 36 固定随机队列验收 · 停在候选
+
+- 分支 `feat/android-0147-fixed-shuffle`，候选源码 [b610089f89cf102d0a5ab8ab1c122c4c07c1bd8e](https://github.com/lishangyin2008/shangyin_music/commit/b610089f89cf102d0a5ab8ab1c122c4c07c1bd8e)。[三项 CI](https://github.com/lishangyin2008/shangyin_music/actions/runs/52927436248) 最终均成功。本条只更新交接。未改 main、正式下载、账号授权和 PC。
+- [Android 9](https://github.com/lishangyin2008/shangyin_music/actions/runs/52927436248/job/163864767599) 以 0→1→3→2 为一轮，耳机媒体按键从 2 退到 3、1、0，再进到 1、3、2、0。[Android 15](https://github.com/lishangyin2008/shangyin_music/actions/runs/52927436248/job/163861831602) 同一用例得到另一固定轮 0→3→1→2。两端均从重启恢复后实点播放器队列、手选、上一首和下一首，通过临近尾端后自然播完、循环、缺失文件解码失败保持游标与排列、修复后重试同一首、队列删加和熄屏控制。媒体按键由 MediaController 派发，熄屏时 keyguard=false。未测试真机锁屏面板、实体耳机或真实账号。原歌单与编辑列表保持源顺序。
+- Android 9 [首次运行](https://github.com/lishangyin2008/shangyin_music/actions/runs/52927436248/job/163861831240) 随机专项已通过，之后既有「一起听」恢复再开偏差 190 ms，按 120 ms 上限拒绝。同提交仅重跑失败任务，再开偏差 1 ms，保留偶发现象，未改混音实现或阈值。Android 15 歌单、检索、导出、个人主页、合并和一起听通过。0.14.6 原包经修正后的手动点歌检查通过，不据此判断手机自动切歌根因。
+- JDK 21、SDK 35、Build Tools 35.0.0。运行 `bash tools/render.sh --test-only` 和 `python3 tools/prepare-0147.py --unsigned`。本地、独立 git archive 后临时升版构建和 CI 的 `studio.flow.music` 未签名 APK SHA-256 均为 `2905b5c974e16fdac235c1d51956e451f037f0d3ee7baf06c9a0098b1bbb7b72`。交互实测为隔离包 preview0147，关于页 0.14.7-rc1 / 36。
+- **没有签发或发布。** 正式链测到 0.14.6 / 35，35 → 36 明确跳过。签发方后续在独立干净工作树用 `python3 tools/prepare-0147.py --stage-release` 和 `bash tools/build.sh --unsigned`，按原证书安全流程签发。用干净 API 28 模拟器运行 `bash tools/smoke-api28.sh --upgrade-0147 /绝对路径/Flow-0.14.7.apk`。验证固定旧包、同证书、非签名内容、版本、安装文件、UID、首次安装时间、重启收藏及第二首播放。另复核旧历史迁移、偏好及歌单保留后再决定发布。
+
 ## 2026-12-31 · 固定随机队列 ④ 同一来源手选与双系统播放测试
 
 - [1d8167f CI](https://github.com/lishangyin2008/shangyin_music/actions/runs/52926494859) 三项通过。Android 9 确认随机重启和回退前进、正式包专辑第二首手选。0.14.7 尚未原签名，升级 35 → 36 明确 SKIP。
