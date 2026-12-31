@@ -1,5 +1,12 @@
 # 商隐音乐 Android 开发交接
 
+## 2026-12-31 · 0.16.0-dev1 / 37 · 视觉首步验收
+
+- 从 dev2 交接 1aa8ac2 接续。[基线](https://github.com/lishangyin2008/shangyin_music/actions/runs/52990785000)、[预览源码 a1a0370](https://github.com/lishangyin2008/shangyin_music/actions/runs/52991994043)、[复测 a680aa6](https://github.com/lishangyin2008/shangyin_music/actions/runs/52993378786) 最终均为三项通过。复测仅改探针与交接。Android 15 首次复测在视觉测试通过后，ProfileProbe.search 第 424 行遇到输入事件目标窗口不属于应用，原提交单独重跑失败任务通过，未放宽检查。
+- Android 9、15 使用四张合成封面，走首页点迷你条展开、切换封面、返回。海景首页和播放页收敛为 #1C3D46 和光晕 #2B6574，灰图回到 #202A3A。对照图与原窗口在交付测试包，覆盖两端玻璃效果及降级。另回归 151 张合成歌单、离线中文搜索、播放模式提示、提前返回、一起听与缓存定位。横屏和减少动效由 Java 测试覆盖。
+- 每组预热 6 帧后测 36 帧，首页、播放页渐变槽替换由 144、72 次降到收敛后每组 0 次，两端各两组且 Android 15 重跑一致。DRAW_DURATION 中位值（微秒，首页 / 播放页）Android 9 基线 475 / 323，复测 589 / 399、567 / 382，首页 p95 最差 6095。Android 15 基线 443 / 259，复测 474 / 263、466 / 289，重跑 437 / 264、424 / 258。缓存复用已证实，绘制耗时未一致下降。不同宿主、短样本、静止重绘无法证明真机掉帧减少。待同机验证低端 Android 9、高刷连续拖动、换曲、玻璃与横屏，以及本地真实导入后封面加载。
+- 独立预览 `studio.flow.music.preview016` 使用 [flow-build](https://github.com/lishangyin2008/shangyin_music/actions/runs/52991994043/artifacts/18341415836) 中的 `out/android/Flow.apk`，8,947,016 字节，SHA-256 `6e1c44440f55d29bae533175e5917dd49edba52c3d46e675dfc03596b22616ee`。JDK 21 + Android SDK 35 + Build Tools 35.0.0 下运行 `bash tools/render.sh --test-only` 和 `bash tools/build.sh --preview-unsigned`，预览未签名 SHA-256 `a5a98f9897ae701ac486afa2a77f4468f23e784628b1c30a7b6789167599660a`，两轮构建及模拟器一致。CI 临时签名不同。历史正式包 35 → 36 回归通过，未验证 36 → 37 正式升级。未使用原证书，main、下载及播放引擎均未改。到此停在独立预览。
+
 ## 2026-12-31 · 0.16.0-dev1 · 收敛后复测
 
 - [源码 a1a0370，CI 52991994043](https://github.com/lishangyin2008/shangyin_music/actions/runs/52991994043) 三项通过。预览 APK 8,947,016 字节，比 dev2 增加 4 KiB。Android 9 首页/播放器渐变槽替换 0/0 次，Android 15 为 3/0 次。但 Android 15 首页共绘制 44 次（预期 42），首张截图仍偏蓝，绘制 p95 达 11,979 微秒。帧步长受限，固定等待不能确保颜色已收敛。不能据此认定真机掉帧改善。
