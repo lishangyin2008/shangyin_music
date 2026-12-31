@@ -353,9 +353,9 @@ public final class ProfileProbe extends Instrumentation {
     private void navigation(Activity a,Bundle result)throws Exception{
         Object u=ui(()->get(a,"ui"));
         String version=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
-        if (!"0.16.0-dev1".equals(version)
+        if (!"0.16.0-dev2".equals(version)
                 || a.getPackageManager().getPackageInfo(a.getPackageName(),0).getLongVersionCode() != 37) {
-            throw new AssertionError("expected 0.16.0-dev1 / 37");
+            throw new AssertionError("expected 0.16.0-dev2 / 37");
         }
         waitFor(()->(int)get(u,"tab")==0&&target(u,"search","搜索音乐"),"home search");
         Object lib=ui(()->get(u,"lib"));
@@ -527,7 +527,7 @@ public final class ProfileProbe extends Instrumentation {
         Bundle out=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
-            boolean p1=pkg.equals("studio.flow.music.preview016");
+            boolean p1=pkg.equals("studio.flow.music.preview016b");
             if(!p1&&!pkg.equals("studio.flow.music.preview0143"))throw new AssertionError(pkg);
             Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));

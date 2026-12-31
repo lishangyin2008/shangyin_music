@@ -2,6 +2,7 @@ package studio.flow;
 
 /** Both renderers use the same logical dp coordinates and the same hit regions. */
 abstract class Brush {
+    void mist(Studio u,float opacity){}
     boolean profileArt(boolean cover,float x,float y,float w,float h,float r){return false;}
     float dockBlur=1,panelBlur=1;
     boolean beginDock(float w,float h,float mini){return false;}

@@ -9,6 +9,7 @@ final class WidePlayer {
         float w=u.w,h=u.h,top=u.top,bottom=u.nav+65,split=w*.43f;
         g.gradientDiag(0,0,w,h,0,u.light.sky,BG_VOID);
         g.glow(w*.4f,h*.42f,h*.88f,Spring.withAlpha(u.light.glow,.35f));
+        g.mist(u,1);
         float cx=split/2+10,cy=top+30;
         u.icon(DOWN,42,cy,20,2,TEXT_PRIMARY);u.hit(10,top,70,60,"back","收起");
         float visible=Spring.clamp(u.wideTools,0,1);

@@ -8,6 +8,11 @@ import java.io.*;
 
 final class AndroidBrush extends Brush {
     Canvas cv;
+    AndroidMist mist;
+    @Override void mist(Studio u,float opacity){
+        Library.Song s=lib.now();
+        mist.draw(cv,s.art<0?Files.art.get(s):covers,Math.max(-1,s.art),u.sound.reduceMotion,opacity,u.w,u.h);
+    }
     boolean artChanged;
     private Dock31 dock;
     @Override boolean beginDock(float w,float h,float mini){

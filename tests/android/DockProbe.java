@@ -93,6 +93,15 @@ public final class DockProbe extends Instrumentation {
         }
         return total/(24*height);
     }
+    private void toggleLyrics(boolean open)throws Exception{
+        Object hit=ui(()->{
+            for(Object h:(List<?>)get(studio,"hits"))if("toggleLyrics".equals(get(h,"key")))return h;
+            throw new AssertionError("artwork hit");
+        });
+        tap((float)get(hit,"x")+(float)get(hit,"w")*.5f,(float)get(hit,"y")+(float)get(hit,"h")*.5f);
+        await("tap lyrics "+open,()->(boolean)get(studio,"lyricsOpen")==open
+            && Math.abs((float)get(studio,"lyricMix")-(open?1:0))<.002f);
+    }
     private void tap(float x,float y){
         long t=SystemClock.uptimeMillis();
         for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
@@ -163,6 +172,16 @@ public final class DockProbe extends Instrumentation {
         moving.setAccessible(true);
         await("settled light "+name,()->!(boolean)moving.invoke(light)
             && (int)get(light,"sky")==sky && (int)get(light,"glow")==glow);
+        if(!"home".equals(name)){
+            Object mist=get(get(canvas,"brush"),"mist"),fade=get(mist,"fade");
+            java.lang.reflect.Method active=fade.getClass().getDeclaredMethod("moving");
+            active.setAccessible(true);
+            await("mist "+name,()->{
+                Object wanted=get(mist,"wanted");
+                return wanted!=null&&((java.lang.ref.Reference<?>)wanted).get()==cover
+                    &&get(wanted,"texture")!=null&&!(boolean)active.invoke(fade);
+            });
+        }
         result.putString("settled_"+name,Integer.toHexString(sky)+"/"+Integer.toHexString(glow));
         // Allow SurfaceFlinger to present the verified frame before screencap.
         SystemClock.sleep(200);
@@ -212,11 +231,18 @@ public final class DockProbe extends Instrumentation {
         frames(activity,result,"playerLight");
         frames(activity,result,"playerLightRepeat");
         int idx=ui(()->(int)get(lib,"current"));
+        java.lang.reflect.Method parse=Class.forName("studio.flow.Lyrics").getDeclaredMethod("parse",String.class);
+        parse.setAccessible(true);
+        Object demo=parse.invoke(null,"[00:00.00]当前行 · 文字对比测试\n[00:10.00]第二行 · 近景\n[00:16.00]第三行 · 中景\n[00:22.00]第四行 · 远景\n[00:30.00]第五行 · 结束");
+        ui(()->{field(studio,"lyricsSheet").set(studio,demo);return true;});
+        toggleLyrics(true);
+        capture("lyrics",covers[0],result);
         for(int i=1;i<=3;i++){
             Bitmap b=covers[i];
             ui(()->{art.put(((List<?>)get(lib,"songs")).get(idx),b);sync.invoke(canvas);return true;});
             capture("cover"+i,b,result);
         }
+        toggleLyrics(false);
         sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
         await("return to dock",()->!(boolean)get(studio,"player")&&(float)get(studio,"playerOpen")<.005f);
         result.putString("light","four synthetic covers, tap mini, return");
@@ -225,7 +251,7 @@ public final class DockProbe extends Instrumentation {
         Bundle out=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
-            if(!pkg.equals("studio.flow.music.preview016"))throw new AssertionError("preview only");
+            if(!pkg.equals("studio.flow.music.preview016b"))throw new AssertionError("preview only");
             Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));
             await("ready",()->(canvas=(View)get(a,"canvas"))!=null&&canvas.hasWindowFocus()

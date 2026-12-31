@@ -88,6 +88,7 @@ final class FlowView extends View {
     FlowView(Main context,Studio state){
         super(context);activity=context;ui=state;
         brush=new AndroidBrush(context,ui.lib);
+        brush.mist=new AndroidMist(this::postInvalidateOnAnimation);
         ui.coverHook=songIdx->{
             if(songIdx>=0&&songIdx<ui.lib.songs.size()){
                 CoverLoader.requestSongCover(ui.lib.songs.get(songIdx));
@@ -262,6 +263,7 @@ final class FlowView extends View {
         active|=filterSpring.step(dt,ui.homeFx);
         active|=coverSpring.step(dt,ui.playerFx);
         active|=ui.light.step(dt,ui);
+        active|=brush.mist.fade.step(dt*ui.playerFx.speed());
         active|=toastSpring.step(dt,ui.sheetFx);
         active|=pressSpring.step(dt);
         if(!touchDown&&pressSpring.settled()&&!ui.pressedKey.isEmpty()){
@@ -404,9 +406,10 @@ final class FlowView extends View {
                 ui.keyboardHeight=Math.max(0,getHeight()-visibleFrame.bottom)/scale;
             }
         }
+        if(ui.resolvedPlayer()<=0 && !wide)brush.mist.hide();
         ui.draw(brush,getWidth()/scale,getHeight()/scale,head/scale,foot/scale);
         cv.restore();brush.cv=null;
-        if(ui.light.moving() || brush.artChanged)ensureAnimating();
+        if(ui.light.moving() || brush.mist.fade.moving() || brush.artChanged)ensureAnimating();
         brush.artChanged=false;
     }
 

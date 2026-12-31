@@ -347,6 +347,7 @@ final class Studio {
         g.glow(x+width*.22f+dx,y+height*.28f+dy,width*.90f*spread,Spring.withAlpha(glow,.39f*p));
         g.glow(x+width*.88f-dx,y+height*.57f-dy,width*.74f*spread,Spring.withAlpha(glow,.34f*p));
         g.glow(x+width*.34f-dx,y+height*.87f,width*.61f,Spring.withAlpha(light.accent,.075f*p));
+        if(p>.42f)g.mist(this,ramp(.42f,1,p));
         float controls=ramp(.43f,.96f,p);
         if(controls>0){
             g.saveAlpha(x,y,width,height,controls);

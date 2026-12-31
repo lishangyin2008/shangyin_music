@@ -5,7 +5,7 @@ src=${1:-app/src/main/java/studio/flow}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mapfile -t deps < <(find "$src"/{provider,match} -name '*.java' | sort)
-for name in DailyMix HomeDeckPage PlaylistSheet SearchPage ExportPlan ShuffleHistory CoverLight PerceptualPalette AudioDsp Overlap MotionStyle PlaylistMix Bookmarks QualityPlan SoundProfile LyricStage SoundPanel WidePlayer NowPlayingPage PlayerScene; do
+for name in DailyMix HomeDeckPage PlaylistSheet SearchPage ExportPlan ShuffleHistory CoverMist CoverLight PerceptualPalette AudioDsp Overlap MotionStyle PlaylistMix Bookmarks QualityPlan SoundProfile LyricStage SoundPanel WidePlayer NowPlayingPage PlayerScene; do
     if [[ -f "$src/$name.java" ]]; then deps+=("$src/$name.java"); fi
 done
 java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d "$tmp" "$src"/{Spring,Theme,Lyrics,Listening,Navigation,LibraryMenus,ProfilePage,SettingsPage,ShelfPage,CollectionView,DownloadQueue,Studio,Library,Brush,Icons,DownloadOptions}.java "${deps[@]}" tools/Bench.java

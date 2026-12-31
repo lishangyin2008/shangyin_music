@@ -42,8 +42,8 @@ mkdir "$tmp/classes" "$tmp/dex"
 probe="$preview_package.probe"
 provider=""
 if [[ "$testClass" == TogetherProbe ]]; then
-  [[ "$preview_package" == studio.flow.music.preview016 ]]
-  provider='<provider android:name="studio.flow.probe.TogetherProbe$Tones" android:authorities="studio.flow.music.preview016.probe.tones" android:exported="true" />'
+  [[ "$preview_package" == studio.flow.music.preview016b ]]
+  provider='<provider android:name="studio.flow.probe.TogetherProbe$Tones" android:authorities="studio.flow.music.preview016b.probe.tones" android:exported="true" />'
 fi
 cat > "$tmp/AndroidManifest.xml" <<MANIFEST
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$probe">
@@ -82,7 +82,7 @@ elif [[ "$testClass" == DockProbe ]]; then
     run_probe dock dock
     adb shell am force-stop "$preview_package"
     run_probe light cover-light
-    for name in home player cover1 cover2 cover3; do
+    for name in home player lyrics cover1 cover2 cover3; do
         adb pull "/data/local/tmp/light-$name.png" "$output/light-$name.png"
         test -s "$output/light-$name.png"
     done
@@ -99,7 +99,7 @@ elif [[ "$testClass" == ProfileProbe ]]; then
     run_probe write profile-write
     adb shell am force-stop "$preview_package"
     run_probe read profile-read
-    if [[ "$preview_package" == studio.flow.music.preview016 ]]; then
+    if [[ "$preview_package" == studio.flow.music.preview016b ]]; then
         adb shell am force-stop "$preview_package"
         run_probe shelf shelf-locator
         adb shell am force-stop "$preview_package"

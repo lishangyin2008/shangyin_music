@@ -1,5 +1,10 @@
 # 商隐音乐 Android 开发交接
 
+## 2027-01-01 · 0.16.0-dev2 · 全屏封面柔焦
+
+- 从 7266e14 接续。全屏播放器和歌词共用封面完整色彩分布，后台 24×24 采样、三轮双向柔焦、放大与暗层。8 个弱引用来源缓存，常驻纹理像素合计约 18 KiB，队列最多 1 个待办，旧结果丢弃。切歌支持中断、无图回落 dev1、减少动效立即切换。独立包 studio.flow.music.preview016b，保留 dev1 安装。
+- Java 全回归通过，新增空间分布、高频抑制、8 类对比度、60/90/120 Hz 过渡与缺图测试，30 帧点击区域摘要 19da7d35。两端新增迷你条 → 点击封面 → 合成测试文字与四图的窗口探针，等待 CI。后续还需通透玻璃、展开约缩短 15%、收起轻回弹与正式候选 36 → 37 验证。
+
 ## 2026-12-31 · 0.16.0-dev1 / 37 · 视觉首步验收
 
 - 从 dev2 交接 1aa8ac2 接续。[基线](https://github.com/lishangyin2008/shangyin_music/actions/runs/52990785000)、[预览源码 a1a0370](https://github.com/lishangyin2008/shangyin_music/actions/runs/52991994043)、[复测 a680aa6](https://github.com/lishangyin2008/shangyin_music/actions/runs/52993378786) 最终均为三项通过。复测仅改探针与交接。Android 15 首次复测在视觉测试通过后，ProfileProbe.search 第 424 行遇到输入事件目标窗口不属于应用，原提交单独重跑失败任务通过，未放宽检查。
