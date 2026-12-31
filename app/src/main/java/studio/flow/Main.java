@@ -231,7 +231,11 @@ public final class Main extends Activity {
     private void playOnline(){
         if(ui.pendingOnlineTrack==null)return;
         int id=lib.addOnline(ui.pendingOnlineTrack);if(id<0)return;
-        lib.setQueue(Collections.singletonList(id));queueRevision=lib.queueVersion;
+        boolean same = pendingOrigin != null && queueOrigin != null &&
+            (pendingOrigin == queueOrigin || (pendingOrigin.id > 0 && pendingOrigin.id == queueOrigin.id
+                && pendingOrigin.platform == queueOrigin.platform));
+        lib.selectPlaylistTrack(id, same, queueRevision);
+        queueRevision=lib.queueVersion;
         queueOrigin=pendingOrigin;queued=0;
         media.play(id);showSheet("");ui.player=true;
         if(queueOrigin!=null)extendQueue(queueOrigin);else media.store();

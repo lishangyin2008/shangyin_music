@@ -436,6 +436,11 @@ final class Library {
         if (mode == 2) shuffle.reshuffle(this, started);
         else shuffle.clear();
     }
+    // A second tap in an already assembled playlist must not replace it with a one-song queue.
+    void selectPlaylistTrack(int id, boolean sameSource, long assembledVersion) {
+        if (mode == 2 && sameSource && assembledVersion == queueVersion && queue.contains(id)) return;
+        setQueue(Collections.singletonList(id));
+    }
     void setQueue(List<Integer> list){setQueue(list,false);}
     void setQueue(List<Integer> list,boolean localOnly){
         ArrayList<Integer> valid=new ArrayList<>();

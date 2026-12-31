@@ -20,6 +20,9 @@ if [[ "${1:-}" == --dock28 || "${1:-}" == --dock35 ]]; then
 elif [[ "${1:-}" == --together28 || "${1:-}" == --together35 ]]; then
   testClass=TogetherProbe
   if [[ "$1" == --together35 ]]; then sdkLevel=35; output=out/glass; fi
+elif [[ "${1:-}" == --shuffle35 ]]; then
+  sdkLevel=35
+  output=out/glass
 elif [[ "${1:-}" == --export ]]; then
   testClass=ExportProbe
   sdkLevel=35
@@ -94,7 +97,13 @@ elif [[ "$testClass" == ProfileProbe ]]; then
         run_probe mix playlist-merge
     fi
 else
-    run_probe playback probe
+    if [[ "${1:-}" == --shuffle35 ]]; then
+        adb shell am force-stop "$preview_package"
+        run_probe fixed shuffle-playback
+    else
+        run_probe playback probe
+    fi
     adb shell am force-stop "$preview_package"
     run_probe restart shuffle-restart
+    adb shell input keyevent 82
 fi

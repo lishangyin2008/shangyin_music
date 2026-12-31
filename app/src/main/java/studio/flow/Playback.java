@@ -40,6 +40,7 @@ public final class Playback extends Service {
         else refresh();
     }
     void queueChanged(){
+        if (lib.mode == 2) lib.shuffle.queueChanged(lib);
         if(!switching&&playing)handoff.preload();
     }
     boolean usingCache,lyricsLoading,dead,scanning=true;

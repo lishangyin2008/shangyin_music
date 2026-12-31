@@ -26,6 +26,15 @@ public final class ShuffleTest {
         Library l=fixture(5);
         List<String> fixed=Arrays.asList("demo-0","demo-3","demo-1","demo-4","demo-2");
         l.shuffle.restore(l,fixed,0);
+        long assembled = l.queueVersion;
+        l.selectPlaylistTrack(4, true, assembled);
+        assert assembled == l.queueVersion && fixed.equals(l.shuffle.snapshot());
+        Library changed = fixture(5);
+        changed.selectPlaylistTrack(4,false,changed.queueVersion);
+        assert changed.queue.equals(Collections.singletonList(4));
+        changed.setQueue(Arrays.asList(0,1,2,3,4));
+        changed.selectPlaylistTrack(1,true,changed.queueVersion-1);
+        assert changed.queue.equals(Collections.singletonList(1));
         for(int n=0;n<20;n++){
             start(l,4);
             for(int id:new int[]{1,3,0}) assert step(l,-1)==id;
@@ -62,6 +71,12 @@ public final class ShuffleTest {
         assert step(l,-1)==3 && step(l,1)==2;
         l.setQueue(Collections.singletonList(2));
         assert step(l,-1)==2 && step(l,1)==2;
+        l.songs.get(2).files.clear();
+        l.shuffle.queueChanged(l);
+        assert l.shuffle.snapshot().isEmpty();
+        l.songs.get(2).files.add(new Library.FileRef("asset:fixture.wav","audio/wav",44100,16,0));
+        l.shuffle.queueChanged(l);
+        assert l.shuffle.snapshot().size()==1;
         l.queue.clear();
         l.queueVersion++;
         assert l.adjacent(1)==2;
