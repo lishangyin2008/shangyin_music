@@ -47,8 +47,13 @@ if [[ -n "$candidate" ]]; then
 fi
 if [[ -n "$release" ]]; then
     # Reject the old release, previews and missing signatures before any install.
-    python3 tools/prepare-0147.py --rc-0160 --unsigned
-    rc=(--successor "$candidate" --release-0160 "$release" --against out/Flow-0.16.0-unsigned.apk)
+    rc=(--successor "$candidate" --release-0160 "$release")
+    if [[ $# == 0 ]]; then
+        rc+=(--published-0160)
+    else
+        python3 tools/prepare-0147.py --rc-0160 --unsigned
+        rc+=(--against out/Flow-0.16.0-unsigned.apk)
+    fi
     "${verify[@]}" "${rc[@]}"
 fi
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 28
@@ -79,28 +84,26 @@ if [[ -z "$candidate" && "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuf
     python3 tools/prepare-0147.py --unsigned
 fi
 # Exercise this branch in its own sandbox before the historical release checks.
-if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == "feat/android-016-cover-light" ]] ||
+if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" ]] ||
    [[ -z "$candidate" && ( "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" ||
        "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" ||
        "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" ) ]]; then
     source tools/preview-version.sh
     bash tools/build.sh
     bash tools/check-apk.sh
-    if [[ "${GITHUB_REF_NAME:-}" == "feat/android-016-cover-light" ]]; then
+    if [[ "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" ]]; then
         # Ensure an unsigned-only rebuild matches the actual input to preview signing.
         sha256sum out/android/preview-unsigned.apk >out/api28/preview.sha256
         bash tools/build.sh --preview-unsigned
         sha256sum -c out/api28/preview.sha256
-        python3 tools/prepare-0147.py --rc-0160 --unsigned
-        cp out/Flow-0.16.0-unsigned.apk out/api28/
-        bash tools/test-0160-gate.sh
+        echo "Preview tested independently. No signed 0.17.0 provided."
     fi
     if [[ "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" ]]; then
         bash tools/test-0147-gate.sh
     fi
     adb install out/android/Flow.apk
     bash tools/probe-playback.sh
-    if [[ "$preview_package" == studio.flow.music.preview0162 ]]; then
+    if [[ "$preview_package" == studio.flow.music.preview0171 ]]; then
         bash tools/probe-playback.sh --dock28
         bash tools/probe-playback.sh --seek28
         bash tools/probe-playback.sh --together28
@@ -228,7 +231,7 @@ if [[ -n "$release" ]]; then
     test "$before" = "$(identity)"
     capture v0160Restart
     java -Djava.awt.headless=true tools/CheckFavorite.java out/api28 --after-0160
-elif [[ "${GITHUB_REF_NAME:-}" == feat/android-016-cover-light ]]; then
+elif [[ "${GITHUB_REF_NAME:-}" == feat/android-017-motion ]]; then
     echo "SKIP 36 -> 37: no signed 0.16.0 supplied. Preview is isolated."
 fi
 capture upgraded

@@ -1,0 +1,3 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="128dp" android:height="128dp" android:viewportWidth="1254" android:viewportHeight="1254">
+    <path android:pathData="@string/mark_wave" android:fillColor="#FFFFFF"/>
+</vector>

@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Disposable emulator only. A read-only test provider exposes one generated waveform, never app files. */
 public final class TogetherProbe extends Instrumentation {
-    private static final String TONE = "content://studio.flow.music.preview0162.probe.tones/signal";
+    private static final String TONE = "content://studio.flow.music.preview0171.probe.tones/signal";
     private static final int RATE = 44100, FRAMES = 30 * RATE;
     private static final short[][] SIGNAL = new short[2][RATE];
     static {
@@ -208,7 +208,7 @@ public final class TogetherProbe extends Instrumentation {
         Bundle result=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
-            if(!"studio.flow.music.preview0162".equals(pkg)) throw new AssertionError("preview only");
+            if(!"studio.flow.music.preview0171".equals(pkg)) throw new AssertionError("preview only");
             fixture();
             activity=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));

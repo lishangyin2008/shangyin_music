@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="1254" android:viewportHeight="1254">
+    <path android:fillColor="@color/ic_launcher_bg" android:pathData="M0,0H1254V1254H0Z"/>
+    <group android:translateX="0" android:translateY="0">
+        <path android:pathData="@string/mark_wave" android:fillColor="#FFFFFF"/>
+        <path android:pathData="@string/mark_left" android:fillColor="#FFFFFF"/>
+        <path android:pathData="@string/mark_right" android:fillColor="#FFFFFF"/>
+    </group>
+</vector>

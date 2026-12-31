@@ -28,6 +28,7 @@ public final class Main extends Activity {
     final ProfileEditor profileEditor=new ProfileEditor(this);
     Studio ui;
     FrameLayout root;
+    LaunchMark intro;
     EditText field;
     boolean resumed;
     Object backCallback;
@@ -75,7 +76,9 @@ public final class Main extends Activity {
             canvas=new FlowView(Main.this,ui);
             profileEditor.load();
             syncAccountFlag();
-            root.removeAllViews();root.addView(canvas);
+            if(intro==null||intro.getParent()!=root)root.removeAllViews();
+            root.addView(canvas,0);
+            if(intro!=null&&ui.sound.reduceMotion)intro.finish();
             media.changed=()->{if(ui.tab==2&&ui.filter==4&&lastCacheRevision!=StreamCache.revision)rebuildOffline();main.removeCallbacks(tick);tick.run();};
             canvas.requestApplyInsets();
             main.removeCallbacks(downloadTick);downloadTick.run();
@@ -303,6 +306,7 @@ public final class Main extends Activity {
         if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         root=new FrameLayout(this);root.setBackgroundColor(0xff0b101a);setContentView(root);
+        intro=LaunchMark.attach(this,state);
         pendingQuality=DownloadOptions.Quality.fromKey(Prefs.get(this).defaultQualityKey);
         pendingFormat=DownloadOptions.Format.fromKey(Prefs.get(this).defaultFormatKey);
         if(state!=null){
@@ -327,7 +331,7 @@ public final class Main extends Activity {
         out.putString("pendingFormat",pendingFormat.key);
     }
     @Override protected void onResume(){super.onResume();resumed=true;syncAccountFlag();if(canvas!=null)canvas.freeze(false);tick.run();main.removeCallbacks(downloadTick);downloadTick.run();}
-    @Override protected void onPause(){resumed=false;if(canvas!=null)canvas.freeze(true);main.removeCallbacks(tick);main.removeCallbacks(downloadTick);super.onPause();}
+    @Override protected void onPause(){resumed=false;if(intro!=null){intro.finish();intro=null;}if(canvas!=null)canvas.freeze(true);main.removeCallbacks(tick);main.removeCallbacks(downloadTick);super.onPause();}
     @Override protected void onDestroy(){
         exportDialog.destroy();
         onlineSearch.destroy();

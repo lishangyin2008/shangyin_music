@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2027-01-01 · 0.17.0-dev1 · 图标与冷启动
+
+- 从正式 9ed75fe 独立开 feat/android-017-motion。按小李最新要求只做动效、系统触觉、启动和图标。智能库暂缓，本分支无相关改动。
+- 从授权原图提取白色轮廓，1254 像素原尺寸二值交并比 99.54%，前景通过 66 dp 圆形安全区，覆盖传统、圆形、自适应和单色图标。只提交矢量轮廓。非阻塞启动层使用相同轮廓，首次桌面启动描线、双眼出现、眨一次、淡入首页，设计周期 460 ms。触摸、后台、恢复、系统停用动画或应用减少动效时跳过。
+- 隔离包 studio.flow.music.preview0171，0.17.0-dev1 / 38。资源 XML、脚本及正式包核对通过。待双端实际装机探针。历史 0.16.0 正式包用原摘要和证书校验，显式升级候选仍须与实际源码载荷一致。
+
 ## 2027-01-01 · 0.16.0 / 37 已正式发布
 
 - 原证书签发提交 [55a75db](https://github.com/lishangyin2008/shangyin_music/commit/55a75db67314b961c16b48ee83656d990ac157fb) 已非强制快进 main，原包名 studio.flow.music。正式 APK [Flow-0.16.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.16.0.apk)，8,955,208 字节，SHA-256 d5ae9e7335dc0b614e3a8b98d92060f7172e6f4ae4a2c3db254e063316858623。远端 main、README、版本及 APK Git blob 已回读。

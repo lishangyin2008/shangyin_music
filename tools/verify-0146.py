@@ -73,10 +73,12 @@ def main():
     parser.add_argument("--installed", action="store_true", help="also compare the API 28 emulator's base APK")
     comparison = parser.add_mutually_exclusive_group()
     comparison.add_argument("--published-0147", action="store_true", help="require the published signed 0.14.7 file")
+    comparison.add_argument("--published-0160", action="store_true", help="pin historical signed 0.16.0 bytes")
     comparison.add_argument("--against", type=Path, help="compare signed payload with the freshly built unsigned APK")
     args = parser.parse_args()
+    require(not args.published_0160 or args.release_0160, "Published 0.16.0 required")
     if args.release_0160:
-        require(args.candidate and args.successor and args.against,
+        require(args.candidate and args.successor and (args.against or args.published_0160),
                 "0.16.0 needs both previous releases and a freshly built unsigned APK")
     require(not args.published_0147 or args.successor, "Published 0.14.7 APK required")
     require(args.candidate or not (args.against or args.successor), "0.14.6 baseline required")
@@ -100,10 +102,14 @@ def main():
             name, code = "0.16.0", 37
             target = args.release_0160
             digest = inspect(target.resolve(), name, code)
-            require(not target.samefile(args.against), "Expected an independent unsigned build")
-            bt = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"
-            require(subprocess.run([bt / "apksigner", "verify", args.against],
-                                   capture_output=True).returncode != 0, "Comparison APK must be unsigned")
+            if args.published_0160:
+                require(digest == "d5ae9e7335dc0b614e3a8b98d92060f7172e6f4ae4a2c3db254e063316858623",
+                        "0.16.0 release bytes changed")
+            else:
+                require(not target.samefile(args.against), "Expected an independent unsigned build")
+                bt = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"
+                require(subprocess.run([bt / "apksigner", "verify", args.against],
+                                       capture_output=True).returncode != 0, "Comparison APK must be unsigned")
         if args.against:
             require(payload(target) == payload(args.against), "Signed payload differs from current source build")
             print("PASS signed candidate matches all unsigned build entries")
