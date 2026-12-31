@@ -36,8 +36,8 @@ mkdir "$tmp/classes" "$tmp/dex"
 probe="$preview_package.probe"
 provider=""
 if [[ "$testClass" == TogetherProbe ]]; then
-  [[ "$preview_package" == studio.flow.music.preview0146 ]]
-  provider='<provider android:name="studio.flow.probe.TogetherProbe$Tones" android:authorities="studio.flow.music.preview0146.probe.tones" android:exported="true" />'
+  [[ "$preview_package" == studio.flow.music.preview0147 ]]
+  provider='<provider android:name="studio.flow.probe.TogetherProbe$Tones" android:authorities="studio.flow.music.preview0147.probe.tones" android:exported="true" />'
 fi
 cat > "$tmp/AndroidManifest.xml" <<MANIFEST
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$probe">
@@ -81,7 +81,7 @@ elif [[ "$testClass" == ProfileProbe ]]; then
     run_probe write profile-write
     adb shell am force-stop "$preview_package"
     run_probe read profile-read
-    if [[ "$preview_package" == studio.flow.music.preview0146 ]]; then
+    if [[ "$preview_package" == studio.flow.music.preview0147 ]]; then
         adb shell am force-stop "$preview_package"
         run_probe shelf shelf-locator
         adb shell am force-stop "$preview_package"

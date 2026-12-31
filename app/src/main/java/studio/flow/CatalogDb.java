@@ -26,7 +26,7 @@ final class CatalogDb extends SQLiteOpenHelper {
     private final AtomicBoolean retryAll=new AtomicBoolean();
     private boolean readOnly;
     boolean isReadOnly(){return readOnly;}
-    private long savedQueue=-1;
+    private long savedQueue=-1, savedShuffle=-1;
     private Library read()throws Exception{
         SQLiteDatabase db=getReadableDatabase();
         JSONObject doc=new JSONObject();
@@ -75,7 +75,10 @@ final class CatalogDb extends SQLiteOpenHelper {
             parts.put("session",new JSONObject().put("current",l.current).put("resumeMs",l.resumeMs)
                 .put("count",l.songs.size()).put("mode",l.mode).put("prefer",l.prefer)
                 .put("localQueue",l.localQueue)
-                .put("shuffle",new JSONArray(l.shuffle.snapshot())).put("shuffleCursor",l.shuffle.position()).toString());
+                .put("shuffleCursor",l.shuffle.position()).toString());
+            // Store the permutation atomically with its cursor, but avoid serializing it on each heartbeat.
+            if (all || savedShuffle != l.shuffle.revision)
+                parts.put("shuffle",new JSONArray(l.shuffle.snapshot()).toString());
             parts.put("history",new JSONArray(l.history).toString());
             if(savedQueue!=l.queueVersion||all)parts.put("queue",new JSONArray(l.queue).toString());
             if(structure||all){
@@ -85,7 +88,7 @@ final class CatalogDb extends SQLiteOpenHelper {
                     .put("name",p.name).put("createdAt",p.createdAt).put("songIds",new JSONArray(p.songIds)));
                 parts.put("playlists",lists.toString());
             }
-            l.dirty.clear();savedQueue=l.queueVersion;
+            l.dirty.clear();savedQueue=l.queueVersion;savedShuffle=l.shuffle.revision;
             writer.execute(()->{
                 try{
                     SQLiteDatabase d=getWritableDatabase();

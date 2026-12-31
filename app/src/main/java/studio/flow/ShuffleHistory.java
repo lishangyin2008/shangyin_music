@@ -2,80 +2,116 @@ package studio.flow;
 
 import java.util.*;
 
-/** Main-thread shuffle history. Choosing a decoder is speculative until it starts. */
+/** One cyclic permutation per queue. Only a successful decoder start commits the cursor. */
 final class ShuffleHistory {
-    static final int LIMIT = 512;
-    private final ArrayList<String> path = new ArrayList<>();
-    private int cursor = -1, pending = -1;
+    private final ArrayList<String> order = new ArrayList<>();
+    private final Map<String,Integer> slots = new HashMap<>();
+    private final Map<String,Integer> indices = new HashMap<>();
+    private String current, pending;
+    private long queueVersion = -1;
+    long revision;
 
     void clear() {
-        path.clear();
-        cursor = pending = -1;
+        order.clear();
+        slots.clear();
+        indices.clear();
+        current = pending = null;
+        queueVersion = -1;
+        revision++;
     }
 
-    void cancelMove() { pending = -1; }
+    void cancelMove() { pending = null; }
 
-    void started(String uid) {
-        if (pending >= 0 && path.get(pending).equals(uid)) cursor = pending;
-        pending = -1;
-        if (cursor >= 0 && path.get(cursor).equals(uid)) return; // seek, rebind, resume
-        path.subList(cursor + 1, path.size()).clear();
-        path.add(uid);
-        if (path.size() > LIMIT) path.remove(0);
-        cursor = path.size() - 1;
+    void started(Library lib) {
+        sync(lib);
+        String uid = lib.now().uid;
+        if (slots.containsKey(uid)) current = uid;
+        cancelMove();
     }
 
-    private Map<String,Integer> playable(Library lib) {
-        Map<String,Integer> slots = new LinkedHashMap<>();
+    void reshuffle(Library lib, boolean started) {
+        clear();
+        sync(lib);
+        if (started) started(lib);
+    }
+
+    private void sync(Library lib) {
+        if (queueVersion != lib.queueVersion) queueChanged(lib);
+    }
+
+    // Reordering or paging the source does not reroll surviving neighbours.
+    void queueChanged(Library lib) {
+        slots.clear();
+        ArrayList<String> additions = new ArrayList<>();
         for (int id : lib.queue) {
             if (id < 0 || id >= lib.songs.size()) continue;
             Library.Song song = lib.songs.get(id);
-            if (song.playable()) slots.put(song.uid, id);
+            if (song.playable() && slots.putIfAbsent(song.uid, id) == null && !indices.containsKey(song.uid))
+                additions.add(song.uid);
         }
-        // Reorder/extension preserves the trail. Deleted entries must not reappear
-        // when a later queue happens to contain the same song.
-        for (int i = path.size() - 1; i >= 0; i--) {
-            if (slots.containsKey(path.get(i))) continue;
-            path.remove(i);
-            if (cursor >= i) cursor--;
-            if (pending == i) pending = -1;
-            else if (pending > i) pending--;
+        boolean changed = order.removeIf(uid -> !slots.containsKey(uid));
+        if (!slots.containsKey(current)) current = null;
+        if (!slots.containsKey(pending)) pending = null;
+        boolean fresh = order.isEmpty();
+        if (!additions.isEmpty()) {
+            Collections.shuffle(additions);
+            order.addAll(additions);
+            if (fresh && !lib.songs.isEmpty()) {
+                int anchor = order.indexOf(lib.now().uid);
+                if (anchor > 0) Collections.swap(order, 0, anchor);
+            }
+            changed = true;
         }
-        return slots;
-    }
-
-    void queueChanged(Library lib) {
-        if (!lib.queue.contains(lib.current)) clear();
-        else playable(lib);
+        if (changed) {
+            indices.clear();
+            for (int i = 0; i < order.size(); i++) indices.put(order.get(i), i);
+            revision++;
+        }
+        queueVersion = lib.queueVersion;
     }
 
     int choose(Library lib, int direction) {
-        Map<String,Integer> slots = playable(lib);
-        if (slots.isEmpty()) return lib.current;
-        String current = lib.now().uid;
-        int at = pending >= 0 ? pending : cursor;
-        pending = -1;
-        if (direction < 0) {
-            // An unstarted manual/random request has no entry of its own.
-            if (at >= 0 && path.get(at).equals(current) && at > 0) at--;
-            if (at >= 0) return slots.get(path.get(pending = at));
-            return slots.containsKey(current) ? lib.current : slots.values().iterator().next();
-        }
-        if (at + 1 < path.size()) return slots.get(path.get(pending = at + 1));
-        if (slots.size() > 1) slots.remove(current);
-        int pick = (int)(Math.random() * slots.size());
-        for (int id : slots.values()) if (pick-- == 0) return id;
-        return lib.current;
+        sync(lib);
+        if (order.isEmpty()) return lib.current;
+        // A burst can traverse several slots before the first decoder becomes ready.
+        String anchor = pending != null && pending.equals(lib.now().uid) ? pending : current;
+        Integer at = indices.get(anchor != null ? anchor : lib.now().uid);
+        int next = at == null ? (direction < 0 ? order.size()-1 : 0)
+                : Math.floorMod(at + direction, order.size());
+        pending = order.get(next);
+        return slots.get(pending);
     }
 
-    List<String> snapshot() { return new ArrayList<>(path); }
-    int position() { return cursor; }
+    // Retry in permutation order, without committing the failed request.
+    int afterFailure(Library lib, java.util.function.Predicate<Library.Song> allowed) {
+        sync(lib);
+        Integer at = indices.get(lib.now().uid);
+        if (at == null) return -1;
+        for (int d = 1; d < order.size(); d++) {
+            String uid = order.get((at+d) % order.size());
+            if (uid.equals(current)) break;
+            int id = slots.get(uid);
+            if (allowed.test(lib.songs.get(id))) {
+                pending = uid;
+                return id;
+            }
+        }
+        return -1;
+    }
+
+    List<String> snapshot() { return new ArrayList<>(order); }
+    int position() { return current == null ? -1 : indices.get(current); }
+    int committedSlot(int fallback) { return current == null ? fallback : slots.get(current); }
 
     void restore(Library lib, List<String> saved, int index) {
         clear();
-        if (lib.mode != 2 || saved.size() > LIMIT || index < 0 || index >= saved.size()) return;
-        path.addAll(saved);
-        cursor = index;
-        playable(lib);
+        if (lib.mode != 2) return;
+        // 0.14.6 stored a bounded trail with repeats. Keep each surviving UID once.
+        for (String uid : saved) {
+            if (uid != null && !uid.isEmpty() && indices.putIfAbsent(uid, order.size()) == null)
+                order.add(uid);
+        }
+        if (index >= 0 && index < saved.size()) current = saved.get(index);
+        queueChanged(lib);
     }
 }

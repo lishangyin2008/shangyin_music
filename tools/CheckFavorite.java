@@ -24,7 +24,8 @@ class CheckFavorite {
 
     public static void main(String[] args) throws Exception {
         if (args.length == 2) {
-            boolean after = "--after-0146".equals(args[1]);
+            boolean successor = "--after-0147".equals(args[1]);
+            boolean after = successor || "--after-0146".equals(args[1]);
             if (!after && !"--seed-0145".equals(args[1])) throw new IllegalArgumentException("unknown stage");
             if (!liked(new File(args[0], "v0145.png"))
                     || liked(new File(args[0], "v0145Off.png"))
@@ -34,6 +35,10 @@ class CheckFavorite {
             if (after && (!liked(new File(args[0], "v0146.png"))
                     || !liked(new File(args[0], "v0146Restart.png")))) {
                 throw new AssertionError("favorite lost in candidate or after its restart");
+            }
+            if (successor && (!liked(new File(args[0], "v0147.png"))
+                    || !liked(new File(args[0], "v0147Restart.png")))) {
+                throw new AssertionError("favorite lost after 0.14.7 upgrade or restart");
             }
             System.out.println(after ? "PASS candidate favorite retained across restart"
                 : "PASS 0.14.5 fixture written and verified after restart");

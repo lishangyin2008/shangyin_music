@@ -5,30 +5,27 @@ cd "$(dirname "$0")/.."
 source tools/emulator-jdk.sh
 pkg=studio.flow.music
 version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
+baseline=downloads/Flow-0.14.6.apk
+verify=(python3 tools/verify-0146.py --candidate "$baseline")
 candidate=""
-if [[ $# == 2 && "$1" == --upgrade-0146 && -n "$2" ]]; then
+if [[ $# == 2 && "$1" == --upgrade-0147 && -n "$2" ]]; then
     candidate=$(realpath -m "$2")
 elif [[ $# != 0 ]]; then
-    echo "usage: bash tools/smoke-api28.sh [--upgrade-0146 signed.apk]" >&2
+    echo "usage: bash tools/smoke-api28.sh [--upgrade-0147 signed.apk]" >&2
     exit 2
-elif [[ "$version" == 0.14.6 ]]; then
-    candidate=downloads/Flow-0.14.6.apk
-elif [[ "$version" != 0.14.5 ]]; then
+elif [[ "$version" == 0.14.7 ]]; then
+    candidate=downloads/Flow-0.14.7.apk
+elif [[ "$version" != 0.14.6 ]]; then
     echo "Update the signed upgrade path for $version" >&2
     exit 2
 fi
-unsigned=out/Flow-0.14.6-unsigned.apk
+unsigned=out/Flow-0.14.7-unsigned.apk
+"${verify[@]}"
 if [[ -n "$candidate" ]]; then
-    # Reject old, unsigned or preview inputs before touching a device.
-    python3 tools/verify-0146.py --candidate "$candidate"
-    if [[ "$candidate" -ef "$unsigned" ]]; then
-        echo "Keep the signed input separate from unsigned build output" >&2
-        exit 2
-    fi
-    python3 tools/prepare-0146.py --unsigned
-    python3 tools/verify-0146.py --candidate "$candidate" --against "$unsigned"
-else
-    python3 tools/verify-0146.py
+    "${verify[@]}" --successor "$candidate"
+    test ! "$candidate" -ef "$unsigned"
+    python3 tools/prepare-0147.py --unsigned
+    "${verify[@]}" --successor "$candidate" --against "$unsigned"
 fi
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 28
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
@@ -54,20 +51,20 @@ identity(){
     adb shell dumpsys package "$pkg" | grep -E 'firstInstallTime=|userId=' | tr -d '\r'
 }
 # An unsigned artifact proves the build only. It is never installed or used for an upgrade.
-if [[ -z "$candidate" && "${GITHUB_REF_NAME:-}" == "feat/android-0146-rc" ]]; then
-    python3 tools/prepare-0146.py --unsigned
+if [[ -z "$candidate" && "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" ]]; then
+    python3 tools/prepare-0147.py --unsigned
 fi
 # Exercise this branch in its own sandbox before the historical release checks.
-if [[ -z "$candidate" && ( "${GITHUB_REF_NAME:-}" == "feat/android-0146-rc" || "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" || "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" ) ]]; then
+if [[ -z "$candidate" && ( "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" || "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" || "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" ) ]]; then
     source tools/preview-version.sh
     bash tools/build.sh
     bash tools/check-apk.sh
-    if [[ "${GITHUB_REF_NAME:-}" == "feat/android-0146-rc" ]]; then
-        bash tools/test-0146-gate.sh
+    if [[ "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" ]]; then
+        bash tools/test-0147-gate.sh
     fi
     adb install out/android/Flow.apk
     bash tools/probe-playback.sh
-    if [[ "$preview_package" == studio.flow.music.preview0146 ]]; then
+    if [[ "$preview_package" == studio.flow.music.preview0147 ]]; then
         bash tools/probe-playback.sh --dock28
         bash tools/probe-playback.sh --together28
     fi
@@ -146,20 +143,31 @@ launch
 capture v0145Restart
 java -Djava.awt.headless=true tools/CheckFavorite.java out/api28 --seed-0145
 
+adb shell am force-stop "$pkg"
+adb install -r "$baseline"
+test "$before" = "$(identity)"
+"${verify[@]}" --installed
+launch
+capture v0146
+adb shell am force-stop "$pkg"
+launch
+test "$before" = "$(identity)"
+capture v0146Restart
+java -Djava.awt.headless=true tools/CheckFavorite.java out/api28 --after-0146
 if [[ -n "$candidate" ]]; then
     adb shell am force-stop "$pkg"
     adb install -r "$candidate"
     test "$before" = "$(identity)"
-    python3 tools/verify-0146.py --candidate "$candidate" --against "$unsigned" --installed
+    "${verify[@]}" --successor "$candidate" --against "$unsigned" --installed
     launch
-    capture v0146
+    capture v0147
     adb shell am force-stop "$pkg"
     launch
     test "$before" = "$(identity)"
-    capture v0146Restart
-    java -Djava.awt.headless=true tools/CheckFavorite.java out/api28 --after-0146
+    capture v0147Restart
+    java -Djava.awt.headless=true tools/CheckFavorite.java out/api28 --after-0147
 else
-    echo "SKIP 0.14.5 -> 0.14.6: no signed candidate supplied. Testing historical releases only."
+    echo "SKIP 0.14.6 -> 0.14.7: no signed 0.14.7 supplied."
 fi
 capture upgraded
 java -Djava.awt.headless=true tools/CheckFavorite.java out/api28
@@ -214,9 +222,9 @@ adb shell pidof "$pkg"
 adb logcat -b crash -d >out/api28/crash.txt
 if grep -F "$pkg" out/api28/crash.txt; then exit 1; fi
 if [[ -n "$candidate" ]]; then
-    echo "PASS signed 0.14.5 / 34 -> 0.14.6 / 35, same identity, favorite after restart and second track playing"
+    echo "PASS signed 0.14.6 / 35 -> 0.14.7 / 36, same identity, favorite after restart and second track playing"
 else
-    echo "PASS historical chain through 0.14.5 / 34 only, stable identity, favorite and playback"
+    echo "PASS historical chain through 0.14.6 / 35 only, stable identity, favorite and playback"
 fi
 # A preview is isolated from the release. Exercise its decoder and new rack too.
 if [[ -z "$candidate" && "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then

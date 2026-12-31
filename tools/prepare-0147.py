@@ -9,15 +9,15 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.14.6"
-CODE = 35
+VERSION = "0.14.7"
+CODE = 36
 PACKAGE = "studio.flow.music"
 STAMPS = {
-    "app/build.gradle": [("versionCode 34", f"versionCode {CODE}"),
-                         ("versionName '0.14.5'", f"versionName '{VERSION}'")],
-    "app/src/main/AndroidManifest.xml": [('android:versionCode="34"', f'android:versionCode="{CODE}"'),
-                                         ('android:versionName="0.14.5"', f'android:versionName="{VERSION}"')],
-    "app/src/main/java/studio/flow/Studio.java": [('versionLabel="0.14.5"', f'versionLabel="{VERSION}"')],
+    "app/build.gradle": [("versionCode 35", f"versionCode {CODE}"),
+                         ("versionName '0.14.6'", f"versionName '{VERSION}'")],
+    "app/src/main/AndroidManifest.xml": [('android:versionCode="35"', f'android:versionCode="{CODE}"'),
+                                         ('android:versionName="0.14.6"', f'android:versionName="{VERSION}"')],
+    "app/src/main/java/studio/flow/Studio.java": [('versionLabel="0.14.6"', f'versionLabel="{VERSION}"')],
 }
 
 
@@ -51,7 +51,7 @@ def build():
     subprocess.run(["java", "-version"], check=True)
     platform = sdk / "platforms/android-35/android.jar"
     print("SDK android.jar sha256=" + hashlib.sha256(platform.read_bytes()).hexdigest())
-    with tempfile.TemporaryDirectory(prefix="rc0146-", dir=out) as folder:
+    with tempfile.TemporaryDirectory(prefix="rc0147-", dir=out) as folder:
         source = Path(folder)
         for tree in ("app/src/main", "app/libs"):
             shutil.copytree(ROOT / tree, source / tree)

@@ -433,8 +433,8 @@ final class Library {
     void setMode(int value, boolean started) {
         if (mode == value) return;
         mode = value;
-        shuffle.clear();
-        if (mode == 2 && started && queue.contains(current)) shuffle.started(now().uid);
+        if (mode == 2) shuffle.reshuffle(this, started);
+        else shuffle.clear();
     }
     void setQueue(List<Integer> list){setQueue(list,false);}
     void setQueue(List<Integer> list,boolean localOnly){

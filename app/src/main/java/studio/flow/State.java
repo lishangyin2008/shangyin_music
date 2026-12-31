@@ -97,10 +97,16 @@ final class State {
         db.prefer=prefer>=1&&prefer<=3?prefer:1;
         db.localQueue=doc.optBoolean("localQueue",false);
         JSONArray trail=doc.optJSONArray("shuffle");
-        if(trail!=null && trail.length()<=ShuffleHistory.LIMIT){
-            List<String> uids=new ArrayList<>();
-            for(int i=0;i<trail.length();i++)uids.add(trail.optString(i,""));
+        if (db.mode == 2) {
+            List<String> uids = new ArrayList<>();
+            if (trail != null && trail.length() <= Math.max(512, db.queue.size()))
+                for (int i=0; i<trail.length(); i++) uids.add(trail.optString(i,""));
             db.shuffle.restore(db,uids,doc.optInt("shuffleCursor",-1));
+            int confirmed = db.shuffle.committedSlot(db.current);
+            if (confirmed != db.current) {
+                db.current = confirmed;
+                db.resumeMs = 0;
+            }
         }
         return db;
     }

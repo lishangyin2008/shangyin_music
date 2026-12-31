@@ -1185,7 +1185,10 @@ public final class Main extends Activity {
             case "history":openQueue(value,lib.history);break;
             case "tile":openQueue(value,Arrays.asList(0,1,2,3));break;
             case "mix":
-                lib.setQueue(lib.shown("",0));lib.setMode(2,media.ready);media.next(1);canvas.animateTrackSwitch(1);break;
+                lib.setQueue(lib.shown("",0));
+                if (lib.mode == 2) lib.shuffle.reshuffle(lib, media.ready);
+                else lib.setMode(2,media.ready);
+                media.next(1);canvas.animateTrackSwitch(1);break;
             case "choose":
                 if(lib.deck.contains(value)){
                     if(lib.deck.size()==1){notice("请至少保留一张卡片");break;}

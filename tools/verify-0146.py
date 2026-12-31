@@ -1,4 +1,4 @@
-"""Gate the 0.14.5 -> 0.14.6 emulator test. Verification never installs or signs an APK."""
+"""Gate the 0.14.6 -> 0.14.7 emulator test. Verification never installs or signs an APK."""
 import argparse
 import hashlib
 import os
@@ -68,19 +68,26 @@ def installed(name, code, digest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, help="original-signed 0.14.6 APK")
+    parser.add_argument("--successor", type=Path, help="original-signed 0.14.7 APK")
     parser.add_argument("--installed", action="store_true", help="also compare the API 28 emulator's base APK")
     parser.add_argument("--against", type=Path, help="compare signed payload with the freshly built unsigned APK")
     args = parser.parse_args()
-    require(args.candidate or not args.against, "--against needs --candidate")
+    require(args.candidate or not (args.against or args.successor), "0.14.6 baseline required")
     digest = inspect(PRIOR, "0.14.5", 34)
     require(digest == PRIOR_SHA, "Previous release bytes changed")
     name, code = "0.14.5", 34
     if args.candidate is not None:
         name, code = "0.14.6", 35
         digest = inspect(args.candidate.resolve(), name, code)
-        require(digest != PRIOR_SHA, "Refusing previous release as the candidate")
+        require(digest == "a92b65ff47417d2d621c393724aa8909a9578e190fe09372629b7f07bdcf88cd",
+                "0.14.6 release bytes changed")
+        target = args.candidate
+        if args.successor is not None:
+            name, code = "0.14.7", 36
+            target = args.successor
+            digest = inspect(target.resolve(), name, code)
         if args.against:
-            require(payload(args.candidate) == payload(args.against), "Signed payload differs from current source build")
+            require(payload(target) == payload(args.against), "Signed payload differs from current source build")
             print("PASS signed candidate matches all unsigned build entries")
     print(f"PASS original signer and metadata {name} / {code} sha256={digest}")
     if args.installed:

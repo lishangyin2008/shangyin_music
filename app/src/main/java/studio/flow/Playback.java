@@ -208,6 +208,7 @@ public final class Playback extends Service {
         if(session.isActive())publish();else refresh();
     }
     void next(int by){
+        if (lib.queue.isEmpty()) return;
         if(by==1&&handoff.takeNext())return;
         failed=0;
         startTrack(lib.adjacent(by),0);
@@ -236,7 +237,7 @@ public final class Playback extends Service {
         if(id<0||id>=lib.songs.size()||!lib.songs.get(id).playable())return;
         beginRequest();handoff.cancel();releasePlayer();lastPosition=Math.max(0,startPos);requested=true;interrupted=false;
         pendingSeek=Math.max(0,startPos);lib.current=id;lib.activeFile=0;
-        if(!lib.queue.contains(id)){lib.queue.add(id);lib.queueVersion++;}
+        if(!lib.queue.contains(id)){lib.queue.add(id);lib.queueVersion++;if(lib.mode==2)lib.shuffle.queueChanged(lib);}
         trackMetadata(id);
         promote();
         if(!getFocus()){metrics.fail(requestId,PlaybackMetrics.Failure.FOCUS);pause();return;}
@@ -286,7 +287,17 @@ public final class Playback extends Service {
         metrics.fail(requestId,handoff.lastError.contains("超时")?PlaybackMetrics.Failure.TIMEOUT:PlaybackMetrics.Failure.SOURCE);
         final long failedRequest=requestId;
         boolean skip=requested&&rack.profile.skip&&++failed<lib.queue.size();
-        if(skip){
+        if (skip && lib.mode == 2) {
+            int id = lib.shuffle.afterFailure(lib, next ->
+                !offline() || !next.files.isEmpty() || StreamCache.get(next) != null);
+            if (id >= 0) {
+                main.post(() -> {
+                    if (requestId == failedRequest && requested && !dead && player == null && lib.queue.contains(id))
+                        startTrack(id, 0);
+                });
+                return;
+            }
+        } else if(skip){
             int i=lib.queue.indexOf(lib.current);
             for(int j=1;j<lib.queue.size();j++){
                 int id=lib.queue.get((i+j)%lib.queue.size());
@@ -536,12 +547,13 @@ public final class Playback extends Service {
         }catch(RuntimeException e){metrics.fail(requestId,PlaybackMetrics.Failure.START);pause();return;}
         playing=true;requested=false;lastPosition=pos();log.start(lastPosition);usb.apply(player);
         main.removeCallbacks(lookAhead);main.postDelayed(lookAhead,1800);
-        if(lib.mode==2)lib.shuffle.started(lib.now().uid);
+        if(lib.mode==2)lib.shuffle.started(lib);
         if(lib.history.isEmpty()||lib.history.get(0)!=lib.current)lib.remember(lib.current);
         main.removeCallbacks(heartbeat);main.postDelayed(heartbeat,5000);
         checkpoint(false);publish();if(!switching)handoff.preload();
     }
     private void pauseInternal(boolean abandon){
+        lib.shuffle.cancelMove();
         stopWarm();buffering=false;metrics.buffering(requestId,false);
         requested=false;interrupted=false;
         if(playing&&ready&&player!=null)try{player.pause();}catch(Exception ignored){}
