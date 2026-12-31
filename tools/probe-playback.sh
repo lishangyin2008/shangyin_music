@@ -69,7 +69,7 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 adb shell pm path "$preview_package" | grep -F 'package:'
 adb install -r "$tmp/test.apk"
 run_probe(){
-    timeout 150s adb shell am instrument -w -r -e phase "$1" "$probe/studio.flow.probe.$testClass" | tee "$output/$2.txt"
+    timeout 150s adb shell am instrument -w -r -e phase "$1" "$probe/studio.flow.probe.$testClass" | tee "$output/$2.txt" | sed '/^INSTRUMENTATION_RESULT: png_/d'
     grep -F 'INSTRUMENTATION_RESULT: probe=FLOW_PROBE_PASS' "$output/$2.txt"
     grep -F 'INSTRUMENTATION_CODE: -1' "$output/$2.txt"
 }
@@ -79,6 +79,26 @@ if [[ "$testClass" == CachedSeekProbe ]]; then
     adb shell am force-stop "$preview_package"
 elif [[ "$testClass" == DockProbe ]]; then
     adb shell am force-stop "$preview_package"
+    # Disposable emulator only, restore the caller's animator scale even on failure.
+    (
+        old=$(adb shell settings get global animator_duration_scale | tr -d '\r')
+        restore(){
+            if [[ "$old" == null ]]; then adb shell settings delete global animator_duration_scale
+            else adb shell settings put global animator_duration_scale "$old"; fi
+        }
+        trap restore EXIT
+        adb shell settings put global animator_duration_scale 1
+        run_probe launch launch
+        for frame in icon t60 t150 t230 t288 t345 t460; do
+            sed -n "s/^INSTRUMENTATION_RESULT: png_${frame}=//p" "$output/launch.txt" | tr -d '\r' | base64 -d >"$output/$frame.png"
+            test -s "$output/$frame.png"
+        done
+        sed -i '/^INSTRUMENTATION_RESULT: png_/d' "$output/launch.txt"
+        adb pull /data/local/tmp/light-landscape.png "$output/light-landscape.png"
+        adb shell am force-stop "$preview_package"
+        run_probe reduced reduced
+        adb shell am force-stop "$preview_package"
+    )
     run_probe dock dock
     adb shell am force-stop "$preview_package"
     run_probe light cover-light

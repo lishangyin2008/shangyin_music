@@ -31,8 +31,11 @@ public final class DockProbe extends Instrumentation {
         return false;
     }
 
-    private boolean lighting;
-    @Override public void onCreate(Bundle args){super.onCreate(args);lighting="light".equals(args.getString("phase"));start();}
+    private boolean lighting,launch,reduced;
+    @Override public void onCreate(Bundle args){super.onCreate(args);
+        launch="launch".equals(args.getString("phase"));
+        reduced="reduced".equals(args.getString("phase"));
+        lighting="light".equals(args.getString("phase"));start();}
     private static Field field(Object o,String name)throws Exception{
         Field f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f;
     }
@@ -290,15 +293,99 @@ public final class DockProbe extends Instrumentation {
         await("return to dock",()->!(boolean)get(studio,"player")&&(float)get(studio,"playerOpen")<.005f);
         result.putString("light","five synthetic covers, tap mini, lyrics, return");
     }
+    // Deterministic render samples use the production draw path. Actual draw
+    // count and elapsed time are collected independently from the live overlay.
+    private static int png(Bundle out,String name,Bitmap bitmap)throws Exception{
+        java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.PNG,100,bytes);
+        out.putString("png_"+name,android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP));
+        int lit=0;
+        for(int y=0;y<bitmap.getHeight();y++)for(int x=0;x<bitmap.getWidth();x++)
+            if(android.graphics.Color.green(bitmap.getPixel(x,y))>160)lit++;
+        return lit;
+    }
+    private void experience(Activity a,Intent intent,Bundle out)throws Exception{
+        View mark=(View)ui(()->get(a,"intro"));
+        if(mark==null)throw new AssertionError("launcher intro missing, enabled="+android.animation.ValueAnimator.areAnimatorsEnabled());
+        await("intro exited",()->get(mark,"done").equals(true)&&mark.getParent()==null);
+        int draws=(int)get(mark,"draws");
+        long elapsed=(long)get(mark,"elapsed");
+        if(draws<2||elapsed<460||elapsed>5000)throw new AssertionError("draws="+draws+" elapsed="+elapsed);
+        out.putString("launch","draws="+draws+" elapsedMs="+elapsed+" Hz="+canvas.getDisplay().getRefreshRate());
+        java.lang.reflect.Method render=mark.getClass().getDeclaredMethod("render",android.graphics.Canvas.class,
+            int.class,int.class,float.class,long.class);
+        render.setAccessible(true);
+        Bitmap b=Bitmap.createBitmap(320,320,Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c=new android.graphics.Canvas(b);
+        android.graphics.drawable.Drawable icon=a.getPackageManager().getApplicationIcon(a.getPackageName());
+        if(!(icon instanceof android.graphics.drawable.AdaptiveIconDrawable))throw new AssertionError("adaptive icon");
+        icon.setBounds(0,0,320,320);icon.draw(c);
+        if(png(out,"icon",b)<800)throw new AssertionError("missing launcher foreground");
+        int[] count=new int[6];int k=0;
+        for(long t:new long[]{60,150,230,288,345,460}){
+            b.eraseColor(0xff09121c);
+            render.invoke(mark,c,320,320,2f,t);
+            count[k++]=png(out,"t"+t,b);
+        }
+        b.recycle();
+        out.putString("markPixels",java.util.Arrays.toString(count));
+        if(!(count[0]>0&&count[0]<count[1]&&count[1]<count[2]&&count[2]>count[3]
+            &&count[4]>count[3]&&count[5]==0))throw new AssertionError("path or blink");
+        ui(()->{canvas.getLocationOnScreen(origin);scale=(float)get(canvas,"scale");
+            mini=(float)get(studio,"mini");nav=(float)get(studio,"nav");return true;});
+        float w=(float)get(studio,"w");
+        tap(w/2,nav+31);
+        await("shelf",()->(int)get(studio,"tab")==4);
+        long pulse=(long)get(canvas,"lastPulse");
+        out.putString("haptic","foreground request="+(pulse>0));
+        ui(()->{canvas.setHapticFeedbackEnabled(false);return true;});
+        tap(w-82,nav+31);tap(82,nav+31);
+        await("rapid tabs",()->(int)get(studio,"tab")==0);
+        if(pulse!=(long)get(canvas,"lastPulse"))throw new AssertionError("view haptics disabled");
+        ui(()->{canvas.setHapticFeedbackEnabled(true);return true;});
+        tap(105,mini+29);
+        await("full player",()->(float)get(studio,"playerOpen")>=.9999f&&
+            a.getRequestedOrientation()==android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER);
+        try{
+            getUiAutomation().setRotation(android.app.UiAutomation.ROTATION_FREEZE_90);
+            await("rotate landscape",()->canvas.getWidth()>canvas.getHeight()&&(float)get(studio,"w")>(float)get(studio,"h"));
+            captureWindow("landscape");
+            getUiAutomation().setRotation(android.app.UiAutomation.ROTATION_FREEZE_0);
+            await("rotate portrait",()->canvas.getWidth()<canvas.getHeight()&&(float)get(studio,"w")<(float)get(studio,"h"));
+        }finally{getUiAutomation().setRotation(android.app.UiAutomation.ROTATION_UNFREEZE);}
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+        await("collapsed",()->!(boolean)get(studio,"player")&&(float)get(studio,"playerOpen")<.005f);
+        ui(()->{a.finish();return true;});
+        await("finish",a::isDestroyed);
+        Activity warm=startActivitySync(intent);
+        await("return",()->get(warm,"canvas")!=null&&warm.hasWindowFocus());
+        if(get(warm,"intro")!=null)throw new AssertionError("repeated intro");
+        out.putString("return","rapid tabs, mini, landscape, portrait, back, warm relaunch");
+    }
     @Override public void onStart(){
         Bundle out=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
             if(!pkg.equals("studio.flow.music.preview0171"))throw new AssertionError("preview only");
-            Activity a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));
+            Intent intent=new Intent().setClassName(pkg,"studio.flow.Main")
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK);
+            if(launch||reduced)intent.setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            android.content.SharedPreferences sp=getTargetContext().getSharedPreferences("sound-v1",0);
+            if(reduced&&!sp.edit().putBoolean("reduce",true).commit())throw new AssertionError("reduce preference");
+            long start=SystemClock.uptimeMillis();
+            Activity a=startActivitySync(intent);
             await("ready",()->(canvas=(View)get(a,"canvas"))!=null&&canvas.hasWindowFocus()
                 &&(studio=get(a,"ui"))!=null&&(float)get(studio,"mini")>0);
+            if(launch||reduced){
+                out.putLong("launcherToReadyMs",SystemClock.uptimeMillis()-start);
+                if(reduced){
+                    if(get(a,"intro")!=null||!(boolean)get(get(studio,"sound"),"reduceMotion"))
+                        throw new AssertionError("unexpected reduced intro");
+                    if(!sp.edit().putBoolean("reduce",false).commit())throw new AssertionError("reset fixture");
+                    out.putString("launch","reduced cold start skipped");
+                }else experience(a,intent,out);
+                out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);return;
+            }
             if(lighting){
                 light(a,out);out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);return;
             }

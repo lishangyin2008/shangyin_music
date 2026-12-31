@@ -15,7 +15,8 @@ final class LaunchMark extends View {
     private final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final PathMeasure length;
     private final Path segment=new Path(),reveal=new Path();
-    private long first=-1;
+    private long first=-1,elapsed;
+    private int draws;
     private boolean done;
     private final Runnable remove=()->{
         if(getParent() instanceof ViewGroup)((ViewGroup)getParent()).removeView(this);
@@ -97,6 +98,7 @@ final class LaunchMark extends View {
         long now=getDrawingTime();
         if(first<0)first=now;
         long t=now-first;
+        elapsed=t;draws++;
         if(t>=DURATION||!ValueAnimator.areAnimatorsEnabled()){finish();return;}
         render(c,getWidth(),getHeight(),getResources().getDisplayMetrics().density,t);
         postInvalidateOnAnimation();
