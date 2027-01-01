@@ -89,7 +89,7 @@ if [[ "$testClass" == RecordingProbe ]]; then
     run_probe check smart-check
     adb shell am force-stop "$preview_package"
     run_probe cleared smart-cleared
-    for frame in empty list sources restart folders virtual options blend frequent privacy; do
+    for frame in empty list sources restart folders virtual options blend frequent privacy away; do
         adb pull "/data/local/tmp/recordings-$frame.png" "$output/recordings-$frame.png"
         test -s "$output/recordings-$frame.png"
     done

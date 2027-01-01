@@ -259,7 +259,27 @@ public final class RecordingProbe extends Instrumentation {
             Object media=get(a,"media");Method save=media.getClass().getDeclaredMethod("store");
             save.setAccessible(true);save.invoke(media);return true;
         });
+        // Synthetic old-listen fixture only, isolated preview and generated UID.
+        // No backfill from the app's recent-history list or any real user data.
+        String uid="synthetic-4";
+        String digest=android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256")
+            .digest(uid.getBytes("UTF-8")),android.util.Base64.NO_WRAP);
+        long oldDay=java.time.LocalDate.now().toEpochDay()-45;
+        try(android.database.sqlite.SQLiteDatabase db=android.database.sqlite.SQLiteDatabase.openDatabase(
+                getTargetContext().getDatabasePath("track-days.db").getPath(),null,android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)){
+            db.execSQL("INSERT INTO listens VALUES(?,?,2500,0,0,0,0)",new Object[]{digest,oldDay});
+        }
         entry("tab:1");entry("section:2");
+        choose("久别的收藏");
+        ui(()->{
+            List<Integer> picked=(List<Integer>)get(mix(),"ids");
+            Map<Integer,String> labels=(Map<Integer,String>)get(mix(),"sources");
+            if(picked.size()!=1||!uid.equals(get(((List<?>)get(lib,"songs")).get(picked.get(0)),"uid"))
+                ||!labels.get(picked.get(0)).startsWith("45 天没听"))throw new AssertionError("old favorites");
+            return true;
+        });
+        shot("away");
+        out.putString("away","45-day synthetic fixture selected by UID, no unknown history assumed");
         choose("同曲风收藏");choose("同年代收藏");choose("跨平台混听");
         List<Integer> ids=ui(()->new ArrayList<>((List<Integer>)get(mix(),"ids")));
         if(ids.size()!=2)throw new AssertionError("cross-platform "+ids.size());
