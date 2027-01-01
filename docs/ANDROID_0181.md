@@ -1,6 +1,6 @@
 # 0.18.1 / 40 · 音乐日历与原生媒体面板
 
-正式下载仍为 0.18.0 / 39。以下使用分支 feat/android-0181-system-media，正式包与预览包的沙箱独立。
+正式下载现为 0.18.1 / 40；正式包与预览包的沙箱独立。以下保留候选验收历史。
 
 ## 如何试用
 
@@ -54,3 +54,8 @@ GITHUB_REF_NAME=feat/android-0181-system-media bash tools/smoke-glass.sh
 | [api28-check](https://github.com/lishangyin2008/shangyin_music/actions/runs/53101959099/artifacts/18386933144) 中 Flow-0.18.1-unsigned.apk | 8993914 | `5bd97ab9ef945621255292c79f9420de8800f98ce0e5d2736c1025dfbef2bcea` |
 
 两个模拟器任务中分别与独立 git archive 重建逐字节一致，候选摘要相同。三任务的预览签名前摘要均为 `35a16207069e173feddd16754935a0c93b33493c52a6407e1da0cf6a84b47e6e`。预览和正式候选的包名与版本印记不同，不能互作同签名升级依据。
+
+## 2027-01-01 · 0.18.1 / 40 正式发布
+
+已按用户 15:13 明确指示「别测了，直接推main」将原签名发布提交 c6ff276 快进至 main。签名覆盖升级 [53103765830 / API 28](https://github.com/lishangyin2008/shangyin_music/actions/runs/53103765830/job/164442291453) 验证 39→40 同包名、同证书、安装字节、收藏重启及第二首播放全部通过；build 成功。此前候选三项 CI 通过；签发 CI 的 Android 15 一起听历史对齐偶发超时（300 ms），单项已重跑，用户要求不等待结果，因此未宣称签发 CI 三项全绿。实际 One UI 玻璃、实体耳机、安全锁屏与 AOD 待真机验证。正式下载 Flow-0.18.1.apk；原包名 studio.flow.music / 40；SHA-256 `79f61185eb819b45f3c27b0ef6c452144d6254788e09b7e0c301de172daebda4`。本轮到此停止，不继续开发。
+
