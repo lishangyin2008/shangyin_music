@@ -14,7 +14,10 @@ export STORE_PASS="${FLOW_STORE_PASS:-android}" KEY_PASS="${FLOW_KEY_PASS:-andro
 testClass=PlaybackProbe
 sdkLevel=28
 output=out/api28
-if [[ "${1:-}" == --system28 || "${1:-}" == --system35 ]]; then
+if [[ "${1:-}" == --calendar28 || "${1:-}" == --calendar35 ]]; then
+  testClass=CalendarProbe
+  if [[ "$1" == --calendar35 ]]; then sdkLevel=35; output=out/glass; fi
+elif [[ "${1:-}" == --system28 || "${1:-}" == --system35 ]]; then
   if [[ "$1" == --system35 ]]; then sdkLevel=35; output=out/glass; fi
 elif [[ "${1:-}" == --recordings28 || "${1:-}" == --recordings35 ]]; then
   testClass=RecordingProbe
@@ -79,7 +82,22 @@ run_probe(){
     grep -F 'INSTRUMENTATION_RESULT: probe=FLOW_PROBE_PASS' "$output/$2.txt"
     grep -F 'INSTRUMENTATION_CODE: -1' "$output/$2.txt"
 }
-if [[ "${1:-}" == --system28 || "${1:-}" == --system35 ]]; then
+if [[ "$testClass" == CalendarProbe ]]; then
+    [[ "$preview_package" == studio.flow.music.preview01811 ]]
+    adb shell input keyevent 82
+    adb shell am force-stop "$preview_package"
+    (
+        trap 'adb shell appwidget revokebind --package "$preview_package" --user 0' EXIT
+        adb shell appwidget grantbind --package "$preview_package" --user 0
+        run_probe empty calendar-empty
+        run_probe restore calendar-restore
+    )
+    for frame in empty restored night day statistics; do
+        adb pull "/data/local/tmp/calendar-$frame.png" "$output/calendar-$frame.png"
+        test -s "$output/calendar-$frame.png"
+    done
+    adb shell am force-stop "$preview_package"
+elif [[ "${1:-}" == --system28 || "${1:-}" == --system35 ]]; then
     adb shell input keyevent 82
     adb shell am force-stop "$preview_package"
     run_probe system system-media

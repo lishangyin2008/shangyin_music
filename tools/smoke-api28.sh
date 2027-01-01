@@ -161,7 +161,7 @@ if [[ $# == 0 && ( "${GITHUB_REF_NAME:-}" == feat/android-0181-system-media || "
         bash tools/test-0147-gate.sh
     fi
     adb install out/android/Flow.apk
-    if [[ "$preview_package" == studio.flow.music.preview01811 ]]; then bash tools/probe-playback.sh --system28; fi
+    if [[ "$preview_package" == studio.flow.music.preview01811 ]]; then bash tools/probe-playback.sh --calendar28; bash tools/probe-playback.sh --system28; fi
     bash tools/probe-playback.sh
     if [[ "$preview_package" == studio.flow.music.preview01811 ]]; then
         bash tools/probe-playback.sh --dock28

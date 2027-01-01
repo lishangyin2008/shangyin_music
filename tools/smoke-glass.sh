@@ -151,7 +151,7 @@ if [[ "$pkg" == studio.flow.music.preview0143 ]]; then
 fi
 
 if [[ "$pkg" == studio.flow.music.preview01430 || "$pkg" == studio.flow.music.preview01811 ]]; then
-    if [[ "$pkg" == studio.flow.music.preview01811 ]]; then bash tools/probe-playback.sh --system35; bash tools/probe-playback.sh --dock35; fi
+    if [[ "$pkg" == studio.flow.music.preview01811 ]]; then bash tools/probe-playback.sh --calendar35; bash tools/probe-playback.sh --system35; bash tools/probe-playback.sh --dock35; fi
     bash tools/probe-playback.sh --export
 fi
 if [[ "$pkg" == studio.flow.music.preview01811 ]]; then
