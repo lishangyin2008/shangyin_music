@@ -290,8 +290,19 @@ public final class PlaybackProbe extends Instrumentation {
         tap(a,"deckPlay");
         await("user playback notification",()->state(0,true)&&posted()!=null);
         Notification first=posted();
-        if(first.contentIntent==null||first.deleteIntent==null||(first.flags&Notification.FLAG_FOREGROUND_SERVICE)==0)
-            throw new AssertionError("missing foreground notification or intents");
+        if(first.contentIntent==null)throw new AssertionError("no notification open intent");
+        if(first.deleteIntent==null)throw new AssertionError("no notification dismiss intent");
+        // NotificationManager can return the app's original flags rather than the system-added FGS bit.
+        // Check the actual service record in ActivityManager, independent of notification decoration.
+        await("OS reports foreground Playback",()->{
+            for(android.app.ActivityManager.RunningServiceInfo info:
+                    a.getSystemService(android.app.ActivityManager.class).getRunningServices(100)){
+                if(info.foreground&&a.getPackageName().equals(info.service.getPackageName())
+                        &&"studio.flow.Playback".equals(info.service.getClassName()))return true;
+            }
+            return false;
+        });
+        result.putString("systemForeground","ActivityManager confirmed, posted flags="+first.flags);
         MediaSession.Token token=first.extras.getParcelable(Notification.EXTRA_MEDIA_SESSION);
         MediaController controller=new MediaController(a,token);
         MediaController.TransportControls keys=controller.getTransportControls();
