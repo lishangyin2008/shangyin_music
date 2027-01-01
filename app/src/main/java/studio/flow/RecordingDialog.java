@@ -50,7 +50,7 @@ final class RecordingDialog {
         visible.clear();folder=null;axes=null;close=null;play=null;dialog=null;index=null;details=null;rows=null;list=null;query=null;summary=null;
         Arrays.fill(tabs,null);
     }
-    private void privacy(){
+    void privacy(){
         Playback playback=host.media;
         if(playback==null)return;
         TrackJournal journal=playback.journal;
@@ -61,6 +61,7 @@ final class RecordingDialog {
                 (journal.failed?"\n部分记录写入失败，请检查本机存储。":""))
             .setNegativeButton("返回",null)
             .setNeutralButton("清除记录",(d,i)->{
+                host.ui.shelf.mix.invalidate();
                 journal.clear(ok->{
                     if(host.media!=playback||host.isDestroyed())return;
                     playback.anchorListen();
@@ -68,6 +69,7 @@ final class RecordingDialog {
                 });
             })
             .setPositiveButton(enabled?"关闭记录":"开启记录",(d,i)->{
+                host.ui.shelf.mix.invalidate();
                 journal.enable(!enabled);playback.anchorListen();
             }).create();
         host.styleGlassDialog(details);

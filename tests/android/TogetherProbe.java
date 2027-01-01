@@ -41,16 +41,18 @@ public final class TogetherProbe extends Instrumentation {
         @Override public int update(Uri u,ContentValues v,String s,String[] a){throw new UnsupportedOperationException();}
         @Override public Uri insert(Uri u, ContentValues v){throw new UnsupportedOperationException();}
         @Override public synchronized ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-            if (!TONE.equals(uri.toString()) || !"r".equals(mode)) throw new FileNotFoundException();
-            File f = new File(getContext().getCacheDir(), "stereo.wav");
-            if (f.length() != 44+FRAMES*4) {
+            boolean shortTone=(TONE+"/short-a").equals(uri.toString())||(TONE+"/short-b").equals(uri.toString());
+            if ((!shortTone&&!TONE.equals(uri.toString())) || !"r".equals(mode)) throw new FileNotFoundException();
+            int frames=shortTone?8*RATE:FRAMES;
+            File f = new File(getContext().getCacheDir(), shortTone?"short.wav":"stereo.wav");
+            if (f.length() != 44+frames*4) {
                 try (FileOutputStream output = new FileOutputStream(f)) {
-                    ByteBuffer data = ByteBuffer.allocate(44+FRAMES*4).order(ByteOrder.LITTLE_ENDIAN);
-                    data.put("RIFF".getBytes("US-ASCII")).putInt(36+FRAMES*4);
+                    ByteBuffer data = ByteBuffer.allocate(44+frames*4).order(ByteOrder.LITTLE_ENDIAN);
+                    data.put("RIFF".getBytes("US-ASCII")).putInt(36+frames*4);
                     data.put("WAVEfmt ".getBytes("US-ASCII")).putInt(16).putShort((short)1).putShort((short)2);
                     data.putInt(RATE).putInt(RATE*4).putShort((short)4).putShort((short)16);
-                    data.put("data".getBytes("US-ASCII")).putInt(FRAMES*4);
-                    for (int i=0; i<FRAMES; i++) {
+                    data.put("data".getBytes("US-ASCII")).putInt(frames*4);
+                    for (int i=0; i<frames; i++) {
                         data.putShort((short)sample(i,true)).putShort((short)sample(i,false));
                     }
                     output.write(data.array());

@@ -15,7 +15,26 @@ final class DailyMix {
     int round;
     private boolean stale=true;
     String source(int id){return sources.getOrDefault(id,"");}
-    void invalidate(){stale=true;}
+    String title="每日精选";
+    private boolean smart;
+    private int turn;
+    void invalidate(){stale=true;smart=false;title="每日精选";}
+    boolean choose(Studio u,SmartMix.Plan plan,long today){
+        Map<Integer,String> selected=new LinkedHashMap<>();
+        Set<String> files=new HashSet<>();
+        for(Map.Entry<String,String> e:plan.reasons.entrySet()){
+            int id=u.lib.findByUid(e.getKey());
+            if(id<0||id>=u.lib.songs.size())continue;
+            Song song=u.lib.songs.get(id);
+            Library.FileRef f=ExportPlan.localFile(song);
+            if(f!=null&&song.uid.equals(e.getKey())&&files.add(f.uri))selected.put(id,e.getValue());
+        }
+        if(selected.isEmpty())return false;
+        day=today;turn=0;stale=false;smart=true;title=plan.name;
+        sources=selected;order.clear();order.addAll(selected.keySet());
+        window(0);
+        return true;
+    }
 
     private static final class Pool {
         final Library library;
@@ -83,15 +102,22 @@ final class DailyMix {
         }
     }
     void update(Studio u,long today,boolean change){
-        if(day!=today){day=today;round=0;stale=true;}
+        if(day!=today){day=today;round=0;invalidate();}
+        if(smart){
+            if(change){turn=turn==Integer.MAX_VALUE?0:turn+1;window(turn);}
+            return;
+        }
         if(!stale&&!change)return;
         if(change)round=round==Integer.MAX_VALUE?0:round+1;
         if(stale)rebuild(u,today);
+        window(round);
+    }
+    private void window(int page){
         ids.clear();
         int size=order.size(),take=Math.min(size,LIMIT);
         if(size==0)return;
         int step=size>take?Math.min(take,size-take):Math.max(1,size/2);
-        int start=(int)(((long)round*step)%size);
+        int start=(int)(((long)page*step)%size);
         for(int i=0;i<take;i++)ids.add(order.get((start+i)%size));
     }
     private void rebuild(Studio u,long today){
@@ -104,6 +130,10 @@ final class DailyMix {
         for(int group=1;group<=5;group++){
             if(u.groupCount(group)==0)continue;
             for(RemotePlaylist p:u.groupLists(group))pool.include(p);
+        }
+        for(int i=0;i<u.lib.songs.size();i++){
+            Song song=u.lib.songs.get(i);
+            if(song.liked&&!song.demo()&&!pool.labels.containsKey(i))pool.add(i,0,"我喜欢的音乐");
         }
         // Interleave platforms so that one very large collection doesn't crowd out small ones.
         Random rng=new Random(today);

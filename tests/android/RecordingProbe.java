@@ -13,9 +13,10 @@ import java.util.concurrent.*;
 /** Runs on the disposable preview. No accounts, external audio or private files. */
 public final class RecordingProbe extends Instrumentation {
     private boolean restart;
+    private String phase;
     private Activity a;
     private Object lib,screen;
-    @Override public void onCreate(Bundle b){super.onCreate(b);restart="restore".equals(b.getString("phase"));start();}
+    @Override public void onCreate(Bundle b){super.onCreate(b);phase=b.getString("phase");restart="restore".equals(b.getString("phase"));start();}
     private static Field field(Object o,String key)throws Exception{
         Field f=o.getClass().getDeclaredField(key);f.setAccessible(true);return f;
     }
@@ -217,6 +218,110 @@ public final class RecordingProbe extends Instrumentation {
         original();
         out.putString("virtual","4 axes, unknown genre, Chinese filter, original membership, generated tone playback and media-session pause");
     }
+    private Object mix()throws Exception{return get(get(get(a,"ui"),"shelf"),"mix");}
+    private Dialog menu()throws Exception{return (Dialog)get(get(a,"dailyChooser"),"menu");}
+    private void choose(String title)throws Exception{
+        entry("dailyOptions");
+        waitFor("mix menu",()->menu()!=null&&menu().isShowing());
+        if(title.equals("跨平台混听"))shot("options");
+        press(title,()->find(menu().getWindow().getDecorView(),title));
+        waitFor(title,()->title.equals(get(mix(),"title"))&&!((List<?>)get(mix(),"ids")).isEmpty());
+    }
+    private int[] counters(){
+        try(android.database.sqlite.SQLiteDatabase db=android.database.sqlite.SQLiteDatabase.openDatabase(
+                getTargetContext().getDatabasePath("track-days.db").getPath(),null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY);
+            android.database.Cursor c=db.rawQuery("SELECT SUM(p),SUM(e),SUM(s),SUM(r) FROM listens",null)){
+            if(!c.moveToFirst())throw new AssertionError("missing counters");
+            return new int[]{c.getInt(0),c.getInt(1),c.getInt(2),c.getInt(3)};
+        }
+    }
+    @SuppressWarnings("unchecked")
+    private void smart(Bundle out)throws Exception{
+        original();
+        if(recorded()<=0)throw new AssertionError("missing durable progress");
+        ui(()->{
+            Constructor<?> file=Class.forName("studio.flow.Library$FileRef").getDeclaredConstructor(
+                String.class,String.class,int.class,int.class,int.class);
+            file.setAccessible(true);
+            Method mark=lib.getClass().getDeclaredMethod("mark",int.class);mark.setAccessible(true);
+            List<?> songs=(List<?>)get(lib,"songs");
+            for(int i=0;i<songs.size();i++){
+                Object s=songs.get(i);
+                boolean first="synthetic-4".equals(get(s,"uid"));
+                if(!first&&!"synthetic-5".equals(get(s,"uid")))continue;
+                ((List<Object>)get(s,"files")).add(file.newInstance(
+                    "content://studio.flow.music.preview0182.probe.tones/signal/short-"+(first?"a":"b"),"audio/wav",44100,16,0));
+                field(s,"genre").set(s,"合成摇滚");field(s,"year").set(s,"1996");
+                field(s,"time").setInt(s,8000);field(s,"liked").setBoolean(s,true);
+                if(first)field(s,"neteaseId").setLong(s,444);else field(s,"qqMid").set(s,"qq555");
+                mark.invoke(lib,i);
+            }
+            Object media=get(a,"media");Method save=media.getClass().getDeclaredMethod("store");
+            save.setAccessible(true);save.invoke(media);return true;
+        });
+        entry("tab:1");entry("section:2");
+        choose("同曲风收藏");choose("同年代收藏");choose("跨平台混听");
+        List<Integer> ids=ui(()->new ArrayList<>((List<Integer>)get(mix(),"ids")));
+        if(ids.size()!=2)throw new AssertionError("cross-platform "+ids.size());
+        shot("blend");
+        entry("dailyRefresh");
+        waitFor("rotate",()->!ids.equals(get(mix(),"ids")));
+        entry("dailyPlay");
+        Object media=ui(()->get(a,"media"));
+        android.media.session.MediaController.TransportControls controls=ui(()->
+            ((android.media.session.MediaSession)get(media,"session")).getController().getTransportControls());
+        waitFor("playing short track",()->(boolean)get(media,"playing")&&(boolean)get(lib,"localQueue")&&
+            ((android.media.MediaPlayer)get(media,"player")).getCurrentPosition()>=1350);
+        int first=ui(()->(int)get(lib,"current"));
+        controls.skipToNext();
+        waitFor("advance",()->(int)get(lib,"current")!=first&&(boolean)get(media,"playing"));
+        // An existing 30 s fixture can also belong to the cross-source pool.
+        // Explicitly select a short local row before testing the loop boundary.
+        if(ui(()->((android.media.MediaPlayer)get(media,"player")).getDuration()>9000)){
+            entry("dailySong:"+first);
+            waitFor("short selected",()->(int)get(lib,"current")==first&&(boolean)get(media,"playing"));
+        }
+        if(ui(()->((android.media.MediaPlayer)get(media,"player")).getDuration()>9000))
+            throw new AssertionError("expected short generated waveform");
+        entry("full");
+        waitFor("expand",()->(float)get(get(a,"ui"),"playerOpen")==1f);
+        int before=ui(()->(int)get(lib,"mode"));
+        while(before!=1){
+            int next=(before+1)%3;entry("mode");waitFor("mode",()->(int)get(lib,"mode")==next);
+            before=next;
+        }
+        try(InputStream in=new ParcelFileDescriptor.AutoCloseInputStream(
+                getUiAutomation().executeShellCommand("input keyevent 3"))){while(in.read()!=-1){}}
+        waitFor("background",()->!(boolean)get(a,"resumed")&&(boolean)get(media,"playing"));
+        SystemClock.sleep(14300);
+        controls.pause();
+        waitFor("system pause",()->!(boolean)get(media,"playing"));
+        SystemClock.sleep(900);
+        int[] counts=counters();
+        if(counts[0]<2||counts[1]<1||counts[2]<1||counts[3]<1)
+            throw new AssertionError("play,end,skip,loop "+Arrays.toString(counts));
+        out.putString("smart","genre, decade, two origins, refresh, local playback, next, background single repeat p/e/s/r "+Arrays.toString(counts));
+    }
+    private void check(Bundle out)throws Exception{
+        original();
+        entry("tab:1");entry("section:2");choose("最近常听");
+        if(((List<?>)ui(()->get(mix(),"ids"))).size()!=1)throw new AssertionError("frequent dedupe");
+        shot("frequent");
+        entry("dailyOptions");
+        press("privacy",()->menu()==null?null:find(menu().getWindow().getDecorView(),"听歌记录"));
+        waitFor("privacy shown",()->get(screen,"details")!=null);
+        shot("privacy");action("关闭记录");
+        Object journal=ui(()->get(get(a,"media"),"journal"));
+        waitFor("off",()->!(boolean)get(journal,"enabled"));
+        if(recorded()==0)throw new AssertionError("disable unexpectedly erased");
+        entry("dailyOptions");
+        press("privacy again",()->menu()==null?null:find(menu().getWindow().getDecorView(),"听歌记录"));
+        action("清除记录");
+        SystemClock.sleep(850);
+        if(recorded()!=0)throw new AssertionError("clear");
+        original();
+        out.putString("smart","recent after restart, disabled retains history, one-tap erase");
+    }
     @Override public void onStart(){
         Bundle out=new Bundle();
         try{
@@ -226,6 +331,17 @@ public final class RecordingProbe extends Instrumentation {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
             waitFor("ready",()->(lib=get(a,"lib"))!=null&&get(a,"canvas")!=null);
             screen=get(a,"recordings");
+            if("smart".equals(phase)||"check".equals(phase)||"cleared".equals(phase)){
+                if("smart".equals(phase))smart(out);
+                else if("check".equals(phase))check(out);
+                else{
+                    original();
+                    if(recorded()!=0||(boolean)ui(()->get(get(get(a,"media"),"journal"),"enabled")))
+                        throw new AssertionError("cleared preferences");
+                    out.putString("privacy","disabled and empty after restart, original favorite and playlist preserved");
+                }
+                out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);return;
+            }
             entry("tab:2");entry("tools");open();
             if(!restart){
                 query("不存在的合成曲目");count(0);shot("empty");

@@ -392,10 +392,17 @@ final class ShelfPage {
         int count=mix.ids.size();
         float w=u.w,b=w-40;
         u.upper=top-16;
-        u.maxScroll=Math.max(0,top+(count==0?184:176+66*count)-u.lower);
+        u.maxScroll=Math.max(0,top+50+(count==0?184:176+66*count)-u.lower);
         u.scroll=Math.min(u.scroll,u.maxScroll);
         Brush g=u.g;g.save();g.clip(0,u.upper,w,Math.max(1,u.paintEnd()-u.upper),0);
         float y=top-4-u.scroll+u.overscrollY;
+        if(y+44>u.upper){
+            u.left(mix.title,22,y+22,16,true,INK,b-128);
+            u.right("切换歌单",w-46,y+22,14,true,GOLD,90);
+            u.icon(DOWN,w-32,y+22,14,1.6f,GOLD);
+            u.hit(20,y,b,44,"dailyOptions","切换智能歌单");
+        }
+        y+=50;
         if(count==0){
             u.center("还没有可播放的歌单曲目",w/2,y+32,17,true,INK,b);
             u.center("将本地音乐加入歌单，或为收藏曲目匹配本地文件",w/2,y+65,12,false,MUTED,b);
@@ -415,7 +422,7 @@ final class ShelfPage {
                 u.left(date.getMonthValue()+" 月 "+date.getDayOfMonth()+" 日  ·  星期"+
                     "一二三四五六日".charAt(date.getDayOfWeek().getValue()-1),120,y+21,12,false,GOLD,w-156);
                 u.left("今天听点啥",120,y+46,20,true,INK,w-156);
-                u.left("来自歌单  ·  "+count+" 首本地曲目",120,y+72,12,false,TEXT_SECONDARY,w-156);
+                u.left("本机播放  ·  "+count+" 首",120,y+72,12,false,TEXT_SECONDARY,w-156);
                 float first=(b-10)*.57f;
                 u.button(20,y+104,first,"播放全部","dailyPlay",true);
                 if(count>1)u.button(30+first,y+104,b-first-10,"换一组","dailyRefresh",false);

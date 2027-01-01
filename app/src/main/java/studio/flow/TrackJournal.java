@@ -37,6 +37,7 @@ final class TrackJournal {
     private final ArrayList<Row> pending=new ArrayList<>();
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Runnable write=this::flush;
+    private final Context app;
     private final Store store;
     private final SharedPreferences prefs;
     final ListenMeter meter=new ListenMeter(this::add);
@@ -45,6 +46,7 @@ final class TrackJournal {
     private int generation;
     volatile boolean failed;
     TrackJournal(Context c){
+        app=c.getApplicationContext();
         prefs=c.getSharedPreferences("track-privacy",0);
         store=new Store(c);
         enabled=prefs.getBoolean("enabled",false);
@@ -109,6 +111,41 @@ final class TrackJournal {
                     db.setTransactionSuccessful();
                 }finally{db.endTransaction();}
             }catch(RuntimeException ignored){failed=true;}
+        });
+    }
+    private Map<String,SmartMix.Stats> history(RecordingIndex.Snapshot snapshot,long day){
+        Map<String,String> owners=new HashMap<>();
+        Set<String> seen=new HashSet<>();
+        for(RecordingIndex.Source row:snapshot.rows.values())
+            if(!row.owner.isEmpty()&&seen.add(row.owner))owners.put(key(row.owner),row.owner);
+        Map<String,SmartMix.Stats> result=new HashMap<>();
+        try(Cursor rows=store.getReadableDatabase().rawQuery(
+                "SELECT k,d,ms,p,r FROM listens WHERE d BETWEEN ? AND ?",
+                new String[]{Long.toString(day-364),Long.toString(day)})){
+            while(rows.moveToNext()){
+                String uid=owners.get(rows.getString(0));
+                if(uid!=null)result.computeIfAbsent(uid,k->new SmartMix.Stats())
+                    .add(day,rows.getLong(1),rows.getLong(2),rows.getInt(3),rows.getInt(4));
+            }
+        }
+        return result;
+    }
+    void suggest(RecordingIndex.Snapshot snapshot,long day,Consumer<SmartMix> done){
+        flush();
+        boolean read=active();
+        int token=generation;
+        IO.execute(()->{
+            SmartMix computed=null;
+            try(RecordingStore recordings=new RecordingStore(app)){
+                Set<String> split=new HashSet<>();
+                try(Cursor rows=recordings.getReadableDatabase().rawQuery("SELECT id FROM isolated",null)){
+                    while(rows.moveToNext())split.add(rows.getString(0));
+                }
+                RecordingIndex index=new RecordingIndex(snapshot,split);
+                computed=new SmartMix(index,read?history(snapshot,day):Collections.emptyMap(),day);
+            }catch(RuntimeException ignored){}
+            SmartMix result=computed;
+            main.post(()->done.accept(token==generation?result:null));
         });
     }
     void close(){flush();IO.execute(store::close);}

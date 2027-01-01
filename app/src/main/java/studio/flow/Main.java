@@ -33,6 +33,7 @@ public final class Main extends Activity {
     boolean resumed;
     Object backCallback;
     final Handler main=new Handler(Looper.getMainLooper());
+    final DailyChooser dailyChooser=new DailyChooser(this);
     final RecordingDialog recordings=new RecordingDialog(this);
     boolean recordingSessionCurrent(){return lastExtSyncKey==AuthManager.get(this).accountRevision();}
     final ExportDialog exportDialog=new ExportDialog(this);
@@ -198,6 +199,7 @@ public final class Main extends Activity {
     }, lists, feeds, pages);
 
     private void invalidateOnline() {
+        dailyChooser.dismiss();
         recordings.dismiss();
         onlineSearch.cancel();
         external.invalidate();
@@ -340,6 +342,7 @@ public final class Main extends Activity {
     @Override protected void onResume(){super.onResume();resumed=true;syncAccountFlag();if(canvas!=null)canvas.freeze(false);tick.run();main.removeCallbacks(downloadTick);downloadTick.run();}
     @Override protected void onPause(){resumed=false;if(intro!=null){intro.finish();intro=null;}if(canvas!=null)canvas.freeze(true);main.removeCallbacks(tick);main.removeCallbacks(downloadTick);super.onPause();}
     @Override protected void onDestroy(){
+        dailyChooser.dismiss();
         recordings.dismiss();
         exportDialog.destroy();
         onlineSearch.destroy();
@@ -762,6 +765,7 @@ public final class Main extends Activity {
                 }else act(ui.shelf.action(ui,value));
                 break;
             }
+            case "dailyOptions":dailyChooser.open();break;
             case "dailyBrowse":ui.shelf.change(ui,1);break;
             case "dailyRefresh":{
                 DailyMix mix=ui.shelf.mix;
