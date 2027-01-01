@@ -23,6 +23,11 @@ final class Netease {
         String name = "";
         String artist = "";
         String album = "";
+        String isrc="",year="",genre="";
+        OnlineTrack metadata(boolean vip){
+            OnlineTrack row=OnlineTrack.netease(id,name,artist,album,durationMs,coverUrl,vip);
+            row.isrc=isrc;row.genre=genre;row.year=year;return row;
+        }
         String coverUrl = "";
         int durationMs;
         boolean vipOnly;
@@ -120,7 +125,7 @@ final class Netease {
             Track t = readTrack(o);
             if (t == null || t.name.isEmpty()) continue;
             int fee = o.optInt("fee", 0);
-            out.add(OnlineTrack.netease(t.id, t.name, t.artist, t.album, t.durationMs, t.coverUrl, fee == 1));
+            out.add(t.metadata(fee == 1));
         }
         return out;
     }
@@ -173,7 +178,7 @@ final class Netease {
                 Track t = readTrack(o);
                 if (t == null || t.name.isEmpty()) continue;
                 int fee = o.optInt("fee", 0);
-                info.tracks.add(OnlineTrack.netease(t.id, t.name, t.artist, t.album, t.durationMs, t.coverUrl, fee == 1));
+                info.tracks.add(t.metadata(fee == 1));
             }
         }
         info.neteaseCount = info.tracks.size();
@@ -363,7 +368,7 @@ final class Netease {
         Playlist p = playlist(String.valueOf(id), PlaylistLink.cookie(rawCookie));
         ArrayList<OnlineTrack> out = new ArrayList<>(p.tracks.size());
         for (Track t : p.tracks) {
-            out.add(OnlineTrack.netease(t.id, t.name, t.artist, t.album, t.durationMs, t.coverUrl, t.vipOnly));
+            out.add(t.metadata(t.vipOnly));
         }
         return out;
     }
@@ -421,7 +426,7 @@ final class Netease {
             if(recent!=null)recent.add(batch);
             if(page!=null){
                 List<OnlineTrack> added=new ArrayList<>(batch.size());
-                for(Track t:batch)added.add(OnlineTrack.netease(t.id,t.name,t.artist,t.album,t.durationMs,t.coverUrl,t.vipOnly));
+                for(Track t:batch)added.add(t.metadata(t.vipOnly));
                 page.append(added,total,last&&!out.tracks.isEmpty());
             }
         };
@@ -478,6 +483,11 @@ final class Netease {
         Track t = new Track();
         t.id = id;
         t.name = o.optString("name", "");
+        if(o.opt("isrc") instanceof String)t.isrc=o.optString("isrc");
+        if(o.opt("genre") instanceof String)t.genre=o.optString("genre");
+        long published=o.optLong("publishTime",0);
+        if(published>=100000000000L&&published<=System.currentTimeMillis())
+            t.year=Integer.toString(java.time.Instant.ofEpochMilli(published).atZone(java.time.ZoneId.of("Asia/Shanghai")).getYear());
         JSONArray artists = o.optJSONArray("ar");
         if (artists == null) artists = o.optJSONArray("artists");
         if (artists != null) {
@@ -741,7 +751,7 @@ final class Netease {
             RemotePlaylist day=new RemotePlaylist(OnlineTrack.Platform.NETEASE,0,"每日推荐","网易云","",0,false);
             if(songs!=null)for(int i=0;i<songs.length();i++){
                 Track t=readTrack(songs.optJSONObject(i));if(t==null)continue;
-                day.tracks.add(OnlineTrack.netease(t.id,t.name,t.artist,t.album,t.durationMs,t.coverUrl,t.vipOnly));
+                day.tracks.add(t.metadata(t.vipOnly));
             }
             if(!day.tracks.isEmpty()){day.trackCount=day.tracks.size();day.coverUrl=day.tracks.get(0).coverUrl;result.add(day);}
         }catch(Exception ignored){}

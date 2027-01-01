@@ -14,6 +14,8 @@ final class RecordingIndex {
         if(s.matches("[A-Z]{2}-[A-Z0-9]{3}-[0-9]{2}-[0-9]{5}"))s=s.replace("-","");
         return CODE.matcher(s).matches()?s:"";
     }
+    private static final Pattern YEAR=Pattern.compile("[12][0-9]{3}(-[0-9]{2}-[0-9]{2})?");
+    private static final Pattern NUMBER=Pattern.compile("[()0-9 ]+");
     static String clean(String s){return s==null?"":s.trim();}
     private static boolean known(String s){return !s.isEmpty()&&!UNKNOWN.matcher(s).matches();}
     static final class Source {
@@ -21,10 +23,22 @@ final class RecordingIndex {
         final int kind,ms;
         final Set<String> lists=new LinkedHashSet<>();
         boolean saved,liked,conflict;
-        String bucket,search;
+        String bucket,search,localUid="",year="",genre="";
         Source(String id,int kind,String title,String artist,String album,int ms,String isrc){
             this.id=id;this.kind=kind;this.title=clean(title);this.artist=clean(artist);
             this.album=clean(album);this.ms=ms;this.isrc=clean(isrc);
+        }
+        Source tags(String year,String genre){
+            this.year=year;this.genre=genre;
+            return this;
+        }
+        private void validate(int currentYear){
+            String y=clean(year),g=clean(genre);
+            year=genre="";
+            if(YEAR.matcher(y).matches()&&Integer.parseInt(y.substring(0,4))<=currentYear)
+                year=y.substring(0,4);
+            if(!g.isEmpty()&&g.length()<=80&&known(Library.norm(g))&&!NUMBER.matcher(g).matches()
+                &&!g.equalsIgnoreCase("null")&&!g.equals("未知曲风"))genre=g;
         }
         String label(){
             return kind==Library.NETEASE?"网易云":kind==Library.QQ?"QQ 音乐":"本地";
@@ -62,7 +76,7 @@ final class RecordingIndex {
                 String id=PlaylistMix.key(t);
                 if(id.isEmpty())continue;
                 Source r=put(new Source(id,id.startsWith("n:")?Library.NETEASE:Library.QQ,
-                    t.title,t.artist,t.album,t.durationMs,""));
+                    t.title,t.artist,t.album,t.durationMs,t.isrc).tags(t.year,t.genre));
                 r.lists.add(p.name);
             }
         }
@@ -79,7 +93,8 @@ final class RecordingIndex {
                     String id=kind==Library.NETEASE&&s.neteaseId>0?"n:"+s.neteaseId:
                         kind==Library.QQ&&!clean(s.qqMid).isEmpty()?"q:"+s.qqMid:
                         kind+":"+s.uid+(kind==Library.LOCAL?":"+(f+1):"");
-                    Source r=put(new Source(id,kind,s.name,s.artist,s.album,s.time,s.isrc));
+                    Source r=put(new Source(id,kind,s.name,s.artist,s.album,s.time,s.isrc).tags(s.year,s.genre));
+                    if(kind==Library.LOCAL&&ExportPlan.localFile(s)!=null)r.localUid=s.uid;
                     r.lists.addAll(lists);r.liked|=s.liked;r.saved=true;
                 }
             }
@@ -102,12 +117,61 @@ final class RecordingIndex {
     static final class Group {
         final List<Source> members=new ArrayList<>();
         Group(Source s){members.add(s);}
+        String field(int axis){
+            String value="",norm="";
+            for(Source s:members){
+                String label=axis==0?s.artist:axis==1?s.album:axis==2?s.year:s.genre;
+                if(label.isEmpty())continue;
+                String n=Library.norm(label);
+                if(!known(n))continue;
+                if(!norm.isEmpty()&&!norm.equals(n))return "";
+                value=label;norm=n;
+            }
+            return value;
+        }
         Source first(){return members.get(0);}
         boolean matches(String q){
             if(q.isEmpty())return true;
-            for(Source s:members)if(s.search.contains(q))return true;
+            for(Source s:members)if(s.search.contains(q)||s.year.contains(q)||(!s.genre.isEmpty()&&s.genre.toLowerCase(Locale.ROOT).contains(q)))return true;
             return false;
         }
+    }
+    static final String[] AXES={"歌手","专辑","年代","曲风"};
+    static final class Folder {
+        final String label,key;
+        final ArrayList<Group> tracks=new ArrayList<>();
+        Folder(String label,String key){this.label=label;this.key=key;}
+    }
+    final List<Map<String,Folder>> folders=new ArrayList<>();
+    private void organize(){
+        for(int i=0;i<AXES.length;i++){
+            Map<String,Folder> axis=new LinkedHashMap<>();
+            Folder unknown=new Folder("未知"+AXES[i],"");
+            for(Group g:groups){
+                String label=g.field(i);
+                if(label.isEmpty()){unknown.tracks.add(g);continue;}
+                if(i==1){
+                    String artist=g.field(0);
+                    label+=" · "+(artist.isEmpty()?"未知歌手":artist);
+                }
+                if(i==2)label=label.substring(0,3)+"0 年代";
+                String key=Library.norm(label);
+                Folder folder=axis.get(key);
+                if(folder==null){folder=new Folder(label,key);axis.put(key,folder);}
+                folder.tracks.add(g);
+            }
+            if(!unknown.tracks.isEmpty())axis.put("",unknown);
+            folders.add(axis);
+        }
+    }
+    static List<Integer> localQueue(Library lib,List<Group> visible){
+        Set<Integer> ids=new LinkedHashSet<>();
+        for(Group g:visible)for(Source s:g.members){
+            if(s.localUid.isEmpty())continue;
+            int at=lib.findByUid(s.localUid);
+            if(at>=0&&ExportPlan.localFile(lib.songs.get(at))!=null){ids.add(at);break;}
+        }
+        return new ArrayList<>(ids);
     }
     final ArrayList<Group> groups=new ArrayList<>();
     final Set<String> separate;
@@ -115,7 +179,9 @@ final class RecordingIndex {
     RecordingIndex(Snapshot snapshot,Set<String> separate){
         this.separate=separate;
         Map<String,List<Source>> buckets=new LinkedHashMap<>();
+        int currentYear=java.time.Year.now().getValue();
         for(Source s:snapshot.rows.values()){
+            s.validate(currentYear);
             if(s.bucket==null)s.normalize();
             if(s.conflict||s.bucket.isEmpty()||separate.contains(s.id))groups.add(new Group(s));
             else buckets.computeIfAbsent(s.bucket,k->new ArrayList<>()).add(s);
@@ -140,5 +206,6 @@ final class RecordingIndex {
                 groups.add(g);
             }
         }
+        organize();
     }
 }

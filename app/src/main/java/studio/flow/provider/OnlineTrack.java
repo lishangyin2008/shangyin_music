@@ -17,6 +17,7 @@ public final class OnlineTrack {
         }
     }
 
+    public String isrc="",year="",genre="";
     public String title = "";
     public String artist = "";
     public String album = "";
@@ -73,6 +74,7 @@ public final class OnlineTrack {
 
     public OnlineTrack copy() {
         OnlineTrack c = new OnlineTrack();
+        c.isrc=isrc;c.genre=genre;c.year=year;
         c.title = title; c.artist = artist; c.album = album; c.coverUrl = coverUrl;
         c.durationMs = durationMs; c.origins = origins;
         c.neteaseId = neteaseId; c.qqMid = qqMid; c.vipOnly = vipOnly; c.note = note;

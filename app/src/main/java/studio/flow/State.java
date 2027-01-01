@@ -19,7 +19,7 @@ final class State {
         JSONObject o=new JSONObject().put("liked",s.liked).put("uid",s.uid)
             .put("lyricUri",s.lyricUri).put("preferredSource",s.preferredSource);
         if(!s.demo()){
-            o.put("isrc",s.isrc).put("name",s.name).put("artist",s.artist).put("album",s.album).put("duration",s.time)
+            o.put("year",s.year).put("genre",s.genre).put("isrc",s.isrc).put("name",s.name).put("artist",s.artist).put("album",s.album).put("duration",s.time)
                 .put("origins",s.origins).put("neteaseId",s.neteaseId).put("qqMid",s.qqMid).put("coverUrl",s.coverUrl);
             JSONArray files=new JSONArray();
             for(FileRef f:s.files)files.put(new JSONArray().put(f.uri).put(f.codec).put(f.rate).put(f.bits).put(f.kbps));
@@ -47,6 +47,7 @@ final class State {
                     o.optInt("duration",0),-1-i,o.optInt("origins",0));
                 String uid=o.optString("uid","");
                 if(!uid.isEmpty())s.uid=uid;
+                s.year=o.optString("year","");s.genre=o.optString("genre","");
                 s.isrc=o.optString("isrc","");
                 s.neteaseId=o.optLong("neteaseId",0);
                 s.qqMid=o.optString("qqMid","");

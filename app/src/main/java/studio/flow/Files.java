@@ -76,6 +76,8 @@ final class Files {
             int rate=fmt(form,MediaFormat.KEY_SAMPLE_RATE),bits=fmt(form,"bits-per-sample");
             if(android.os.Build.VERSION.SDK_INT>=31&&bits==0)bits=number(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE));
             Song song=new Song(title,artist,album,ms,-1,Library.LOCAL);
+            song.year=value(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR),"");
+            song.genre=value(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE),"");
             if("audio/mpeg".equals(codec)&&(!file.toLowerCase(Locale.ROOT).endsWith(".mp3")||ex.getTrackCount()!=1))codec="audio/mp3-track";
             song.files.add(new FileRef(u.toString(),codec,rate,bits,kbps));
             cover(r,song);

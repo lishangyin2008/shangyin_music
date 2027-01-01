@@ -57,6 +57,23 @@ public class RecordingIndexTest {
         snap=capture(u,true);
         RecordingIndex big=new RecordingIndex(snap,Collections.emptySet());
         check(big.groups.size()==5003&&big.groups.stream().filter(g->g.matches("合成曲目4999")).count()==1);
+        Song first=parse("title,artist,album,year,genre,duration_ms\n星海,风,星空,1998,摇滚,180000",LOCAL).get(0);
+        Song second=song("合成独奏",QQ);second.year="1992-03-06";second.genre="摇滚";second.album=first.album;
+        Song third=song("云",NETEASE);third.year="9999";third.genre="(17)";
+        first.files.add(new FileRef("content://test/tone","audio/wav",44100,16,0));
+        RecordingIndex tags=index(first,second,third);
+        check(tags.folders.get(0).size()==2&&tags.folders.get(1).size()==3);
+        check(tags.folders.get(2).get("1990 年代").tracks.size()==2);
+        check(tags.folders.get(3).get("摇滚").tracks.size()==2);
+        check(tags.folders.get(3).get("").tracks.size()==1&&tags.folders.get(2).get("").tracks.size()==1);
+        Library collection=new Library();collection.songs.add(first);
+        check(localQueue(collection,tags.groups).equals(Arrays.asList(4)));
+        first.files.clear();check(localQueue(collection,tags.groups).isEmpty());
+        a.genre="古典";b.genre="民谣";a.year="1998";b.year="2008";
+        check(index(a,b).folders.get(3).containsKey("")&&index(a,b).folders.get(2).containsKey(""));
+        for(Map<String,Folder> axis:big.folders)
+            check(axis.values().stream().mapToInt(v->v.tracks.size()).sum()==big.groups.size());
+        System.out.println("PASS virtual folders: artist, album, decade, genre, unknown, conflicts, local-only selection");
         System.out.println("PASS recording index: 5004 sources, ISRC, ambiguity, versions, account boundary, split/restore, unchanged originals");
     }
 }

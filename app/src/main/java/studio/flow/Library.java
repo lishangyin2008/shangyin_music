@@ -28,7 +28,7 @@ final class Library {
     static class Song {
         String uid="";
         String name,artist,album;
-        String lyricUri="",isrc="";
+        String lyricUri="",isrc="",genre="",year="";
         int time,art,origins;
         boolean liked;
         long neteaseId;
@@ -127,6 +127,7 @@ final class Library {
             return known;
         }
         Song s=new Song(t.title,t.artist,t.album,t.durationMs,-1,t.origins);
+        s.isrc=t.isrc;s.year=t.year;s.genre=t.genre;
         s.neteaseId=t.neteaseId;
         s.qqMid=t.qqMid==null?"":t.qqMid;
         s.coverUrl=t.coverUrl==null?"":t.coverUrl;
@@ -233,7 +234,7 @@ final class Library {
             copy.neteaseId = incoming.neteaseId;
             copy.qqMid = incoming.qqMid == null ? "" : incoming.qqMid;
             copy.coverUrl = incoming.coverUrl == null ? "" : incoming.coverUrl;
-            copy.isrc=incoming.isrc;
+            copy.isrc=incoming.isrc;copy.year=incoming.year;copy.genre=incoming.genre;
             copy.liked = incoming.liked;
             copy.preferredSource = incoming.preferredSource;
             for (FileRef f : incoming.files) copy.files.add(new FileRef(f.uri, f.codec, f.rate, f.bits, f.kbps));
@@ -310,6 +311,7 @@ final class Library {
         copy.songs.clear(); copy.deck.clear(); copy.history.clear(); copy.queue.clear(); copy.playlists.clear();
         for (Song s : songs) {
             Song sc = new Song(s.name, s.artist, s.album, s.time, s.art, s.origins);
+            sc.isrc=s.isrc;sc.year=s.year;sc.genre=s.genre;
             sc.uid = s.uid; sc.lyricUri = s.lyricUri; sc.liked = s.liked;
             sc.neteaseId = s.neteaseId; sc.qqMid = s.qqMid; sc.coverUrl = s.coverUrl;
             sc.preferredSource = s.preferredSource;
@@ -362,7 +364,8 @@ final class Library {
         for(int i:byTitle.getOrDefault(TrackMatcher.coreKey(in.name),Collections.emptyList())){
             Song old=songs.get(i);
             // A tagged import must retain its source row and identifier.
-            if(!old.isrc.isEmpty()||!in.isrc.isEmpty())continue;
+            if(!old.isrc.isEmpty()||!in.isrc.isEmpty()||
+                !old.year.equals(in.year)||!old.genre.equals(in.genre))continue;
             TrackMatcher.Result res=TrackMatcher.match(old.asCandidate(),incoming);
             if(res.isAutoMerge())found=found==-1?i:-2;
             else if(res.level==TrackMatcher.Level.LIKELY||res.level==TrackMatcher.Level.AMBIGUOUS){
@@ -476,6 +479,7 @@ final class Library {
         }
         if(quote||rows.size()<2)throw new IllegalArgumentException("CSV 内容不完整");
         List<String> h=rows.get(0);
+        int year=col(h,"year","release_year","发行年份","年份"),genre=col(h,"genre","曲风","流派");
         int isrc=col(h,"isrc","ISRC","录音编码");
         int n=col(h,"song_name","歌名","歌曲名","title"),a=col(h,"artist_names","歌手","artist"),d=col(h,"duration_ms","时长毫秒"),al=col(h,"album_name","专辑","album");
         if(n<0||a<0)throw new IllegalArgumentException("请检查歌名和歌手列");
@@ -484,7 +488,7 @@ final class Library {
             List<String> r=rows.get(i);String name=field(r,n);if(name.isEmpty())continue;
             int ms=0;try{ms=Math.max(0,Integer.parseInt(field(r,d)));}catch(Exception ignored){}
             Song song=new Song(name,field(r,a),field(r,al),ms,-1,origin);
-            song.isrc=field(r,isrc);
+            song.isrc=field(r,isrc);song.year=field(r,year);song.genre=field(r,genre);
             data.add(song);
         }
         return data;

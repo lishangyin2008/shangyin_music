@@ -61,6 +61,7 @@ final class Backup {
                 o.put("name", s.name);
                 o.put("artist", s.artist);
                 o.put("album", s.album);
+                o.put("isrc",s.isrc).put("year",s.year).put("genre",s.genre);
                 o.put("duration", s.time);
                 o.put("origins", s.origins);
                 o.put("liked", s.liked);
@@ -139,6 +140,7 @@ final class Backup {
                 Song s = new Song(name, o.optString("artist", ""), o.optString("album", ""),
                     o.optInt("duration", 0), -1, o.optInt("origins", 0) & ~Library.DEMO);
                 if (!uid.isEmpty()) s.uid = uid;
+                s.isrc=o.optString("isrc","");s.year=o.optString("year","");s.genre=o.optString("genre","");
                 s.neteaseId = neId;
                 s.qqMid = qqMid;
                 s.coverUrl = o.optString("coverUrl", "");

@@ -57,6 +57,7 @@ final class PlaylistMix {
             if(idx<0||idx>=lib.songs.size())continue;
             Song s=lib.songs.get(idx);
             OnlineTrack t=new OnlineTrack();
+            t.isrc=s.isrc;t.year=s.year;t.genre=s.genre;
             t.title=s.name;t.artist=s.artist;t.album=s.album;t.durationMs=s.time;
             t.neteaseId=s.neteaseId;t.qqMid=s.qqMid==null?"":s.qqMid;
             t.coverUrl=s.coverUrl==null?"":s.coverUrl;
@@ -107,7 +108,7 @@ final class PlaylistMix {
             for(int i=4;i<base;i++){
                 Song s=lib.songs.get(i);
                 Song copy=new Song(s.name,s.artist,s.album,s.time,s.art,s.origins);
-                copy.uid=s.uid;copy.isrc=s.isrc;
+                copy.uid=s.uid;copy.isrc=s.isrc;copy.genre=s.genre;copy.year=s.year;
                 copy.neteaseId=s.neteaseId;copy.qqMid=s.qqMid==null?"":s.qqMid;
                 copy.coverUrl=s.coverUrl==null?"":s.coverUrl;
                 scratch.songs.add(copy);

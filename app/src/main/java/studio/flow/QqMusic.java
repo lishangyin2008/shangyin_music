@@ -269,7 +269,11 @@ final class QqMusic {
             int durationMs = Math.max(0, o.optInt("interval", 0) * 1000);
             JSONObject pay = o.optJSONObject("pay");
             boolean vip = pay != null && pay.optInt("pay_play", pay.optInt("payplay", 0)) == 1;
-            out.add(OnlineTrack.qq(mid, title, singers.toString(), albumName, durationMs, cover, vip));
+            OnlineTrack row=OnlineTrack.qq(mid, title, singers.toString(), albumName, durationMs, cover, vip);
+            if(o.opt("isrc") instanceof String)row.isrc=o.optString("isrc");
+            if(o.opt("genre") instanceof String)row.genre=o.optString("genre");
+            if(o.opt("time_public") instanceof String)row.year=o.optString("time_public");
+            out.add(row);
         }
         return out;
     }
