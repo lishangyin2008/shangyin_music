@@ -23,7 +23,7 @@ final class RecordingIndex {
         final int kind,ms;
         final Set<String> lists=new LinkedHashSet<>();
         boolean saved,liked,conflict;
-        String bucket,search,localUid="",year="",genre="";
+        String bucket,search,owner="",localUid="",year="",genre="";
         Source(String id,int kind,String title,String artist,String album,int ms,String isrc){
             this.id=id;this.kind=kind;this.title=clean(title);this.artist=clean(artist);
             this.album=clean(album);this.ms=ms;this.isrc=clean(isrc);
@@ -94,6 +94,7 @@ final class RecordingIndex {
                         kind==Library.QQ&&!clean(s.qqMid).isEmpty()?"q:"+s.qqMid:
                         kind+":"+s.uid+(kind==Library.LOCAL?":"+(f+1):"");
                     Source r=put(new Source(id,kind,s.name,s.artist,s.album,s.time,s.isrc).tags(s.year,s.genre));
+                    if(r.owner.isEmpty()&&kind==Integer.lowestOneBit(flags))r.owner=s.uid;
                     if(kind==Library.LOCAL&&ExportPlan.localFile(s)!=null)r.localUid=s.uid;
                     r.lists.addAll(lists);r.liked|=s.liked;r.saved=true;
                 }
