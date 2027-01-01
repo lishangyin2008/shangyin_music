@@ -1,4 +1,4 @@
-"""Gate the signed 0.14.6 -> 0.14.7 -> 0.16.0 -> 0.17.0 emulator test. Verification never installs or signs an APK."""
+"""Gate the signed 0.14.6 -> 0.14.7 -> 0.16.0 -> 0.17.0 -> 0.18.0 emulator test. Verification never installs or signs an APK."""
 import argparse
 import hashlib
 import os
@@ -70,6 +70,7 @@ def main():
     parser.add_argument("--candidate", type=Path, help="original-signed 0.14.6 APK")
     parser.add_argument("--successor", type=Path, help="original-signed 0.14.7 APK")
     parser.add_argument("--release-0160", type=Path, help="signed successor to the pinned 0.14.7 release")
+    parser.add_argument("--release-0180", type=Path, help="signed successor to pinned 0.17.0")
     parser.add_argument("--release-0170", type=Path, help="signed successor to pinned 0.16.0")
     parser.add_argument("--installed", action="store_true", help="also compare the API 28 emulator's base APK")
     comparison = parser.add_mutually_exclusive_group()
@@ -80,6 +81,8 @@ def main():
     args = parser.parse_args()
     require(not args.published_0160 or args.release_0160, "Published 0.16.0 required")
     require(not args.published_0170 or args.release_0170, "Published 0.17.0 required")
+    if args.release_0180:
+        require(args.release_0170 and args.against, "0.18.0 requires 0.17.0 and a fresh unsigned build")
     if args.release_0170:
         require(args.release_0160 and (args.against or args.published_0170), "0.17.0 requires 0.16.0 and a fresh unsigned build")
     if args.release_0160:
@@ -114,9 +117,13 @@ def main():
                 name, code = "0.17.0", 38
                 target = args.release_0170
                 digest = inspect(target.resolve(), name, code)
-                if args.published_0170:
+                if args.published_0170 or args.release_0180:
                     require(digest == "9ceaaeaed4cff9274248bf6dc222c2dc0bb434ec1c6f2f3903abc5016b2ddec0",
                             "0.17.0 release bytes changed")
+                if args.release_0180:
+                    name, code = "0.18.0", 39
+                    target = args.release_0180
+                    digest = inspect(target.resolve(), name, code)
             if args.against:
                 require(not target.samefile(args.against), "Expected an independent unsigned build")
                 bt = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"

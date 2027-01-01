@@ -11,7 +11,14 @@ candidate=""
 published=false
 release=""
 latest=""
-if [[ $# == 2 && "$1" == --upgrade-0170 && -n "$2" ]] || [[ $# == 0 && "$version" == 0.17.0 ]]; then
+next_release=""
+if [[ $# == 2 && "$1" == --upgrade-0180 && -n "$2" ]]; then
+    next_release=$(realpath -m "$2")
+    latest=downloads/Flow-0.17.0.apk
+    release=downloads/Flow-0.16.0.apk
+    candidate=downloads/Flow-0.14.7.apk
+    published=true
+elif [[ $# == 2 && "$1" == --upgrade-0170 && -n "$2" ]] || [[ $# == 0 && "$version" == 0.17.0 ]]; then
     latest=$(realpath -m "${2:-downloads/Flow-0.17.0.apk}")
     release=downloads/Flow-0.16.0.apk
     candidate=downloads/Flow-0.14.7.apk
@@ -23,7 +30,7 @@ elif [[ $# == 2 && "$1" == --upgrade-0160 && -n "$2" ]]; then
 elif [[ $# == 2 && "$1" == --upgrade-0147 && -n "$2" ]]; then
     candidate=$(realpath -m "$2")
 elif [[ $# != 0 ]]; then
-    echo "usage: bash tools/smoke-api28.sh [--upgrade-0147 signed.apk | --upgrade-0160 signed.apk | --upgrade-0170 signed.apk]" >&2
+    echo "usage: bash tools/smoke-api28.sh [--upgrade-0147 signed.apk | --upgrade-0160 signed.apk | --upgrade-0170 signed.apk | --upgrade-0180 signed.apk]" >&2
     exit 2
 elif [[ "$version" == 0.16.0 ]]; then
     release=downloads/Flow-0.16.0.apk
@@ -65,7 +72,13 @@ fi
 if [[ -n "$latest" ]]; then
     test ! "$latest" -ef out/Flow-0.17.0-unsigned.apk
     final=(--successor "$candidate" --release-0160 "$release" --release-0170 "$latest")
-    if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == feat/android-018-recordings ]]; then
+    if [[ -n "$next_release" ]]; then
+        final+=(--published-0170)
+        bash tools/rebuild-0160.sh --rc-0180
+        next_args=(--successor "$candidate" --release-0160 "$release" --release-0170 "$latest"
+            --release-0180 "$next_release" --against out/Flow-0.18.0-unsigned.apk)
+        "${verify[@]}" "${next_args[@]}"
+    elif [[ $# == 0 && "${GITHUB_REF_NAME:-}" == feat/android-018-recordings ]]; then
         final+=(--published-0170)
         # Never install the unsigned 0.18.0 build as an upgrade.
         python3 tools/prepare-0147.py --rc-0180 --unsigned
@@ -267,6 +280,9 @@ if [[ -n "$latest" ]]; then
 else
     echo "SKIP 37 -> 38: no signed 0.17.0 supplied. Preview is isolated."
 fi
+if [[ -n "$next_release" ]]; then
+    upgrade_release 0170 0180 "$next_release" "${next_args[@]}"
+fi
 capture upgraded
 java -Djava.awt.headless=true tools/CheckFavorite.java out/api28
 adb shell input tap 180 245
@@ -319,7 +335,9 @@ capture calendar
 adb shell pidof "$pkg"
 adb logcat -b crash -d >out/api28/crash.txt
 if grep -F "$pkg" out/api28/crash.txt; then exit 1; fi
-if [[ -n "$latest" ]]; then
+if [[ -n "$next_release" ]]; then
+    echo "PASS signed 0.17.0 / 38 -> 0.18.0 / 39, same identity, favorite after restart and second track playing"
+elif [[ -n "$latest" ]]; then
     echo "PASS signed 0.16.0 / 37 -> 0.17.0 / 38, same identity, favorite after restart and second track playing"
 elif [[ -n "$release" ]]; then
     echo "PASS signed 0.14.7 / 36 -> 0.16.0 / 37, same identity, favorite after restart and second track playing"

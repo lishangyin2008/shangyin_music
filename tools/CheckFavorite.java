@@ -24,7 +24,9 @@ class CheckFavorite {
 
     public static void main(String[] args) throws Exception {
         if (args.length == 2) {
-            boolean latest = "--after-0170".equals(args[1]);
+            boolean smart = "--after-0180".equals(args[1]);
+            boolean seed38 = smart || "--seed-0170".equals(args[1]);
+            boolean latest = seed38 || "--after-0170".equals(args[1]);
             boolean seed37 = latest || "--seed-0160".equals(args[1]);
             boolean current = seed37 || "--after-0160".equals(args[1]);
             boolean seed = current || "--seed-0147".equals(args[1]);
@@ -59,6 +61,14 @@ class CheckFavorite {
             if (latest && (!liked(new File(args[0], "v0170.png"))
                     || !liked(new File(args[0], "v0170Restart.png")))) {
                 throw new AssertionError("favorite lost after 0.17.0 upgrade or restart");
+            }
+            if (seed38 && (liked(new File(args[0], "v0170Off.png"))
+                    || !liked(new File(args[0], "v0170Seed.png")))) {
+                throw new AssertionError("0.17.0 favorite write failed");
+            }
+            if (smart && (!liked(new File(args[0], "v0180.png"))
+                    || !liked(new File(args[0], "v0180Restart.png")))) {
+                throw new AssertionError("favorite lost after 0.18.0 upgrade or restart");
             }
             System.out.println(after ? "PASS candidate favorite retained across restart"
                 : "PASS 0.14.5 fixture written and verified after restart");
