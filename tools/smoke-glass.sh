@@ -8,7 +8,7 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=studio.flow.music
 version=$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)
 apk="downloads/Flow-$version.apk"
-if [[ "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" || "${GITHUB_REF_NAME:-}" == feat/android-018-recordings || "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" || "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" || "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" || "${GITHUB_REF_NAME:-}" == "feat/v0143-profile-preview" || "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
+if [[ "${GITHUB_REF_NAME:-}" == feat/android-019-system-media || "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" || "${GITHUB_REF_NAME:-}" == feat/android-018-recordings || "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" || "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" || "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" || "${GITHUB_REF_NAME:-}" == "feat/v0143-profile-preview" || "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
     source tools/preview-version.sh
     pkg=$preview_package
     bash tools/build.sh
@@ -16,7 +16,11 @@ if [[ "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" || "${GITHUB_REF_NAME:
 fi
 bash tools/check-apk.sh "$apk"
 mkdir -p out/glass
-if [[ "${GITHUB_REF_NAME:-}" == feat/android-018-recordings ]]; then
+if [[ "${GITHUB_REF_NAME:-}" == feat/android-019-system-media ]]; then
+    bash tools/rebuild-0160.sh --rc-0190
+    bash tools/test-0190-gate.sh
+    sha256sum out/Flow-0.19.0-unsigned.apk >out/glass/rc0190.sha256
+elif [[ "${GITHUB_REF_NAME:-}" == feat/android-018-recordings ]]; then
     bash tools/rebuild-0160.sh --rc-0180
     bash tools/test-0180-gate.sh
     sha256sum out/Flow-0.18.0-unsigned.apk >out/glass/rc0180.sha256
@@ -97,7 +101,7 @@ capture held
 adb shell 'input motionevent MOVE 188 1640; input motionevent UP 142 1640'
 capture released
 java -Djava.awt.headless=true -cp out/verify CheckGlass out/glass
-if [[ "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" || "${GITHUB_REF_NAME:-}" == feat/android-018-recordings || "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" || "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" ]]; then
+if [[ "${GITHUB_REF_NAME:-}" == feat/android-019-system-media || "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" || "${GITHUB_REF_NAME:-}" == feat/android-018-recordings || "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" || "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" ]]; then
     adb shell dumpsys activity service "$pkg/studio.flow.Playback" | grep -F 'FlowDiagnostics v1'
 fi
 
@@ -146,11 +150,11 @@ if [[ "$pkg" == studio.flow.music.preview0143 ]]; then
     if grep -F "$pkg" out/glass/crash.txt; then exit 1; fi
 fi
 
-if [[ "$pkg" == studio.flow.music.preview01430 || "$pkg" == studio.flow.music.preview0182 ]]; then
-    if [[ "$pkg" == studio.flow.music.preview0182 ]]; then bash tools/probe-playback.sh --dock35; fi
+if [[ "$pkg" == studio.flow.music.preview01430 || "$pkg" == studio.flow.music.preview0191 ]]; then
+    if [[ "$pkg" == studio.flow.music.preview0191 ]]; then bash tools/probe-playback.sh --dock35; fi
     bash tools/probe-playback.sh --export
 fi
-if [[ "$pkg" == studio.flow.music.preview0182 ]]; then
+if [[ "$pkg" == studio.flow.music.preview0191 ]]; then
     adb shell am force-stop "$pkg"
     bash tools/probe-playback.sh --profile
     bash tools/probe-playback.sh --shuffle35

@@ -147,7 +147,7 @@ public final class CachedSeekProbe extends Instrumentation {
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
-            if (!"studio.flow.music.preview0182".equals(getTargetContext().getPackageName()))
+            if (!"studio.flow.music.preview0191".equals(getTargetContext().getPackageName()))
                 throw new AssertionError("preview only");
             new Random(173).nextBytes(bytes);
             // This one-shot factory lives only until this instrumentation process exits.

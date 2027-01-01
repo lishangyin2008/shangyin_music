@@ -1,5 +1,10 @@
 # 商隐音乐 Android 开发交接
 
+## 2027-01-01 · 0.19 系统媒体 · 隔离开发基线
+
+- 从 main 26e10fa（0.18.0 / 39）建立 feat/android-019-system-media。当前只做系统 MediaSession / MediaStyle 适配。用户已取消带播放控件的桌面小组件，信息展示方向待说明。应用内播放器、歌词、底栏、智能库与正式下载保持不变。
+- 基线 render.sh --test-only 通过。独立沙盒 studio.flow.music.preview0191 / 0.19.0-dev1 / 40。脚本语法和 CheckFavorite 编译通过。新增 --rc-0190 未签名归档重建和 --upgrade-0190 授权签发后验收入口，开发分支 CI 只验历史正式链至 39 与拒绝错误候选。无签发、未验证 39→40。
+
 ## 2027-01-01 · 0.18.0 / 39 已正式发布
 
 - 已用原证书签发并非强制快进 main：[正式提交 c730ea6](https://github.com/lishangyin2008/shangyin_music/commit/c730ea6df192e163e4da10f2f1cc30360d064a6e)，[下载 Flow-0.18.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.18.0.apk)，8,983,857 字节，SHA-256 `1abb2f460211c5a5ec0028e9c3bab9b41eca0e6d6b3f4827138d606c01729c40`。远端 README、Manifest 与 APK blob 回读一致，包名 studio.flow.music、0.18.0 / 39。

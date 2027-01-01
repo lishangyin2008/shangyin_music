@@ -386,7 +386,7 @@ public final class DockProbe extends Instrumentation {
         Bundle out=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
-            if(!pkg.equals("studio.flow.music.preview0182"))throw new AssertionError("preview only");
+            if(!pkg.equals("studio.flow.music.preview0191"))throw new AssertionError("preview only");
             Intent intent=new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK);
             if(launch||reduced)intent.setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
