@@ -10,7 +10,7 @@ import java.lang.reflect.*;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Runs last on the disposable preview. No accounts, external audio or private files. */
+/** Runs on the disposable preview. No accounts, external audio or private files. */
 public final class RecordingProbe extends Instrumentation {
     private boolean restart;
     private Activity a;
@@ -156,7 +156,19 @@ public final class RecordingProbe extends Instrumentation {
                 press("separated",()->list().getChildAt(0));
                 action("恢复自动匹配");count(0);
                 tab(0);count(2);tab(1);count(1);original();
-                out.putString("recordings","process restart, favorite and membership, no token writes, restored duplicate");
+                press("back",()->find(((Dialog)get(screen,"dialog")).getWindow().getDecorView(),"返回"));
+                waitFor("closed",()->get(screen,"dialog")==null);
+                ui(()->{
+                    for(Object s:(List<?>)get(lib,"songs"))if("synthetic-1503".equals(get(s,"uid"))){
+                        field(s,"name").set(s,"增量校验");
+                        return true;
+                    }
+                    throw new AssertionError("missing fixture");
+                });
+                open();
+                if((int)get(screen,"changes")!=1)throw new AssertionError("expected one token write");
+                query("增量校验");count(1);
+                out.putString("recordings","process restart, favorite and membership, restored duplicate, unchanged 0 writes, edited 1 write");
             }
             out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);
         }catch(Throwable e){out.putString("probe",android.util.Log.getStackTraceString(e));finish(Activity.RESULT_CANCELED,out);}

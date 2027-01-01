@@ -16,7 +16,10 @@ if [[ "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" || "${GITHUB_REF_NAME:
 fi
 bash tools/check-apk.sh "$apk"
 mkdir -p out/glass
-if [[ "${GITHUB_REF_NAME:-}" == feat/android-017-motion ]]; then
+if [[ "${GITHUB_REF_NAME:-}" == feat/android-018-recordings ]]; then
+    bash tools/rebuild-0160.sh --rc-0180
+    sha256sum out/Flow-0.18.0-unsigned.apk >out/glass/rc0180.sha256
+elif [[ "${GITHUB_REF_NAME:-}" == feat/android-017-motion ]]; then
     bash tools/rebuild-0160.sh --rc-0170
     sha256sum out/Flow-0.17.0-unsigned.apk >out/glass/rc0170.sha256
 elif [[ "${GITHUB_REF_NAME:-}" == feat/android-016-cover-light ]]; then
@@ -151,6 +154,6 @@ if [[ "$pkg" == studio.flow.music.preview0181 ]]; then
     bash tools/probe-playback.sh --profile
     bash tools/probe-playback.sh --shuffle35
     bash tools/probe-playback.sh --seek35
-    bash tools/probe-playback.sh --together35
     bash tools/probe-playback.sh --recordings35
+    bash tools/probe-playback.sh --together35
 fi

@@ -67,6 +67,11 @@ if [[ -n "$latest" ]]; then
     final=(--successor "$candidate" --release-0160 "$release" --release-0170 "$latest")
     if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == feat/android-018-recordings ]]; then
         final+=(--published-0170)
+        # Never install the unsigned 0.18.0 build as an upgrade.
+        python3 tools/prepare-0147.py --rc-0180 --unsigned
+        mkdir -p out/api28
+        cp out/Flow-0.18.0-unsigned.apk out/api28/
+        echo "SKIP 38 -> 39: independent preview only, no signed 0.18.0."
     else
         python3 tools/prepare-0147.py --rc-0170 --unsigned
         final+=(--against out/Flow-0.17.0-unsigned.apk)
@@ -125,8 +130,8 @@ if [[ $# == 0 && ( "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" || "${GIT
     if [[ "$preview_package" == studio.flow.music.preview0181 ]]; then
         bash tools/probe-playback.sh --dock28
         bash tools/probe-playback.sh --seek28
-        bash tools/probe-playback.sh --together28
         bash tools/probe-playback.sh --recordings28
+        bash tools/probe-playback.sh --together28
     fi
     adb shell am force-stop "$preview_package"
 fi
