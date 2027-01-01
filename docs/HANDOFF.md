@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2027-01-01 · 0.18.0 / 39 已正式发布
+
+- 已用原证书签发并非强制快进 main：[正式提交 c730ea6](https://github.com/lishangyin2008/shangyin_music/commit/c730ea6df192e163e4da10f2f1cc30360d064a6e)，[下载 Flow-0.18.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.18.0.apk)，8,983,857 字节，SHA-256 `1abb2f460211c5a5ec0028e9c3bab9b41eca0e6d6b3f4827138d606c01729c40`。远端 README、Manifest 与 APK blob 回读一致，包名 studio.flow.music、0.18.0 / 39。
+- [正式签发 CI 53081289524](https://github.com/lishangyin2008/shangyin_music/actions/runs/53081289524) 三项全绿；[API28 升级日志](https://github.com/lishangyin2008/shangyin_music/actions/runs/53081289524/job/164371399036) 确认 38→39 原签名覆盖、安装字节、身份、收藏重启和第二首播放。签后全部非签名载荷与干净重建一致。
+- 本版交付智能音乐库索引、保守可逆去重、四维虚拟分类、默认关闭的逐曲本地记录和五类智能歌单；原收藏及歌单保留，主播放器、歌词控件和底部导航不增项。平台元数据可整理，智能歌单播放仅限已有合法本地音频。候选一起听间歇超限与真机表现仍待复核。不开始后续版本。
+
 ## 2027-01-01 · 0.18.0 / 39 · 原证书已签发候选
 
 - 小李 11:16 授权正式推 main。沿用已验收未签名候选 SHA-256 `7fa9b4047a794a380154143324e3e6296a9d75b73539c684ab70c1f80a268a7d`；原证书 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`、包名 studio.flow.music、版本 0.18.0 / 39、签后完整载荷和对齐已核对。候选 `downloads/Flow-0.18.0.apk` 8,983,857 字节，SHA-256 `1abb2f460211c5a5ec0028e9c3bab9b41eca0e6d6b3f4827138d606c01729c40`。临时签名材料已移除。
