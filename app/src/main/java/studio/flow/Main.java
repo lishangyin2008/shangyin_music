@@ -33,6 +33,8 @@ public final class Main extends Activity {
     boolean resumed;
     Object backCallback;
     final Handler main=new Handler(Looper.getMainLooper());
+    final RecordingDialog recordings=new RecordingDialog(this);
+    boolean recordingSessionCurrent(){return lastExtSyncKey==AuthManager.get(this).accountRevision();}
     final ExportDialog exportDialog=new ExportDialog(this);
     String pendingPlaylist="",pendingCookie="";
     DownloadOptions.Quality pendingQuality=DownloadOptions.Quality.EXHIGH;
@@ -134,6 +136,7 @@ public final class Main extends Activity {
         ui.accountActive=nb||qb;
         syncPrefsToUi();
         long syncKey=am.accountRevision();
+        if(lastExtSyncKey!=syncKey)recordings.dismiss();
         if(media!=null)media.accountChanged(syncKey);
         if(media!=null&&!media.offline()&&syncKey!=lastExtSyncKey){
             lastExtSyncKey=syncKey;
@@ -195,6 +198,7 @@ public final class Main extends Activity {
     }, lists, feeds, pages);
 
     private void invalidateOnline() {
+        recordings.dismiss();
         onlineSearch.cancel();
         external.invalidate();
         mixController.invalidate();
@@ -336,6 +340,7 @@ public final class Main extends Activity {
     @Override protected void onResume(){super.onResume();resumed=true;syncAccountFlag();if(canvas!=null)canvas.freeze(false);tick.run();main.removeCallbacks(downloadTick);downloadTick.run();}
     @Override protected void onPause(){resumed=false;if(intro!=null){intro.finish();intro=null;}if(canvas!=null)canvas.freeze(true);main.removeCallbacks(tick);main.removeCallbacks(downloadTick);super.onPause();}
     @Override protected void onDestroy(){
+        recordings.dismiss();
         exportDialog.destroy();
         onlineSearch.destroy();
         external.invalidate();
@@ -1171,6 +1176,7 @@ public final class Main extends Activity {
             case "clear":clearSearch();break;
             case "like":
                 if(value>=0&&value<lib.songs.size()){Song s=lib.songs.get(value);s.liked=!s.liked;lib.mark(value);media.store();}break;
+            case "recordings":recordings.open();break;
             case "recent":case "tools":case "importList":
             case "queue":case "custom":case "import":case "quality":showSheet(key);break;
             case "tier":closeLevel();media.changeQuality(value);break;

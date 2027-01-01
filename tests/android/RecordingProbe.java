@@ -1,0 +1,164 @@
+package studio.flow.probe;
+
+import android.app.*;
+import android.content.Intent;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+import java.lang.reflect.*;
+import java.util.*;
+import java.util.concurrent.*;
+
+/** Runs last on the disposable preview. No accounts, external audio or private files. */
+public final class RecordingProbe extends Instrumentation {
+    private boolean restart;
+    private Activity a;
+    private Object lib,screen;
+    @Override public void onCreate(Bundle b){super.onCreate(b);restart="restore".equals(b.getString("phase"));start();}
+    private static Field field(Object o,String key)throws Exception{
+        Field f=o.getClass().getDeclaredField(key);f.setAccessible(true);return f;
+    }
+    private static Object get(Object o,String k)throws Exception{return field(o,k).get(o);}
+    private <T>T ui(Callable<T> task)throws Exception{
+        FutureTask<T> r=new FutureTask<>(task);runOnMainSync(r);return r.get();
+    }
+    private void waitFor(String step,Callable<Boolean> ok)throws Exception{
+        for(int i=0;i<180;i++){if(ui(ok))return;SystemClock.sleep(90);}
+        throw new AssertionError(step);
+    }
+    private void tap(int[] xy){
+        long t=SystemClock.uptimeMillis();
+        for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+            MotionEvent e=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,xy[0],xy[1],0);
+            try{sendPointerSync(e);}finally{e.recycle();}
+            SystemClock.sleep(95);
+        }
+    }
+    private void entry(String key)throws Exception{
+        int[] xy=new int[2];
+        waitFor(key,()->{
+            View v=(View)get(a,"canvas");Object u=get(a,"ui");
+            if(!v.hasWindowFocus()||key.equals("recordings")&&(float)get(u,"sheetOpen")<.999f)return false;
+            for(Object h:(List<?>)get(u,"hits"))if(key.equals(get(h,"key"))&&(float)get(h,"h")>=44){
+                v.getLocationOnScreen(xy);float scale=(float)get(v,"scale");
+                xy[0]+=Math.round(scale*((float)get(h,"x")+(float)get(h,"w")/2));
+                xy[1]+=Math.round(scale*((float)get(h,"y")+(float)get(h,"h")/2));return true;
+            }
+            return false;
+        });
+        tap(xy);
+    }
+    private void press(String label,Callable<View> target)throws Exception{
+        int[] xy=new int[2];
+        waitFor(label,()->{
+            View v=target.call();
+            if(v==null||!v.isShown()||!v.hasWindowFocus()||v.getHeight()<5)return false;
+            v.getLocationOnScreen(xy);xy[0]+=v.getWidth()/2;xy[1]+=v.getHeight()/2;return true;
+        });
+        tap(xy);
+    }
+    private TextView find(View v,String label){
+        if(v instanceof TextView&&label.contentEquals(((TextView)v).getText()))return (TextView)v;
+        if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++){
+            TextView t=find(((ViewGroup)v).getChildAt(i),label);if(t!=null)return t;
+        }
+        return null;
+    }
+    private void action(String label)throws Exception{
+        press(label,()->{
+            Dialog d=(Dialog)get(screen,"details");
+            return d==null?null:find(d.getWindow().getDecorView(),label);
+        });
+    }
+    private void tab(int n)throws Exception{press("tab "+n,()->((View[])get(screen,"tabs"))[n]);}
+    private ListView list()throws Exception{return (ListView)get(screen,"list");}
+    private void count(int n)throws Exception{
+        waitFor("expected "+n+" rows",()->get(screen,"index")!=null&&list().getCount()==n);
+    }
+    private void shot(String name)throws Exception{
+        SystemClock.sleep(450);
+        try(InputStream in=new ParcelFileDescriptor.AutoCloseInputStream(getUiAutomation().executeShellCommand(
+            "screencap -p /data/local/tmp/recordings-"+name+".png"))){while(in.read()!=-1){}}
+    }
+    private void open()throws Exception{
+        entry("recordings");waitFor("index",()->get(screen,"index")!=null);
+    }
+    private void query(String key)throws Exception{
+        ui(()->{((EditText)get(screen,"query")).setText(key);return null;});
+        SystemClock.sleep(240);
+    }
+    @SuppressWarnings("unchecked")
+    private void seed()throws Exception{
+        Class<?> song=Class.forName("studio.flow.Library$Song");
+        Constructor<?> make=song.getDeclaredConstructor(String.class,String.class,String.class,int.class,int.class,int.class);
+        make.setAccessible(true);
+        ArrayList<Object> fixture=new ArrayList<>();
+        for(int i=0;i<1504;i++){
+            String title=i<3?"星海":i==3?"星海 (Live)":"合成曲目"+i;
+            Object s=make.newInstance(title,"合成乐队","冬日",180000,-1,i==0?4:i==1?8:2);
+            field(s,"uid").set(s,"synthetic-"+i);
+            if(i<4)field(s,"isrc").set(s,"CNZ992600001");
+            if(i==0){field(s,"liked").set(s,true);field(s,"neteaseId").setLong(s,178);}
+            if(i==1)field(s,"qqMid").set(s,"fixture178");
+            fixture.add(s);
+        }
+        ui(()->{
+            List<Object> songs=(List<Object>)get(lib,"songs");
+            Method mark=lib.getClass().getDeclaredMethod("mark",int.class);mark.setAccessible(true);
+            Method create=lib.getClass().getDeclaredMethod("createPlaylist",String.class);create.setAccessible(true);
+            Object p=create.invoke(lib,"验收旧歌单");
+            ((List<Integer>)get(p,"songIds")).add(songs.size());
+            for(Object s:fixture){songs.add(s);mark.invoke(lib,songs.size()-1);}
+            Object media=get(a,"media");Method save=media.getClass().getDeclaredMethod("store");
+            save.setAccessible(true);save.invoke(media);return true;
+        });
+    }
+    private void original()throws Exception{
+        ui(()->{
+            for(Object p:(List<?>)get(lib,"playlists"))if("验收旧歌单".equals(get(p,"name"))){
+                List<?> ids=(List<?>)get(p,"songIds");
+                Object s=((List<?>)get(lib,"songs")).get((int)ids.get(0));
+                if(ids.size()!=1||!(boolean)get(s,"liked")||!"synthetic-0".equals(get(s,"uid"))
+                    ||!"CNZ992600001".equals(get(s,"isrc")))throw new AssertionError("source mutated");
+                return true;
+            }
+            throw new AssertionError("playlist missing");
+        });
+    }
+    @Override public void onStart(){
+        Bundle out=new Bundle();
+        try{
+            String pkg=getTargetContext().getPackageName();
+            if(!"studio.flow.music.preview0181".equals(pkg))throw new AssertionError("preview only");
+            a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            waitFor("ready",()->(lib=get(a,"lib"))!=null&&get(a,"canvas")!=null);
+            screen=get(a,"recordings");
+            entry("tab:2");entry("tools");open();
+            if(!restart){
+                query("不存在的合成曲目");count(0);shot("empty");
+                press("back",()->find(((Dialog)get(screen,"dialog")).getWindow().getDecorView(),"返回"));
+                waitFor("closed",()->get(screen,"dialog")==null);
+                seed();open();
+                if((int)get(screen,"changes")<1504)throw new AssertionError("initial insert");
+                query("合成曲目1503");count(1);
+                query("星海");count(2);shot("list");
+                tab(1);count(1);
+                press("duplicate",()->list().getChildAt(0));
+                waitFor("detail",()->get(screen,"details")!=null);
+                shot("sources");action("分开此来源");tab(2);count(1);original();
+                out.putString("recordings","1504 new sources, empty search, Chinese, Live separate, split, playlist unchanged");
+            }else{
+                original();
+                if((int)get(screen,"changes")!=0)throw new AssertionError("unchanged index rewritten");
+                query("星海");count(3);tab(2);count(1);shot("restart");
+                press("separated",()->list().getChildAt(0));
+                action("恢复自动匹配");count(0);
+                tab(0);count(2);tab(1);count(1);original();
+                out.putString("recordings","process restart, favorite and membership, no token writes, restored duplicate");
+            }
+            out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);
+        }catch(Throwable e){out.putString("probe",android.util.Log.getStackTraceString(e));finish(Activity.RESULT_CANCELED,out);}
+    }
+}

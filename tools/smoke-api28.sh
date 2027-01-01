@@ -126,6 +126,7 @@ if [[ $# == 0 && ( "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" || "${GIT
         bash tools/probe-playback.sh --dock28
         bash tools/probe-playback.sh --seek28
         bash tools/probe-playback.sh --together28
+        bash tools/probe-playback.sh --recordings28
     fi
     adb shell am force-stop "$preview_package"
 fi

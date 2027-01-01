@@ -43,7 +43,8 @@ final class LibraryMenus {
     float height(Studio u,String name){
         switch(name){
             case "recent":return 120+66*Math.max(1,u.lib.history.size());
-            case "tools":case "importList":return 254;
+            case "tools":return 304;
+            case "importList":return 254;
             default:return 310;
         }
     }
@@ -55,10 +56,11 @@ final class LibraryMenus {
         y-=Math.min(u.sheetMax,u.sheetScroll);
         switch(name){
             case "tools":
-                u.glass(20,y,b,150,20,SURFACE_CARD,0x10141418);
+                u.glass(20,y,b,200,20,SURFACE_CARD,0x10141418);
                 u.settingsRow(20,y,b,"听歌日历","今日 "+u.collection.today(u),"calendar",true,true);
                 u.settingsRow(20,y+50,b,"设备与传输","","devices",true,true);
-                u.settingsRow(20,y+100,b,"首页卡片",u.lib.deck.size()+" 张","custom",false,true);
+                u.settingsRow(20,y+100,b,"首页卡片",u.lib.deck.size()+" 张","custom",true,true);
+                u.settingsRow(20,y+150,b,"智能音乐库","曲目与重复项","recordings",false,true);
                 break;
             case "importList":
                 u.glass(20,y,b,150,20,SURFACE_CARD,0x10141418);

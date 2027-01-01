@@ -92,7 +92,8 @@ final class RecordingIndex {
         for(Library.Playlist p:u.lib.playlists)for(int i:p.songIds)
             names.computeIfAbsent(i,k->new LinkedHashSet<>()).add(p.name);
         for(int i=0;i<u.lib.songs.size();i++)out.song(u.lib.songs.get(i),names.getOrDefault(i,Collections.emptySet()));
-        if(includeSession)for(int g=1;g<=5;g++){
+        for(int g=1;g<=5;g++){
+            if(!includeSession&&g!=5)continue;
             if(g<5&&!(g<=2?u.neteaseBound:u.qqBound))continue;
             for(RemotePlaylist p:u.groupLists(g))out.remote(p);
         }

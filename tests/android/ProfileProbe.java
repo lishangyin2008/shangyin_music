@@ -354,8 +354,8 @@ public final class ProfileProbe extends Instrumentation {
         Object u=ui(()->get(a,"ui"));
         String version=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
         if (!"0.18.0-dev1".equals(version)
-                || a.getPackageManager().getPackageInfo(a.getPackageName(),0).getLongVersionCode() != 38) {
-            throw new AssertionError("expected 0.18.0-dev1 / 38");
+                || a.getPackageManager().getPackageInfo(a.getPackageName(),0).getLongVersionCode() != 39) {
+            throw new AssertionError("expected 0.18.0-dev1 / 39");
         }
         waitFor(()->(int)get(u,"tab")==0&&target(u,"search","搜索音乐"),"home search");
         Object lib=ui(()->get(u,"lib"));

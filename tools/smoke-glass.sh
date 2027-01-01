@@ -152,4 +152,5 @@ if [[ "$pkg" == studio.flow.music.preview0181 ]]; then
     bash tools/probe-playback.sh --shuffle35
     bash tools/probe-playback.sh --seek35
     bash tools/probe-playback.sh --together35
+    bash tools/probe-playback.sh --recordings35
 fi
