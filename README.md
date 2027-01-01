@@ -1,13 +1,19 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.16.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.16.0.apk)
+## [下载安卓安装包 · Flow-0.17.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.17.0.apk)
 
-Android 9 及以上　·　8.5 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.16.0.apk)
-<!-- SHA-256 d5ae9e7335dc0b614e3a8b98d92060f7172e6f4ae4a2c3db254e063316858623 -->
+Android 9 及以上　·　8.5 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.17.0.apk)
+<!-- SHA-256 9ceaaeaed4cff9274248bf6dc222c2dc0bb434ec1c6f2f3903abc5016b2ddec0 -->
 <!-- flow-apk:end -->
 
-**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0、0.13.1、0.14.3、0.14.5、0.14.6 或 0.14.7 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 37`）。
+**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0、0.13.1、0.14.3、0.14.5、0.14.6、0.14.7 或 0.16.0 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 38`）。
+
+### 0.17.0 · 全局动效与猫耳声波
+
+- 新图标与可轻触跳过的冷启动动画，返回应用时不重复播放。
+- 首页、唱片架、导航和播放器跟随显示帧节拍，支持的设备在交互时请求无缝高刷新率。实际刷新率由系统决定。
+- 歌词跟随与玻璃形变更柔和，保留封面多色柔焦。触觉反馈仅用于前台操作，遵循系统和应用设置。
 
 ### 0.16.0 · 封面柔焦与播放器动效
 
