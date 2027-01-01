@@ -12,8 +12,8 @@ published=false
 release=""
 latest=""
 next_release=""
-if [[ $# == 2 && "$1" == --upgrade-0180 && -n "$2" ]]; then
-    next_release=$(realpath -m "$2")
+if [[ $# == 2 && "$1" == --upgrade-0180 && -n "$2" ]] || [[ $# == 0 && "$version" == 0.18.0 ]]; then
+    next_release=$(realpath -m "${2:-downloads/Flow-0.18.0.apk}")
     latest=downloads/Flow-0.17.0.apk
     release=downloads/Flow-0.16.0.apk
     candidate=downloads/Flow-0.14.7.apk

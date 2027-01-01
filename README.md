@@ -1,13 +1,19 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.17.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.17.0.apk)
+## [下载安卓安装包 · Flow-0.18.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.18.0.apk)
 
-Android 9 及以上　·　8.5 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.17.0.apk)
-<!-- SHA-256 9ceaaeaed4cff9274248bf6dc222c2dc0bb434ec1c6f2f3903abc5016b2ddec0 -->
+Android 9 及以上　·　8.6 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.18.0.apk)
+<!-- SHA-256 1abb2f460211c5a5ec0028e9c3bab9b41eca0e6d6b3f4827138d606c01729c40 -->
 <!-- flow-apk:end -->
 
-**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0、0.13.1、0.14.3、0.14.5、0.14.6、0.14.7 或 0.16.0 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 38`）。
+**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0、0.13.1、0.14.3、0.14.5、0.14.6、0.14.7、0.16.0 或 0.17.0 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 39`）。
+
+### 0.18.0 · 智能音乐库与本机歌单
+
+- 「我的 → 工具箱 → 智能音乐库」统一现有曲目元数据、保守识别重复录音，支持来源查看、分开和恢复；不修改原歌单或收藏。
+- 按歌手、专辑、年代、曲风生成虚拟分类，未知信息不推断；播放仅使用已有的合法本地音频。
+- 「唱片架 → 今天听点啥」新增最近常听、久别的收藏、同曲风、同年代和跨平台混听。逐曲记录默认关闭、仅本机使用、可清除，不改变主播放器控件。
 
 ### 0.17.0 · 全局动效与猫耳声波
 
