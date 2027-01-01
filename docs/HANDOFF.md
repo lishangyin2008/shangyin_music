@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2027-01-01 · 0.17.0 / 38 已正式发布
+
+- 已将原证书签发提交 [1a9c64e](https://github.com/lishangyin2008/shangyin_music/commit/1a9c64e37e77383d1e5f52b888b6f620ebd3acde) 非强制快进 main；[正式下载](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.17.0.apk)，8,938,801 字节，SHA-256 `9ceaaeaed4cff9274248bf6dc222c2dc0bb434ec1c6f2f3903abc5016b2ddec0`，包名 studio.flow.music、版本 0.17.0 / 38；远端 README、Manifest 和 APK blob 已回读。沿用原证书及已验候选的全部非签名载荷。
+- [正式签发 CI 53059578940](https://github.com/lishangyin2008/shangyin_music/actions/runs/53059578940) 三项通过。[API28 升级日志](https://github.com/lishangyin2008/shangyin_music/actions/runs/53059578940/job/164301011207) 明确 37→38 同身份覆盖升级、安装字节、收藏重启与第二首播放通过。
+- 本版交付全局帧同步及可逆动效、系统触觉反馈、用户提供的新猫耳声波图标、非阻塞冷启动描线与眨眼。真机高刷新率、振感和完整眨眼仍待确认；候选 API28 一起听曾对齐超时、同门槛复测通过，未宣称消除间歇问题。智能音乐库按最新指示暂缓，本版本不含相关代码；正式发布后暂停开发。
+
 ## 2027-01-01 · 0.17.0 / 38 · 原证书已签发候选
 
 - 未签名输入 SHA-256 `594b07bec29fabea1a09a3ab6859d20e32fb651f715517116ca7d076c5f4930c` 与候选 CI 53057328860 一致；原证书 `21fa87e551fcf500c77ea680f8758d1e108211fdedf8f79a4081b9d0b52466f1`、包名 studio.flow.music、版本 0.17.0 / 38、APK对齐与签后全部非签名载荷已核对。正式候选 `downloads/Flow-0.17.0.apk` 8,938,801 字节，SHA-256 `9ceaaeaed4cff9274248bf6dc222c2dc0bb434ec1c6f2f3903abc5016b2ddec0`。临时签名材料已移除。
