@@ -13,7 +13,7 @@ release=""
 latest=""
 next_release=""
 system_release=""
-if [[ $# == 2 && "$1" == --upgrade-0190 && -n "$2" ]]; then
+if [[ $# == 2 && "$1" == --upgrade-0181 && -n "$2" ]]; then
     system_release=$(realpath -m "$2")
     next_release=downloads/Flow-0.18.0.apk
     latest=downloads/Flow-0.17.0.apk
@@ -38,7 +38,7 @@ elif [[ $# == 2 && "$1" == --upgrade-0160 && -n "$2" ]]; then
 elif [[ $# == 2 && "$1" == --upgrade-0147 && -n "$2" ]]; then
     candidate=$(realpath -m "$2")
 elif [[ $# != 0 ]]; then
-    echo "usage: bash tools/smoke-api28.sh [--upgrade-0147 signed.apk | --upgrade-0160 signed.apk | --upgrade-0170 signed.apk | --upgrade-0180 signed.apk | --upgrade-0190 signed.apk]" >&2
+    echo "usage: bash tools/smoke-api28.sh [--upgrade-0147 signed.apk | --upgrade-0160 signed.apk | --upgrade-0170 signed.apk | --upgrade-0180 signed.apk | --upgrade-0181 signed.apk]" >&2
     exit 2
 elif [[ "$version" == 0.16.0 ]]; then
     release=downloads/Flow-0.16.0.apk
@@ -83,17 +83,17 @@ if [[ -n "$latest" ]]; then
     if [[ -n "$next_release" ]]; then
         final+=(--published-0170)
         next_args=(--successor "$candidate" --release-0160 "$release" --release-0170 "$latest" --release-0180 "$next_release")
-        if [[ -n "$system_release" || ( $# == 0 && "${GITHUB_REF_NAME:-}" == feat/android-019-system-media ) ]]; then
+        if [[ -n "$system_release" || ( $# == 0 && "${GITHUB_REF_NAME:-}" == feat/android-0181-system-media ) ]]; then
             next_args+=(--published-0180)
-            bash tools/rebuild-0160.sh --rc-0190
+            bash tools/rebuild-0160.sh --rc-0181
             if [[ -n "$system_release" ]]; then
                 system_args=(--successor "$candidate" --release-0160 "$release" --release-0170 "$latest"
-                    --release-0180 "$next_release" --release-0190 "$system_release" --against out/Flow-0.19.0-unsigned.apk)
+                    --release-0180 "$next_release" --release-0181 "$system_release" --against out/Flow-0.18.1-unsigned.apk)
                 "${verify[@]}" "${system_args[@]}"
             else
                 mkdir -p out/api28
-                cp out/Flow-0.19.0-unsigned.apk out/api28/
-                echo "SKIP 39 -> 40: independent preview only, no signed 0.19.0."
+                cp out/Flow-0.18.1-unsigned.apk out/api28/
+                echo "SKIP 39 -> 40: independent preview only, no signed 0.18.1."
             fi
         else
             bash tools/rebuild-0160.sh --rc-0180
@@ -141,7 +141,7 @@ if [[ -z "$candidate" && "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuf
     python3 tools/prepare-0147.py --unsigned
 fi
 # Exercise this branch in its own sandbox before the historical release checks.
-if [[ $# == 0 && ( "${GITHUB_REF_NAME:-}" == feat/android-019-system-media || "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" || "${GITHUB_REF_NAME:-}" == feat/android-018-recordings ) ]] ||
+if [[ $# == 0 && ( "${GITHUB_REF_NAME:-}" == feat/android-0181-system-media || "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" || "${GITHUB_REF_NAME:-}" == feat/android-018-recordings ) ]] ||
    [[ -z "$candidate" && ( "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" ||
        "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" ||
        "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" ) ]]; then
@@ -161,9 +161,9 @@ if [[ $# == 0 && ( "${GITHUB_REF_NAME:-}" == feat/android-019-system-media || "$
         bash tools/test-0147-gate.sh
     fi
     adb install out/android/Flow.apk
-    if [[ "$preview_package" == studio.flow.music.preview0191 ]]; then bash tools/probe-playback.sh --system28; fi
+    if [[ "$preview_package" == studio.flow.music.preview01811 ]]; then bash tools/probe-playback.sh --system28; fi
     bash tools/probe-playback.sh
-    if [[ "$preview_package" == studio.flow.music.preview0191 ]]; then
+    if [[ "$preview_package" == studio.flow.music.preview01811 ]]; then
         bash tools/probe-playback.sh --dock28
         bash tools/probe-playback.sh --seek28
         bash tools/probe-playback.sh --recordings28
@@ -307,7 +307,7 @@ if [[ -n "$next_release" ]]; then
     upgrade_release 0170 0180 "$next_release" "${next_args[@]}"
 fi
 if [[ -n "$system_release" ]]; then
-    upgrade_release 0180 0190 "$system_release" "${system_args[@]}"
+    upgrade_release 0180 0181 "$system_release" "${system_args[@]}"
 fi
 capture upgraded
 java -Djava.awt.headless=true tools/CheckFavorite.java out/api28
@@ -362,7 +362,7 @@ adb shell pidof "$pkg"
 adb logcat -b crash -d >out/api28/crash.txt
 if grep -F "$pkg" out/api28/crash.txt; then exit 1; fi
 if [[ -n "$system_release" ]]; then
-    echo "PASS signed 0.18.0 / 39 -> 0.19.0 / 40, same identity, favorite after restart and second track playing"
+    echo "PASS signed 0.18.0 / 39 -> 0.18.1 / 40, same identity, favorite after restart and second track playing"
 elif [[ -n "$next_release" ]]; then
     echo "PASS signed 0.17.0 / 38 -> 0.18.0 / 39, same identity, favorite after restart and second track playing"
 elif [[ -n "$latest" ]]; then

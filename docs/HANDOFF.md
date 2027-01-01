@@ -1,5 +1,10 @@
 # 商隐音乐 Android 开发交接
 
+## 2027-01-01 · 0.18.1 / 40 范围更正
+
+- 最新要求以小版本 0.18.1 / 40 交付。自 b218789 继续至 feat/android-0181-system-media，保留旧开发检查点。旧 0.19 开发标记及其产物全部停用。仅系统媒体与音乐日历三种响应式展示，不含播放按钮。
+- 正式 main 26e10fa / 0.18.0 不动。独立预览 studio.flow.music.preview01811（0.18.1-dev1），脚本更正为 --rc-0181、--upgrade-0181。临时树版本印记与脚本语法已验证。
+
 ## 2027-01-01 · 0.19 方向确认及测试诊断
 
 - [f85825d](https://github.com/lishangyin2008/shangyin_music/actions/runs/53099704075) 构建通过，Android 9 已起播，前台通知复合断言失败。本步分别检查打开和关闭意图，并直接核对系统 ActivityManager 的本应用 Playback 前台记录，记录返回的 notification flags。不凭界面或本地状态判断。

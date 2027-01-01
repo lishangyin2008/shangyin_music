@@ -87,7 +87,7 @@ def build():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     release = parser.add_mutually_exclusive_group()
-    release.add_argument("--rc-0190", action="store_true", help="prepare 0.19.0 from the 0.18.0 baseline")
+    release.add_argument("--rc-0181", action="store_true", help="prepare 0.18.1 from the 0.18.0 baseline")
     release.add_argument("--rc-0180", action="store_true", help="prepare 0.18.0 from the 0.17.0 baseline")
     release.add_argument("--rc-0170", action="store_true", help="prepare 0.17.0 from the 0.16.0 baseline")
     release.add_argument("--rc-0160", action="store_true", help="prepare 0.16.0 from the 0.14.7 baseline")
@@ -95,21 +95,21 @@ if __name__ == "__main__":
     modes.add_argument("--unsigned", action="store_true", help="build in an isolated temporary tree, no signing")
     modes.add_argument("--stage-release", action="store_true", help="update three source version fields in this checkout")
     args = parser.parse_args()
-    if args.rc_0160 or args.rc_0170 or args.rc_0180 or args.rc_0190:
+    if args.rc_0160 or args.rc_0170 or args.rc_0180 or args.rc_0181:
         VERSION, CODE = "0.16.0", 37
         # The existing 0.14.7 stamp is the only acceptable input version.
         STAMPS = {name: [(prior, prior.replace("0.14.7", VERSION).replace("36", str(CODE)))
                          for _, prior in edits] for name, edits in STAMPS.items()}
-    if args.rc_0170 or args.rc_0180 or args.rc_0190:
+    if args.rc_0170 or args.rc_0180 or args.rc_0181:
         VERSION, CODE = "0.17.0", 38
         STAMPS = {name: [(prior, prior.replace("0.16.0", VERSION).replace("37", str(CODE)))
                          for _, prior in edits] for name, edits in STAMPS.items()}
-    if args.rc_0180 or args.rc_0190:
+    if args.rc_0180 or args.rc_0181:
         VERSION, CODE = "0.18.0", 39
         STAMPS = {name: [(prior, prior.replace("0.17.0", VERSION).replace("38", str(CODE)))
                          for _, prior in edits] for name, edits in STAMPS.items()}
-    if args.rc_0190:
-        VERSION, CODE = "0.19.0", 40
+    if args.rc_0181:
+        VERSION, CODE = "0.18.1", 40
         STAMPS = {name: [(prior, prior.replace("0.18.0", VERSION).replace("39", str(CODE)))
                          for _, prior in edits] for name, edits in STAMPS.items()}
     if args.stage_release:

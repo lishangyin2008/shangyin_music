@@ -105,7 +105,7 @@ public final class RecordingProbe extends Instrumentation {
                     String.class,String.class,int.class,int.class,int.class);
                 file.setAccessible(true);
                 ((List<Object>)get(s,"files")).add(file.newInstance(
-                    "content://studio.flow.music.preview0191.probe.tones/signal","audio/wav",44100,16,0));
+                    "content://studio.flow.music.preview01811.probe.tones/signal","audio/wav",44100,16,0));
             }
             if(i<4)field(s,"isrc").set(s,"CNZ992600001");
             if(i==0){field(s,"liked").set(s,true);field(s,"neteaseId").setLong(s,178);}
@@ -250,7 +250,7 @@ public final class RecordingProbe extends Instrumentation {
                 boolean first="synthetic-4".equals(get(s,"uid"));
                 if(!first&&!"synthetic-5".equals(get(s,"uid")))continue;
                 ((List<Object>)get(s,"files")).add(file.newInstance(
-                    "content://studio.flow.music.preview0191.probe.tones/signal/short-"+(first?"a":"b"),"audio/wav",44100,16,0));
+                    "content://studio.flow.music.preview01811.probe.tones/signal/short-"+(first?"a":"b"),"audio/wav",44100,16,0));
                 field(s,"genre").set(s,"合成摇滚");field(s,"year").set(s,"1996");
                 field(s,"time").setInt(s,8000);field(s,"liked").setBoolean(s,true);
                 if(first)field(s,"neteaseId").setLong(s,444);else field(s,"qqMid").set(s,"qq555");
@@ -346,7 +346,7 @@ public final class RecordingProbe extends Instrumentation {
         Bundle out=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
-            if(!"studio.flow.music.preview0191".equals(pkg))throw new AssertionError("preview only");
+            if(!"studio.flow.music.preview01811".equals(pkg))throw new AssertionError("preview only");
             a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
             waitFor("ready",()->(lib=get(a,"lib"))!=null&&get(a,"canvas")!=null);

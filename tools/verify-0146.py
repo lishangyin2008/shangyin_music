@@ -1,4 +1,4 @@
-"""Gate the signed 0.14.6 -> 0.14.7 -> 0.16.0 -> 0.17.0 -> 0.18.0 -> 0.19.0 emulator test. Verification never installs or signs an APK."""
+"""Gate the signed 0.14.6 -> 0.14.7 -> 0.16.0 -> 0.17.0 -> 0.18.0 -> 0.18.1 emulator test. Verification never installs or signs an APK."""
 import argparse
 import hashlib
 import os
@@ -70,7 +70,7 @@ def main():
     parser.add_argument("--candidate", type=Path, help="original-signed 0.14.6 APK")
     parser.add_argument("--successor", type=Path, help="original-signed 0.14.7 APK")
     parser.add_argument("--release-0160", type=Path, help="signed successor to the pinned 0.14.7 release")
-    parser.add_argument("--release-0190", type=Path, help="signed successor to pinned 0.18.0")
+    parser.add_argument("--release-0181", type=Path, help="signed successor to pinned 0.18.0")
     parser.add_argument("--release-0180", type=Path, help="signed successor to pinned 0.17.0")
     parser.add_argument("--release-0170", type=Path, help="signed successor to pinned 0.16.0")
     parser.add_argument("--installed", action="store_true", help="also compare the API 28 emulator's base APK")
@@ -84,8 +84,8 @@ def main():
     require(not args.published_0160 or args.release_0160, "Published 0.16.0 required")
     require(not args.published_0170 or args.release_0170, "Published 0.17.0 required")
     require(not args.published_0180 or args.release_0180, "Published 0.18.0 required")
-    if args.release_0190:
-        require(args.release_0180 and args.against, "0.19.0 requires pinned 0.18.0 and fresh unsigned build")
+    if args.release_0181:
+        require(args.release_0180 and args.against, "0.18.1 requires pinned 0.18.0 and fresh unsigned build")
     if args.release_0180:
         require(args.release_0170 and (args.against or args.published_0180), "0.18.0 requires 0.17.0 and a fresh unsigned build")
     if args.release_0170:
@@ -129,12 +129,12 @@ def main():
                     name, code = "0.18.0", 39
                     target = args.release_0180
                     digest = inspect(target.resolve(), name, code)
-                    if args.published_0180 or args.release_0190:
+                    if args.published_0180 or args.release_0181:
                         require(digest == "1abb2f460211c5a5ec0028e9c3bab9b41eca0e6d6b3f4827138d606c01729c40",
                                 "0.18.0 release bytes changed")
-                    if args.release_0190:
-                        name, code = "0.19.0", 40
-                        target = args.release_0190
+                    if args.release_0181:
+                        name, code = "0.18.1", 40
+                        target = args.release_0181
                         digest = inspect(target.resolve(), name, code)
             if args.against:
                 require(not target.samefile(args.against), "Expected an independent unsigned build")

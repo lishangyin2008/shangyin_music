@@ -281,7 +281,7 @@ public final class PlaybackProbe extends Instrumentation {
         return false;
     }
     private void systemMedia(Activity a,Bundle result)throws Exception{
-        if(!"studio.flow.music.preview0191".equals(getTargetContext().getPackageName()))throw new AssertionError("preview only");
+        if(!"studio.flow.music.preview01811".equals(getTargetContext().getPackageName()))throw new AssertionError("preview only");
         android.app.KeyguardManager guard=a.getSystemService(android.app.KeyguardManager.class);
         android.os.PowerManager power=a.getSystemService(android.os.PowerManager.class);
         if(guard.isDeviceSecure())throw new AssertionError("disposable emulator only");
