@@ -163,8 +163,19 @@ public final class RecordingProbe extends Instrumentation {
                 active instanceof android.media.MediaPlayer&&((android.media.MediaPlayer)active).isPlaying()
                 &&((android.media.MediaPlayer)active).getCurrentPosition()>180;
         });
+        // End the generated WAV through the media session before the next probe
+        // replaces this instrumentation APK and its test-only content provider.
+        android.media.session.MediaController.TransportControls controls=ui(()->
+            ((android.media.session.MediaSession)get(get(a,"media"),"session")).getController().getTransportControls());
+        controls.pause();
+        waitFor("virtual playback paused",()->{
+            Object media=get(a,"media");
+            android.media.MediaPlayer active=(android.media.MediaPlayer)get(media,"player");
+            return !(boolean)get(media,"playing")&&!(boolean)get(media,"requested")&&
+                (active==null||!active.isPlaying());
+        });
         original();
-        out.putString("virtual","4 axes, unknown genre, Chinese filter, original membership, generated tone playback only");
+        out.putString("virtual","4 axes, unknown genre, Chinese filter, original membership, generated tone playback and media-session pause");
     }
     @Override public void onStart(){
         Bundle out=new Bundle();
