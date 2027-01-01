@@ -98,6 +98,14 @@ public final class RecordingProbe extends Instrumentation {
             String title=i<3?"星海":i==3?"星海 (Live)":"合成曲目"+i;
             Object s=make.newInstance(title,"合成乐队","冬日",180000,-1,i==0?4:i==1?8:2);
             field(s,"uid").set(s,"synthetic-"+i);
+            if(i<3){field(s,"year").set(s,"1998");field(s,"genre").set(s,"合成摇滚");}
+            if(i==2){
+                Constructor<?> file=Class.forName("studio.flow.Library$FileRef").getDeclaredConstructor(
+                    String.class,String.class,int.class,int.class,int.class);
+                file.setAccessible(true);
+                ((List<Object>)get(s,"files")).add(file.newInstance(
+                    "content://studio.flow.music.preview0181.probe.tones/signal","audio/wav",44100,16,0));
+            }
             if(i<4)field(s,"isrc").set(s,"CNZ992600001");
             if(i==0){field(s,"liked").set(s,true);field(s,"neteaseId").setLong(s,178);}
             if(i==1)field(s,"qqMid").set(s,"fixture178");
@@ -125,6 +133,38 @@ public final class RecordingProbe extends Instrumentation {
             }
             throw new AssertionError("playlist missing");
         });
+    }
+    private void virtual(Bundle out)throws Exception{
+        query("");tab(3);
+        for(int i=0;i<4;i++){
+            final int n=i;
+            press("axis "+i,()->((ViewGroup)get(screen,"axes")).getChildAt(n));
+            String title=new String[]{"合成乐队","冬日 · 合成乐队","1990 年代","合成摇滚"}[i];
+            query(title);
+            waitFor(title,()->find(list(),title)!=null);
+        }
+        query("");
+        waitFor("unknown",()->find(list(),"未知曲风")!=null);
+        shot("folders");
+        press("genre",()->find(list(),"合成摇滚"));
+        count(1);
+        query("星海");count(1);shot("virtual");
+        press("play local",()->{
+            TextView play=(TextView)get(screen,"play");
+            return play.isEnabled()&&"播放本地 1".contentEquals(play.getText())?play:null;
+        });
+        waitFor("local-only virtual playback",()->{
+            Object media=get(a,"media");
+            int id=(int)get(lib,"current");
+            if(!(boolean)get(media,"playing")||!(boolean)get(lib,"localQueue")||
+                !((List<?>)get(lib,"queue")).equals(Arrays.asList(id)))return false;
+            Object active=get(media,"player");
+            return "synthetic-2".equals(get(((List<?>)get(lib,"songs")).get(id),"uid"))&&
+                active instanceof android.media.MediaPlayer&&((android.media.MediaPlayer)active).isPlaying()
+                &&((android.media.MediaPlayer)active).getCurrentPosition()>180;
+        });
+        original();
+        out.putString("virtual","4 axes, unknown genre, Chinese filter, original membership, generated tone playback only");
     }
     @Override public void onStart(){
         Bundle out=new Bundle();
@@ -168,6 +208,7 @@ public final class RecordingProbe extends Instrumentation {
                 open();
                 if((int)get(screen,"changes")!=1)throw new AssertionError("expected one token write");
                 query("增量校验");count(1);
+                virtual(out);
                 out.putString("recordings","process restart, favorite and membership, restored duplicate, unchanged 0 writes, edited 1 write");
             }
             out.putString("probe","FLOW_PROBE_PASS");finish(Activity.RESULT_OK,out);

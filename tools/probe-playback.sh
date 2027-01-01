@@ -44,7 +44,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/classes" "$tmp/dex"
 probe="$preview_package.probe"
 provider=""
-if [[ "$testClass" == TogetherProbe ]]; then
+if [[ "$testClass" == TogetherProbe || "$testClass" == RecordingProbe ]]; then
   [[ "$preview_package" == studio.flow.music.preview0181 ]]
   provider='<provider android:name="studio.flow.probe.TogetherProbe$Tones" android:authorities="studio.flow.music.preview0181.probe.tones" android:exported="true" />'
 fi
@@ -57,6 +57,7 @@ cat > "$tmp/AndroidManifest.xml" <<MANIFEST
 MANIFEST
 "$bt/aapt2" link -o "$tmp/app.apk" -I "$plat" --manifest "$tmp/AndroidManifest.xml"
 extra=()
+if [[ "$testClass" == RecordingProbe ]]; then extra=(tests/android/TogetherProbe.java); fi
 if [[ "$testClass" == DockProbe ]]; then extra=(tools/CoverFixtures.java); fi
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 \
   -bootclasspath "$plat" -classpath "$bt/core-lambda-stubs.jar" -d "$tmp/classes" "tests/android/$testClass.java" "${extra[@]}"
@@ -82,7 +83,7 @@ if [[ "$testClass" == RecordingProbe ]]; then
     run_probe seed recordings
     adb shell am force-stop "$preview_package"
     run_probe restore recordings-restart
-    for frame in empty list sources restart; do
+    for frame in empty list sources restart folders virtual; do
         adb pull "/data/local/tmp/recordings-$frame.png" "$output/recordings-$frame.png"
         test -s "$output/recordings-$frame.png"
     done

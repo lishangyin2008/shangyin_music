@@ -18,8 +18,12 @@ final class RecordingDialog {
     private Dialog dialog;
     private AlertDialog details;
     private EditText query;
-    private TextView summary;
-    private final TextView[] tabs=new TextView[3];
+    private TextView summary,play,close;
+    private LinearLayout axes;
+    private int axis;
+    private String folder;
+    private final ArrayList<Folder> visible=new ArrayList<>();
+    private final TextView[] tabs=new TextView[4];
     private ListView list;
     private Rows rows;
     private RecordingIndex index;
@@ -43,13 +47,15 @@ final class RecordingDialog {
     }
     private void release(){
         version++;host.main.removeCallbacks(filter);
-        dialog=null;index=null;details=null;rows=null;list=null;query=null;summary=null;
+        visible.clear();folder=null;axes=null;close=null;play=null;dialog=null;index=null;details=null;rows=null;list=null;query=null;summary=null;
         Arrays.fill(tabs,null);
     }
     void open(){
         dismiss();
-        mode=0;
-        Dialog window=new Dialog(host,android.R.style.Theme_Material_NoActionBar);
+        axis=mode=0;
+        Dialog window=new Dialog(host,android.R.style.Theme_Material_NoActionBar){
+            @Override public void onBackPressed(){if(!up())super.onBackPressed();}
+        };
         dialog=window;
         LinearLayout body=column();body.setBackgroundColor(0xff0b1120);
         body.setPadding(dp(20),dp(8),dp(20),dp(10));
@@ -57,9 +63,9 @@ final class RecordingDialog {
         TextView title=text("智能音乐库",22,Theme.TEXT_PRIMARY);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title,new LinearLayout.LayoutParams(0,dp(52),1));
-        TextView close=text("返回",15,Theme.TEXT_PRIMARY);
+        close=text("返回",15,Theme.TEXT_PRIMARY);
         close.setMinWidth(dp(52));close.setGravity(Gravity.CENTER);
-        close.setOnClickListener(v->window.dismiss());header.addView(close);
+        close.setOnClickListener(v->{if(!up())window.dismiss();});header.addView(close);
         body.addView(header);
         query=new EditText(host);query.setHint("搜索歌名、歌手、专辑或来源");
         query.setSingleLine(true);query.setTextSize(15);query.setTextColor(Theme.TEXT_PRIMARY);
@@ -75,18 +81,39 @@ final class RecordingDialog {
         });
         body.addView(query,MATCH_PARENT,WRAP_CONTENT);
         LinearLayout strip=new LinearLayout(host);
-        String[] labels={"全部","重复项","已分开"};
+        String[] labels={"全部","重复项","已分开","分类"};
         for(int i=0;i<labels.length;i++){
             final int slot=i;
             TextView tab=tabs[i]=text(labels[i],15,Theme.TEXT_PRIMARY);
             tab.setGravity(Gravity.CENTER);
-            tab.setOnClickListener(v->{mode=slot;showRows(true);});
+            tab.setOnClickListener(v->{mode=slot;folder=null;showRows(true);});
             strip.addView(tab,new LinearLayout.LayoutParams(0,dp(48),1));
         }
         body.addView(strip);
-        summary=text("正在整理本机记录…",13,Theme.TEXT_SECONDARY);body.addView(summary);
+        axes=new LinearLayout(host);axes.setVisibility(View.GONE);
+        for(int i=0;i<AXES.length;i++){
+            final int slot=i;
+            TextView v=text(AXES[i],14,Theme.TEXT_SECONDARY);v.setGravity(Gravity.CENTER);
+            v.setOnClickListener(button->{axis=slot;folder=null;showRows(true);});
+            axes.addView(v,new LinearLayout.LayoutParams(0,dp(44),1));
+        }
+        body.addView(axes);
+        LinearLayout caption=new LinearLayout(host);
+        summary=text("正在整理本机记录…",13,Theme.TEXT_SECONDARY);
+        summary.setMaxLines(2);summary.setEllipsize(TextUtils.TruncateAt.END);
+        caption.addView(summary,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1));
+        play=text("播放本地",14,Theme.TEXT_PRIMARY);play.setVisibility(View.GONE);
+        play.setGravity(Gravity.CENTER);play.setMinWidth(dp(88));
+        play.setOnClickListener(v->playVisible());
+        caption.addView(play);body.addView(caption);
         list=new ListView(host);list.setDividerHeight(0);list.setAdapter(rows=new Rows());
-        list.setOnItemClickListener((parent,v,i,id)->{if(index!=null&&i<rows.data.size())detail(rows.data.get(i));});
+        list.setOnItemClickListener((parent,v,i,id)->{
+            if(index==null)return;
+            if(mode==3&&folder==null){
+                if(i>=visible.size())return;
+                folder=visible.get(i).key;query.setText("");showRows(true);
+            }else if(i<rows.data.size())detail(rows.data.get(i));
+        });
         body.addView(list,new LinearLayout.LayoutParams(MATCH_PARENT,0,1));
         body.addView(text("仅在本机整理 · 不改原歌单与收藏",12,Theme.TEXT_SECONDARY));
         window.setContentView(body);
@@ -95,6 +122,20 @@ final class RecordingDialog {
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         window.show();w.setLayout(MATCH_PARENT,MATCH_PARENT);
         refresh(null);
+    }
+    private boolean up(){
+        if(folder==null)return false;
+        folder=null;query.setText("");showRows(true);return true;
+    }
+    private void playVisible(){
+        if(index==null||folder==null||host.media==null)return;
+        host.main.removeCallbacks(filter);showRows(false);
+        List<Integer> ids=localQueue(host.lib,rows.data);
+        if(ids.isEmpty()){
+            Toast.makeText(host,"当前结果没有可播放的本地文件",Toast.LENGTH_SHORT).show();return;
+        }
+        dismiss();host.showSheet("");
+        host.lib.setQueue(ids,true);host.media.play(ids.get(0));
     }
     private void refresh(String toggle){
         int token=++version;
@@ -124,13 +165,41 @@ final class RecordingDialog {
             tabs[i].setSelected(i==mode);
         }
         String q=Library.norm(query.getText().toString());
-        rows.data.clear();
-        for(Group g:index.groups){
+        visible.clear();rows.data.clear();
+        boolean catalog=mode==3;
+        axes.setVisibility(catalog?View.VISIBLE:View.GONE);
+        for(int i=0;i<axes.getChildCount();i++){
+            TextView v=(TextView)axes.getChildAt(i);
+            v.setSelected(i==axis);
+            v.setTextColor(i==axis?Theme.TEXT_PRIMARY:Theme.TEXT_SECONDARY);
+            v.setBackground(i==axis?host.pillBg(0x18ffffff,0x24ffffff,14):null);
+        }
+        Folder opened=catalog&&folder!=null?index.folders.get(axis).get(folder):null;
+        if(opened==null)folder=null;
+        close.setText(opened!=null?"上一级":"返回");
+        play.setVisibility(opened!=null?View.VISIBLE:View.GONE);
+        if(catalog&&opened==null){
+            for(Folder f:index.folders.get(axis).values()){
+                boolean match=q.isEmpty()||f.key.contains(q)||f.label.contains(q);
+                if(!match)for(Group g:f.tracks)if(g.matches(q)){match=true;break;}
+                if(match)visible.add(f);
+            }
+            summary.setText(visible.isEmpty()?"没有匹配的分类":visible.size()+" 个虚拟歌单 · 按"+AXES[axis]+"整理");
+            rows.notifyDataSetChanged();if(top)list.setSelection(0);return;
+        }
+        for(Group g:opened==null?index.groups:opened.tracks){
             if(mode==1&&g.members.size()<2||mode==2&&!index.separate.contains(g.first().id))continue;
             if(g.matches(q))rows.data.add(g);
         }
         rows.notifyDataSetChanged();
         if(top)list.setSelection(0);
+        if(opened!=null){
+            int local=0;
+            for(Group g:rows.data)for(Source s:g.members)if(!s.localUid.isEmpty()){local++;break;}
+            summary.setText(opened.label+" · "+rows.data.size()+" 首");
+            play.setEnabled(local>0);play.setText(local==0?"无本地文件":"播放本地 "+local);
+            play.setAlpha(local==0?.55f:1f);return;
+        }
         String empty=!q.isEmpty()?"没有匹配的曲目":mode==1?"没有可确认的重复项":mode==2?"还没有手动分开的来源":"暂无曲目，请先添加歌曲或打开已收藏歌单";
         summary.setText(rows.data.isEmpty()?empty:rows.data.size()+" 条 · 共 "+index.groups.size()+" 首 · "+index.duplicates+" 组重复");
     }
@@ -142,7 +211,8 @@ final class RecordingDialog {
         for(Source s:g.members){
             body.addView(text(s.identity()+(s.liked?" · 已喜欢":""),16,Theme.TEXT_PRIMARY));
             body.addView(text(s.artist+" · "+(s.album.isEmpty()?"未知专辑":s.album)+" · "+
-                (s.ms>0?Library.clock(s.ms):"未知时长")+(s.isrc.isEmpty()?"":"\nISRC "+s.isrc)+
+                (s.ms>0?Library.clock(s.ms):"未知时长")+"\n"+
+                (s.year.isEmpty()?"未知年份":s.year+" 年")+" · "+(s.genre.isEmpty()?"未知曲风":s.genre)+(s.isrc.isEmpty()?"":"\nISRC "+s.isrc)+
                 (s.lists.isEmpty()?"":"\n"+TextUtils.join(" · ",s.lists)),14,Theme.TEXT_SECONDARY));
             if(split||index.separate.contains(s.id)){
                 TextView action=text(split?"分开此来源":"恢复自动匹配",15,Theme.TEXT_PRIMARY);
@@ -157,8 +227,8 @@ final class RecordingDialog {
     }
     private final class Rows extends BaseAdapter {
         final ArrayList<Group> data=new ArrayList<>();
-        public int getCount(){return data.size();}
-        public Group getItem(int i){return data.get(i);}
+        public int getCount(){return visible.isEmpty()?data.size():visible.size();}
+        public Object getItem(int i){return visible.isEmpty()?data.get(i):visible.get(i);}
         public long getItemId(int i){return i;}
         public View getView(int i,View convert,ViewGroup parent){
             LinearLayout row=(LinearLayout)convert;
@@ -170,7 +240,13 @@ final class RecordingDialog {
                     row.addView(v,MATCH_PARENT,WRAP_CONTENT);
                 }
             }
-            Group g=getItem(i);
+            if(!visible.isEmpty()){
+                Folder f=visible.get(i);
+                ((TextView)row.getChildAt(0)).setText(f.label);
+                ((TextView)row.getChildAt(1)).setText(f.tracks.size()+" 首 · 虚拟歌单");
+                return row;
+            }
+            Group g=data.get(i);
             Source s=g.first();
             Set<String> names=new LinkedHashSet<>();
             for(Source src:g.members)names.add(src.label());
