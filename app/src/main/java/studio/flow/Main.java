@@ -92,6 +92,7 @@ public final class Main extends Activity {
                 String msg=State.lastLoadMessage;State.lastLoadMessage="";
                 notice(msg);
             }
+            openCalendarIfReady();
             if(awaiting!=null){Runnable r=awaiting;awaiting=null;r.run();}
         }
         public void onServiceDisconnected(ComponentName n){onlineSearch.cancel();external.invalidate();mixController.invalidate();lastExtSyncKey=-1;media=null;}
@@ -305,8 +306,26 @@ public final class Main extends Activity {
         if(pos!=null)pos.setPadding((int)(14*d),(int)(8*d),(int)(14*d),(int)(8*d));
     }
     int lyricSong=-1;
+    private boolean calendarPending;
+    private void openCalendarIfReady(){
+        if(!calendarPending||media==null||canvas==null)return;
+        calendarPending=false;
+        endInput();
+        ui.player=false;
+        ui.collection.selected=java.time.LocalDate.now();
+        showSheet("calendar");
+        canvas.invalidate();
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        if(intent!=null&&MusicCalendarWidget.OPEN.equals(intent.getAction())){
+            calendarPending=true;
+            openCalendarIfReady();
+        }
+    }
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
+        calendarPending=state==null&&MusicCalendarWidget.OPEN.equals(getIntent().getAction());
         AuthManager.get(this);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);

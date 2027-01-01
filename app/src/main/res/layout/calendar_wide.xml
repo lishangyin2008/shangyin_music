@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/CalendarCard"
+    android:orientation="horizontal" android:id="@+id/calendar_card">
+    <include layout="@layout/calendar_summary" android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="4" android:layout_marginEnd="8dp"/>
+    <include layout="@layout/calendar_grid" android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="5"/>
+</LinearLayout>

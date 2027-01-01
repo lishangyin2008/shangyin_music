@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/CalendarCard"
+    android:id="@+id/calendar_card">
+    <include layout="@layout/calendar_summary"/>
+</LinearLayout>

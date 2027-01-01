@@ -1,0 +1,62 @@
+<resources>
+    <string name="music_calendar">音乐日历</string>
+    <string name="calendar_description">查看本月听歌时长和每日分布，点按打开听歌日历</string>
+    <style name="CalendarCard">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:background">@drawable/calendar_glass</item>
+        <item name="android:padding">12dp</item>
+    </style>
+    <style name="CalendarText">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">#F6F8FC</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:shadowColor">#CC102039</item>
+        <item name="android:shadowRadius">3</item>
+        <item name="android:shadowDy">1</item>
+    </style>
+    <style name="CalendarNumber" parent="CalendarText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">-0.035</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">16dp</item>
+        <item name="android:autoSizeMaxTextSize">44dp</item>
+        <item name="android:autoSizeStepGranularity">1dp</item>
+    </style>
+    <style name="CalendarLine">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+    <style name="CalendarCell" parent="CalendarText">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_margin">0.7dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">6dp</item>
+        <item name="android:autoSizeMaxTextSize">13dp</item>
+        <item name="android:autoSizeStepGranularity">1dp</item>
+    </style>
+    <style name="CalendarBar" parent="@android:style/Widget.ProgressBar.Horizontal">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginHorizontal">2dp</item>
+        <item name="android:progressDrawable">@drawable/calendar_bar</item>
+        <item name="android:indeterminate">false</item>
+    </style>
+</resources>
