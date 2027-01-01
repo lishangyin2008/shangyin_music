@@ -32,11 +32,11 @@ public final class Playback extends Service {
     private NetworkGate.Scope lyricRequest,warmRequest;
     private Song warming;
     private final Runnable lookAhead=this::warmNext;
-    private Bitmap publishedArt;
+    private SystemMedia systemMedia;
     private final Runnable coverNotify=this::coverAvailable;
     private void coverAvailable(){
         if(dead)return;
-        if(session!=null&&session.isActive()&&image()!=publishedArt)publish();
+        if(session!=null&&session.isActive()&&systemMedia.artworkChanged(image()))publish();
         else refresh();
     }
     void queueChanged(){
@@ -122,7 +122,9 @@ public final class Playback extends Service {
     @Override public int onStartCommand(Intent i,int flags,int startId){
         if(i!=null&&i.getAction()!=null){
             switch(i.getAction()){
-                case "toggle":toggle();break;
+                case "play":if(!isPlaying())resume();break;
+                case "pause":if(isPlaying()||interrupted)pause();break;
+                case "dismiss":if(!isPlaying())finishPlayback();break;
                 case "next":next(1);break;
                 case "prev":next(-1);break;
                 case "stop":finishPlayback();break;
@@ -159,14 +161,16 @@ public final class Playback extends Service {
             },main).build();
         session=new MediaSession(this,"ShangyinMusic");
         session.setCallback(new MediaSession.Callback(){
-            @Override public void onPlay(){resume();}
+            @Override public void onPlay(){if(!isPlaying())resume();}
             @Override public void onPause(){pause();}
             @Override public void onSkipToNext(){next(1);}
             @Override public void onSkipToPrevious(){next(-1);}
-            @Override public void onSeekTo(long ms){seek((int)ms);}
+            @Override public void onSeekTo(long ms){
+                if(ready&&duration()>1)seek(MediaProgress.bound(ms,duration()));
+            }
             @Override public void onStop(){finishPlayback();}
         },main);
-        session.setSessionActivity(openApp());
+        systemMedia=new SystemMedia(this,session,openApp());
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel(CHANNEL,"音乐播放",NotificationManager.IMPORTANCE_LOW));
         IntentFilter filter=new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
@@ -201,7 +205,7 @@ public final class Playback extends Service {
         CatalogDb.get(this).save(lib,structure);
     }
     private final Runnable heartbeat=new Runnable(){
-        public void run(){if(playing){if(!switching)handoff.preload();handoff.sampleTraffic();lastPosition=pos();log.sample(lastPosition,false);listen(false);checkpoint(false);refresh();main.postDelayed(this,5000);}}
+        public void run(){if(playing){if(!switching)handoff.preload();handoff.sampleTraffic();lastPosition=pos();log.sample(lastPosition,false);listen(false);systemMedia.correctDrift();checkpoint(false);refresh();main.postDelayed(this,5000);}}
     };
     boolean isPlaying(){return playing||requested;}
     int duration(){
@@ -239,7 +243,7 @@ public final class Playback extends Service {
         interrupted=false;
         if(player==null){play(lib.current,pendingSeek);return;}
         requested=true;promote();
-        if(!getFocus()){metrics.fail(requestId,PlaybackMetrics.Failure.FOCUS);pause();return;}
+        if(!foreground||!getFocus()){metrics.fail(requestId,PlaybackMetrics.Failure.FOCUS);pause();return;}
         if(ready)startReady();else publish();
     }
     private boolean getFocus(){
@@ -264,7 +268,7 @@ public final class Playback extends Service {
         if(!lib.queue.contains(id)){lib.queue.add(id);lib.queueVersion++;if(lib.mode==2)lib.shuffle.queueChanged(lib);}
         trackMetadata(id);
         promote();
-        if(!getFocus()){metrics.fail(requestId,PlaybackMetrics.Failure.FOCUS);pause();return;}
+        if(!foreground||!getFocus()){metrics.fail(requestId,PlaybackMetrics.Failure.FOCUS);pause();return;}
         publish();if(!(scanning&&offline()&&lib.now().files.isEmpty()))handoff.begin(false);
     }
     void trackMetadata(int id){
@@ -401,7 +405,7 @@ public final class Playback extends Service {
             }
             return true;
         });
-        mp.setOnSeekCompleteListener(m->{if(m==player){seekUntil=0;seeking=false;anchorListen();if(playing){log.start(pos());if(!switching)handoff.preload();}refresh();}});
+        mp.setOnSeekCompleteListener(m->{if(m==player){seekUntil=0;seeking=false;anchorListen();if(playing){log.start(pos());if(!switching)handoff.preload();}if(session.isActive())publish();else refresh();}});
         mp.setOnCompletionListener(m->{
             if(m!=player||!playing)return;
             observeEnd(m, false);
@@ -559,7 +563,12 @@ public final class Playback extends Service {
                 Intent svc=new Intent(this,Playback.class);
                 if(Build.VERSION.SDK_INT>=26)startForegroundService(svc);else startService(svc);
             }catch(RuntimeException ignored){}
-            try{startForeground(NOTE,notification());foreground=true;}catch(RuntimeException ignored){}
+            try{systemMedia.publish(image(),true);foreground=true;}
+            catch(IllegalStateException|SecurityException denied){
+                // No background-start workaround. Do not acquire focus as a phantom foreground player.
+                requested=false;session.setActive(false);
+                tip("系统限制了后台播放，请打开应用重试");
+            }
         }
     }
     private void startReady(){startReady(false);}
@@ -604,44 +613,19 @@ public final class Playback extends Service {
     private void finishPlayback(){
         handoff.sampleTraffic();metrics.end(requestId);
         playToken++;stopLyric();
-        handoff.cancel();pause();releasePlayer();journal.meter.reset();pendingSeek=0;checkpoint(false);session.setActive(false);
+        handoff.cancel();pause();releasePlayer();journal.meter.reset();pendingSeek=0;checkpoint(false);systemMedia.stopped();
         getSystemService(NotificationManager.class).cancel(NOTE);stopSelf();
         if(changed!=null)changed.run();
     }
     private PendingIntent openApp(){
         return PendingIntent.getActivity(this,0,new Intent(this,Main.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
     }
-    private PendingIntent command(String action){
-        int code="prev".equals(action)?1:"toggle".equals(action)?2:"next".equals(action)?3:4;
-        return PendingIntent.getService(this,code,new Intent(this,Playback.class).setAction(action),PendingIntent.FLAG_IMMUTABLE);
-    }
     private Bitmap image(){
         Song s=lib.now();return s.demo()?album[Math.max(0,Math.min(3,s.art))]:Files.art.get(s);
     }
-    private Notification notification(){
-        Song s=lib.now();
-        return new Notification.Builder(this,CHANNEL).setContentTitle(s.name).setContentText(s.artist)
-            .setSmallIcon(android.R.drawable.ic_media_play).setLargeIcon(image()).setContentIntent(openApp())
-            .setDeleteIntent(command("stop")).setOnlyAlertOnce(true).setShowWhen(false)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2))
-            .addAction(android.R.drawable.ic_media_previous,"上一首",command("prev"))
-            .addAction(isPlaying()?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,isPlaying()?"暂停":"播放",command("toggle"))
-            .addAction(android.R.drawable.ic_media_next,"下一首",command("next")).build();
-    }
     private void publish(){
-        Song s=lib.now();
-        int st=buffering?PlaybackState.STATE_BUFFERING:playing?PlaybackState.STATE_PLAYING:requested?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED;
-        publishedArt=image();
-        session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,s.name)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST,s.artist).putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,publishedArt)
-            .putLong(MediaMetadata.METADATA_KEY_DURATION,duration()).build());
-        session.setPlaybackState(new PlaybackState.Builder()
-            .setActions(PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PLAY_PAUSE|
-                PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP)
-            .setState(st,pos(),playing&&!buffering?1f:0f).build());
-        getSystemService(NotificationManager.class).notify(NOTE,notification());
-        if(changed!=null)changed.run();
+        systemMedia.publish(image(),false);
+        refresh();
     }
     @Override public void onDestroy(){
         dead=true;stopLyric();stopWarm();changed=null;CoverLoader.detach(coverNotify);downloads.close();lyricWork.shutdownNow();maintenance.shutdownNow();
