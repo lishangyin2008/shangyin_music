@@ -75,13 +75,15 @@ def main():
     comparison = parser.add_mutually_exclusive_group()
     comparison.add_argument("--published-0147", action="store_true", help="require the published signed 0.14.7 file")
     comparison.add_argument("--published-0160", action="store_true", help="pin historical signed 0.16.0 bytes")
+    comparison.add_argument("--published-0170", action="store_true", help="pin the historical signed 0.17.0 bytes")
     comparison.add_argument("--against", type=Path, help="compare signed payload with the freshly built unsigned APK")
     args = parser.parse_args()
     require(not args.published_0160 or args.release_0160, "Published 0.16.0 required")
+    require(not args.published_0170 or args.release_0170, "Published 0.17.0 required")
     if args.release_0170:
-        require(args.release_0160 and args.against, "0.17.0 requires 0.16.0 and a fresh unsigned build")
+        require(args.release_0160 and (args.against or args.published_0170), "0.17.0 requires 0.16.0 and a fresh unsigned build")
     if args.release_0160:
-        require(args.candidate and args.successor and (args.against or args.published_0160),
+        require(args.candidate and args.successor and (args.against or args.published_0160 or args.published_0170),
                 "0.16.0 needs both previous releases and a freshly built unsigned APK")
     require(not args.published_0147 or args.successor, "Published 0.14.7 APK required")
     require(args.candidate or not (args.against or args.successor), "0.14.6 baseline required")
@@ -112,6 +114,9 @@ def main():
                 name, code = "0.17.0", 38
                 target = args.release_0170
                 digest = inspect(target.resolve(), name, code)
+                if args.published_0170:
+                    require(digest == "9ceaaeaed4cff9274248bf6dc222c2dc0bb434ec1c6f2f3903abc5016b2ddec0",
+                            "0.17.0 release bytes changed")
             if args.against:
                 require(not target.samefile(args.against), "Expected an independent unsigned build")
                 bt = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"

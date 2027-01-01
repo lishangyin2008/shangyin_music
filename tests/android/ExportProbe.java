@@ -180,7 +180,7 @@ public final class ExportProbe extends Instrumentation {
         Bundle result=new Bundle();
         try {
             String pkg=getTargetContext().getPackageName();
-            if (!pkg.equals("studio.flow.music.preview01430") && !pkg.equals("studio.flow.music.preview0171")) throw new AssertionError("preview only");
+            if (!pkg.equals("studio.flow.music.preview01430") && !pkg.equals("studio.flow.music.preview0181")) throw new AssertionError("preview only");
             activity=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
             waitFor("binding",()->main(()->get(activity,"media")!=null));

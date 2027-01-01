@@ -64,8 +64,13 @@ if [[ -n "$release" ]]; then
 fi
 if [[ -n "$latest" ]]; then
     test ! "$latest" -ef out/Flow-0.17.0-unsigned.apk
-    python3 tools/prepare-0147.py --rc-0170 --unsigned
-    final=(--successor "$candidate" --release-0160 "$release" --release-0170 "$latest" --against out/Flow-0.17.0-unsigned.apk)
+    final=(--successor "$candidate" --release-0160 "$release" --release-0170 "$latest")
+    if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == feat/android-018-recordings ]]; then
+        final+=(--published-0170)
+    else
+        python3 tools/prepare-0147.py --rc-0170 --unsigned
+        final+=(--against out/Flow-0.17.0-unsigned.apk)
+    fi
     "${verify[@]}" "${final[@]}"
 fi
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 28
@@ -96,7 +101,7 @@ if [[ -z "$candidate" && "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuf
     python3 tools/prepare-0147.py --unsigned
 fi
 # Exercise this branch in its own sandbox before the historical release checks.
-if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" ]] ||
+if [[ $# == 0 && ( "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" || "${GITHUB_REF_NAME:-}" == feat/android-018-recordings ) ]] ||
    [[ -z "$candidate" && ( "${GITHUB_REF_NAME:-}" == "feat/android-0147-fixed-shuffle" ||
        "${GITHUB_REF_NAME:-}" == "feat/android-0145-architecture" ||
        "${GITHUB_REF_NAME:-}" == "feat/android-p0-1229-history-export" ) ]]; then
@@ -117,7 +122,7 @@ if [[ $# == 0 && "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" ]] ||
     fi
     adb install out/android/Flow.apk
     bash tools/probe-playback.sh
-    if [[ "$preview_package" == studio.flow.music.preview0171 ]]; then
+    if [[ "$preview_package" == studio.flow.music.preview0181 ]]; then
         bash tools/probe-playback.sh --dock28
         bash tools/probe-playback.sh --seek28
         bash tools/probe-playback.sh --together28

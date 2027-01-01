@@ -1,5 +1,11 @@
 # 商隐音乐 Android 开发交接
 
+## 2027-01-01 · 0.18 第一阶段 · 只读录音归组核心
+
+- 从 30c410e（正式 0.17.0 / 38）另开 feat/android-018-recordings，保留图标、动效和正式下载。独立预览 studio.flow.music.preview0181 / 0.18.0-dev1 / 39。开发分支单独核对历史 38 原签名与整包摘要，显式升级验证仍需独立重建。
+- RecordingIndex 从资料库、已加载且可见的各平台歌单和本机收藏快照取元数据，忽略内置演示。按平台 ID、资料库 UID 和文件位置追溯，保留原歌单和收藏。兼容 CSV 的 ISRC、isrc、录音编码列与旧 SQLite JSON。缺 ISRC 要求完整歌名、歌手、专辑和相近时长，保留版本标识，同一平台多个候选不推断。带 ISRC 的新记录保留独立来源。
+- 基线及改动后 tools/render.sh --test-only 均通过，新增 5004 来源的冲突、版本、解绑、拆分与恢复等测试。此提交仅含模型，下一步接离线索引、用户入口与双系统验收。
+
 ## 2027-01-01 · 0.17.0 / 38 已正式发布
 
 - 已将原证书签发提交 [1a9c64e](https://github.com/lishangyin2008/shangyin_music/commit/1a9c64e37e77383d1e5f52b888b6f620ebd3acde) 非强制快进 main；[正式下载](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.17.0.apk)，8,938,801 字节，SHA-256 `9ceaaeaed4cff9274248bf6dc222c2dc0bb434ec1c6f2f3903abc5016b2ddec0`，包名 studio.flow.music、版本 0.17.0 / 38；远端 README、Manifest 和 APK blob 已回读。沿用原证书及已验候选的全部非签名载荷。

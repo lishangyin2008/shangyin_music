@@ -28,7 +28,7 @@ final class Library {
     static class Song {
         String uid="";
         String name,artist,album;
-        String lyricUri="";
+        String lyricUri="",isrc="";
         int time,art,origins;
         boolean liked;
         long neteaseId;
@@ -233,6 +233,7 @@ final class Library {
             copy.neteaseId = incoming.neteaseId;
             copy.qqMid = incoming.qqMid == null ? "" : incoming.qqMid;
             copy.coverUrl = incoming.coverUrl == null ? "" : incoming.coverUrl;
+            copy.isrc=incoming.isrc;
             copy.liked = incoming.liked;
             copy.preferredSource = incoming.preferredSource;
             for (FileRef f : incoming.files) copy.files.add(new FileRef(f.uri, f.codec, f.rate, f.bits, f.kbps));
@@ -360,6 +361,8 @@ final class Library {
         TrackMatcher.Candidate incoming=in.asCandidate();
         for(int i:byTitle.getOrDefault(TrackMatcher.coreKey(in.name),Collections.emptyList())){
             Song old=songs.get(i);
+            // A tagged import must retain its source row and identifier.
+            if(!old.isrc.isEmpty()||!in.isrc.isEmpty())continue;
             TrackMatcher.Result res=TrackMatcher.match(old.asCandidate(),incoming);
             if(res.isAutoMerge())found=found==-1?i:-2;
             else if(res.level==TrackMatcher.Level.LIKELY||res.level==TrackMatcher.Level.AMBIGUOUS){
@@ -473,13 +476,16 @@ final class Library {
         }
         if(quote||rows.size()<2)throw new IllegalArgumentException("CSV 内容不完整");
         List<String> h=rows.get(0);
+        int isrc=col(h,"isrc","ISRC","录音编码");
         int n=col(h,"song_name","歌名","歌曲名","title"),a=col(h,"artist_names","歌手","artist"),d=col(h,"duration_ms","时长毫秒"),al=col(h,"album_name","专辑","album");
         if(n<0||a<0)throw new IllegalArgumentException("请检查歌名和歌手列");
         ArrayList<Song> data=new ArrayList<>();
         for(int i=1;i<rows.size();i++){
             List<String> r=rows.get(i);String name=field(r,n);if(name.isEmpty())continue;
             int ms=0;try{ms=Math.max(0,Integer.parseInt(field(r,d)));}catch(Exception ignored){}
-            data.add(new Song(name,field(r,a),field(r,al),ms,-1,origin));
+            Song song=new Song(name,field(r,a),field(r,al),ms,-1,origin);
+            song.isrc=field(r,isrc);
+            data.add(song);
         }
         return data;
     }

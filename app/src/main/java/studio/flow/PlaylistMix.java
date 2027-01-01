@@ -107,7 +107,7 @@ final class PlaylistMix {
             for(int i=4;i<base;i++){
                 Song s=lib.songs.get(i);
                 Song copy=new Song(s.name,s.artist,s.album,s.time,s.art,s.origins);
-                copy.uid=s.uid;
+                copy.uid=s.uid;copy.isrc=s.isrc;
                 copy.neteaseId=s.neteaseId;copy.qqMid=s.qqMid==null?"":s.qqMid;
                 copy.coverUrl=s.coverUrl==null?"":s.coverUrl;
                 scratch.songs.add(copy);
