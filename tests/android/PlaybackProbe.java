@@ -1,6 +1,9 @@
 package studio.flow.probe;
 
 import android.app.Activity;
+import android.app.Notification;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
 import android.app.Instrumentation;
 import android.content.Intent;
 import android.media.MediaPlayer;
@@ -22,9 +25,10 @@ public final class PlaybackProbe extends Instrumentation {
     private MediaPlayer successor;
     private String step = "launch";
 
-    private boolean restart, fixed;
+    private boolean restart, fixed, system;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        system=args!=null && "system".equals(args.getString("phase"));
         fixed=args!=null && "fixed".equals(args.getString("phase"));
         restart=args!=null && "restart".equals(args.getString("phase"));
         start();
@@ -221,6 +225,139 @@ public final class PlaybackProbe extends Instrumentation {
         }
     }
 
+    private void shell(String command)throws Exception{
+        try(java.io.InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                getUiAutomation().executeShellCommand(command))){while(in.read()!=-1){}}
+    }
+    private Notification posted(){
+        for(android.service.notification.StatusBarNotification status:
+            getTargetContext().getSystemService(android.app.NotificationManager.class).getActiveNotifications())
+            if(status.getId()==10&&getTargetContext().getPackageName().equals(status.getPackageName()))
+                return status.getNotification();
+        return null;
+    }
+    private boolean matches(MediaController controller,int track,boolean play)throws Exception{
+        if(!state(track,play))return false;
+        Notification n=posted();
+        if(n==null||n.actions==null||n.actions.length!=3)return false;
+        MediaMetadata meta=controller.getMetadata();
+        PlaybackState transport=controller.getPlaybackState();
+        Object song=((List<?>)get(library,"songs")).get(track);
+        String title=(String)get(song,"name"),artist=(String)get(song,"artist");
+        if(meta==null||transport==null||!title.equals(meta.getString(MediaMetadata.METADATA_KEY_TITLE))
+            ||!title.equals(meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE))
+            ||!artist.equals(meta.getString(MediaMetadata.METADATA_KEY_ARTIST))
+            ||!get(song,"album").equals(meta.getString(MediaMetadata.METADATA_KEY_ALBUM))
+            ||!title.equals(n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            ||!artist.equals(n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            ||!controller.getSessionToken().equals(n.extras.getParcelable(Notification.EXTRA_MEDIA_SESSION))
+            ||!Notification.CATEGORY_TRANSPORT.equals(n.category)
+            ||!(play?"暂停":"播放").contentEquals(n.actions[1].title))return false;
+        long mask=PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE|
+            PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP|PlaybackState.ACTION_SKIP_TO_NEXT|
+            PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+        if((transport.getActions()&mask)!=mask||transport.getPlaybackSpeed()!=(play?1f:0f)
+            ||meta.getLong(MediaMetadata.METADATA_KEY_DURATION)!=active().getDuration())return false;
+        for(Notification.Action action:n.actions){
+            if(!getTargetContext().getPackageName().equals(action.actionIntent.getCreatorPackage())
+                ||android.os.Build.VERSION.SDK_INT>=31&&!action.actionIntent.isImmutable())throw new AssertionError("unsafe action");
+        }
+        android.graphics.Bitmap art=meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+        return art!=null&&art.getWidth()<=320&&art.getHeight()<=320;
+    }
+    private void capture(String suffix)throws Exception{
+        SystemClock.sleep(1200);
+        shell("screencap -p /data/local/tmp/system-"+suffix+".png");
+    }
+    private boolean tapSystemPause(){
+        android.view.accessibility.AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        if(root==null||!"com.android.systemui".contentEquals(String.valueOf(root.getPackageName())))return false;
+        if(root.findAccessibilityNodeInfosByText("海风来信").isEmpty())return false;
+        for(String label:new String[]{"Pause","暂停"})for(android.view.accessibility.AccessibilityNodeInfo n:
+                root.findAccessibilityNodeInfosByText(label)){
+            if(!n.isVisibleToUser()||!n.isClickable()||!label.equalsIgnoreCase(String.valueOf(n.getContentDescription())))continue;
+            if(n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))return true;
+        }
+        return false;
+    }
+    private void systemMedia(Activity a,Bundle result)throws Exception{
+        if(!"studio.flow.music.preview0191".equals(getTargetContext().getPackageName()))throw new AssertionError("preview only");
+        android.app.KeyguardManager guard=a.getSystemService(android.app.KeyguardManager.class);
+        android.os.PowerManager power=a.getSystemService(android.os.PowerManager.class);
+        if(guard.isDeviceSecure())throw new AssertionError("disposable emulator only");
+        library=main(()->get(playback,"lib"));
+        await("idle without player notification",()->posted()==null&&!((MediaSession)get(playback,"session")).isActive());
+        tap(a,"deckPlay");
+        await("user playback notification",()->state(0,true)&&posted()!=null);
+        Notification first=posted();
+        if(first.contentIntent==null||first.deleteIntent==null||(first.flags&Notification.FLAG_FOREGROUND_SERVICE)==0)
+            throw new AssertionError("missing foreground notification or intents");
+        MediaSession.Token token=first.extras.getParcelable(Notification.EXTRA_MEDIA_SESSION);
+        MediaController controller=new MediaController(a,token);
+        MediaController.TransportControls keys=controller.getTransportControls();
+        await("linked controller and artwork",()->matches(controller,0,true));
+        android.graphics.Bitmap cover=controller.getMetadata().getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+        android.app.PendingIntent pause=first.actions[1].actionIntent;
+        boolean tapped;
+        try{
+            shell("cmd statusbar expand-notifications");
+            capture("playing");
+            tapped=tapSystemPause();
+            if(!tapped)pause.send();
+            await("panel pause",()->matches(controller,0,false));
+            capture("paused");
+        }finally{shell("cmd statusbar collapse");}
+        pause.send();
+        SystemClock.sleep(550);
+        if(!main(()->state(0,false)))throw new AssertionError("old pause toggled playback");
+        keys.seekTo(11000);
+        await("decoder and session seek",()->state(0,false)&&!(boolean)get(playback,"seeking")
+            &&Math.abs(active().getCurrentPosition()-11000)<500
+            &&Math.abs(controller.getPlaybackState().getPosition()-active().getCurrentPosition())<150);
+        long position=controller.getPlaybackState().getPosition();
+        SystemClock.sleep(650);
+        if(position!=controller.getPlaybackState().getPosition())throw new AssertionError("paused clock moved");
+        android.app.PendingIntent play=posted().actions[1].actionIntent;
+        if(play.equals(pause))throw new AssertionError("shared toggle");
+        play.send();
+        await("panel resume",()->matches(controller,0,true)&&active().getCurrentPosition()>position+250);
+        play.send();
+        SystemClock.sleep(550);
+        if(!main(()->state(0,true)))throw new AssertionError("old play toggled playback");
+        boolean locked;
+        try{
+            powerKey("KEYCODE_SLEEP");
+            await("screen off",()->!power.isInteractive());
+            locked=guard.isKeyguardLocked();
+            powerKey("KEYCODE_MEDIA_NEXT");
+            await("screen off media next",()->!power.isInteractive()&&matches(controller,1,true));
+            if(cover.sameAs(controller.getMetadata().getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)))
+                throw new AssertionError("stale cover after next");
+            headset(controller,android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
+            await("screen off headset pause",()->matches(controller,1,false));
+            headset(controller,android.view.KeyEvent.KEYCODE_MEDIA_PLAY);
+            await("screen off headset play",()->matches(controller,1,true));
+        }finally{powerKey("KEYCODE_WAKEUP");}
+        capture("wake");
+        powerKey("KEYCODE_MENU");
+        try{
+            shell("cmd statusbar expand-notifications");
+            capture("next");
+        }finally{shell("cmd statusbar collapse");}
+        posted().actions[0].actionIntent.send();
+        await("notification previous",()->matches(controller,0,true));
+        posted().actions[2].actionIntent.send();
+        await("notification next",()->matches(controller,1,true));
+        keys.skipToPrevious();
+        await("controller previous",()->matches(controller,0,true));
+        keys.stop();
+        await("session stopped and notification removed",()->posted()==null&&!((MediaSession)get(playback,"session")).isActive());
+        result.putString("systemMedia","home tap, token, title, artist, album, art swap, duration, flags, actions, panelTap="+tapped+
+            ", pausedSeekMs="+position+", POST_NOTIFICATIONS="+a.checkSelfPermission("android.permission.POST_NOTIFICATIONS"));
+        result.putString("systemControls","screen off next, headset pause/play, keyguard="+locked+
+            ", notification previous/next, controller previous/stop, stale play/pause idempotent");
+    }
+
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
@@ -229,6 +366,11 @@ public final class PlaybackProbe extends Instrumentation {
             Activity activity = startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                   .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             await("service bound", () -> (playback = get(activity,"media")) != null);
+            if(system){
+                systemMedia(activity,result);
+                result.putString("probe","FLOW_PROBE_PASS");
+                finish(Activity.RESULT_OK,result);return;
+            }
             android.content.SharedPreferences expected=getTargetContext().getSharedPreferences("probe-expected",0);
             if (restart) {
                 int b=expected.getInt("b",-1), c=expected.getInt("c",-1);
