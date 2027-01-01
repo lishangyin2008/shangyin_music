@@ -127,7 +127,7 @@ if [[ $# == 0 && ( "${GITHUB_REF_NAME:-}" == "feat/android-017-motion" || "${GIT
     fi
     adb install out/android/Flow.apk
     bash tools/probe-playback.sh
-    if [[ "$preview_package" == studio.flow.music.preview0181 ]]; then
+    if [[ "$preview_package" == studio.flow.music.preview0182 ]]; then
         bash tools/probe-playback.sh --dock28
         bash tools/probe-playback.sh --seek28
         bash tools/probe-playback.sh --recordings28

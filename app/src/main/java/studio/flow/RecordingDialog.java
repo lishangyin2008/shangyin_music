@@ -50,6 +50,28 @@ final class RecordingDialog {
         visible.clear();folder=null;axes=null;close=null;play=null;dialog=null;index=null;details=null;rows=null;list=null;query=null;summary=null;
         Arrays.fill(tabs,null);
     }
+    private void privacy(){
+        Playback playback=host.media;
+        if(playback==null)return;
+        TrackJournal journal=playback.journal;
+        boolean enabled=journal.enabled;
+        details=new AlertDialog.Builder(host,android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("逐曲听歌记录 · "+(enabled?"已开启":"已关闭"))
+            .setMessage("仅在本机按天记录有效时长、收听、结束、早跳和循环，供「今天听点啥」使用。只使用近 365 天，不上传。\n\n听满 30 秒或短曲一半计一次。暂停、缓冲和拖动不计时。关闭后停止记录和使用，保留已有数据。清除不影响原播放历史、收藏与歌单。"+
+                (journal.failed?"\n部分记录写入失败，请检查本机存储。":""))
+            .setNegativeButton("返回",null)
+            .setNeutralButton("清除记录",(d,i)->{
+                journal.clear(ok->{
+                    if(host.media!=playback||host.isDestroyed())return;
+                    playback.anchorListen();
+                    host.notice(ok?"已清除逐曲记录":"清除未完成，请重试");
+                });
+            })
+            .setPositiveButton(enabled?"关闭记录":"开启记录",(d,i)->{
+                journal.enable(!enabled);playback.anchorListen();
+            }).create();
+        host.styleGlassDialog(details);
+    }
     void open(){
         dismiss();
         axis=mode=0;
@@ -63,6 +85,10 @@ final class RecordingDialog {
         TextView title=text("智能音乐库",22,Theme.TEXT_PRIMARY);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title,new LinearLayout.LayoutParams(0,dp(52),1));
+        TextView privacy=text("听歌记录",14,Theme.TEXT_SECONDARY);
+        privacy.setGravity(Gravity.CENTER);privacy.setMinWidth(dp(80));
+        privacy.setOnClickListener(v->privacy());
+        header.addView(privacy);
         close=text("返回",15,Theme.TEXT_PRIMARY);
         close.setMinWidth(dp(52));close.setGravity(Gravity.CENTER);
         close.setOnClickListener(v->{if(!up())window.dismiss();});header.addView(close);

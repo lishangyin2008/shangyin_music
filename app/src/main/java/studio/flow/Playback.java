@@ -47,6 +47,24 @@ public final class Playback extends Service {
     AudioDownloads downloads;
     UsbOutput usb;
     PlayLog log;
+    TrackJournal journal;
+    private boolean seeking;
+    private int decodedPosition(){
+        try{return player==null||!ready?-1:player.getCurrentPosition();}
+        catch(RuntimeException unavailable){return -1;}
+    }
+    void anchorListen(){
+        if(!journal.active()||!playing||buffering||seeking||!ready||player==null)return;
+        int length=-1;
+        try{length=player.getDuration();}catch(RuntimeException ignored){}
+        journal.meter.start(lib.now().uid,decodedPosition(),length,SystemClock.elapsedRealtime());
+    }
+    private void listen(boolean suspend){
+        if(journal.active())journal.meter.sample(decodedPosition(),SystemClock.elapsedRealtime(),suspend);
+    }
+    private void depart(boolean manual){
+        listen(true);journal.meter.leave(manual);
+    }
     volatile long tempBytes;
     Library lib;
     Runnable changed;
@@ -155,7 +173,7 @@ public final class Playback extends Service {
         if(Build.VERSION.SDK_INT>=33)registerReceiver(unplug,filter,RECEIVER_NOT_EXPORTED);
         else registerReceiver(unplug,filter);
         Prefs.get(this);
-        CoverLoader.init(this,coverNotify);usb=new UsbOutput(this);log=new PlayLog(this);
+        CoverLoader.init(this,coverNotify);usb=new UsbOutput(this);log=new PlayLog(this);journal=new TrackJournal(this);
         downloads=new AudioDownloads(this);
         maintenance.execute(()->{
             StreamCache.scan(this);tempBytes=cacheSizeBytes();
@@ -183,7 +201,7 @@ public final class Playback extends Service {
         CatalogDb.get(this).save(lib,structure);
     }
     private final Runnable heartbeat=new Runnable(){
-        public void run(){if(playing){if(!switching)handoff.preload();handoff.sampleTraffic();lastPosition=pos();log.sample(lastPosition,false);checkpoint(false);refresh();main.postDelayed(this,5000);}}
+        public void run(){if(playing){if(!switching)handoff.preload();handoff.sampleTraffic();lastPosition=pos();log.sample(lastPosition,false);listen(false);checkpoint(false);refresh();main.postDelayed(this,5000);}}
     };
     boolean isPlaying(){return playing||requested;}
     int duration(){
@@ -203,13 +221,15 @@ public final class Playback extends Service {
         if (handoff.togetherPending()) handoff.cancel();
         if(ready&&!switching)handoff.cancel();
         if(playing)log.sample(pos(),true);
+        listen(true);
         pendingSeek=Math.min(Math.max(ms,0),duration());
-        if(ready&&player!=null)try{seekUntil=SystemClock.uptimeMillis()+350;player.seekTo(pendingSeek,MediaPlayer.SEEK_CLOSEST);}catch(IllegalStateException ignored){}
+        if(ready&&player!=null)try{seeking=true;seekUntil=SystemClock.uptimeMillis()+350;player.seekTo(pendingSeek,MediaPlayer.SEEK_CLOSEST);}catch(IllegalStateException ignored){seeking=false;anchorListen();}
         lastPosition=pendingSeek;lib.resumeMs=pendingSeek;CatalogDb.get(this).save(lib,false);
         if(session.isActive())publish();else refresh();
     }
     void next(int by){
         if (lib.queue.isEmpty()) return;
+        depart(true);
         if(by==1&&handoff.takeNext())return;
         failed=0;
         startTrack(lib.adjacent(by),0);
@@ -230,13 +250,16 @@ public final class Playback extends Service {
         if(!hasFocus)Toast.makeText(this,"音频被占用，请稍后再试",Toast.LENGTH_SHORT).show();
         return hasFocus;
     }
-    void play(int id){lib.shuffle.cancelMove();play(id,0);}
+    void play(int id){
+        if(id>=0&&id<lib.songs.size()&&lib.songs.get(id).playable())depart(true);
+        lib.shuffle.cancelMove();play(id,0);
+    }
     void play(int id,int startPos){
         failed=0;startTrack(id,startPos);
     }
     void startTrack(int id,int startPos){
         if(id<0||id>=lib.songs.size()||!lib.songs.get(id).playable())return;
-        beginRequest();handoff.cancel();releasePlayer();lastPosition=Math.max(0,startPos);requested=true;interrupted=false;
+        depart(false);beginRequest();handoff.cancel();releasePlayer();lastPosition=Math.max(0,startPos);requested=true;interrupted=false;
         pendingSeek=Math.max(0,startPos);lib.current=id;lib.activeFile=0;
         if(!lib.queue.contains(id)){lib.queue.add(id);lib.queueVersion++;if(lib.mode==2)lib.shuffle.queueChanged(lib);}
         trackMetadata(id);
@@ -326,7 +349,8 @@ public final class Playback extends Service {
         if (wasTogether && !together && !toggled)
             Toast.makeText(this, "当前音源不支持一起听，已恢复原声", Toast.LENGTH_SHORT).show();
         usb.reset();
-        if(old!=null){if(playing)log.sample(pos(),true);old.setOnCompletionListener(null);handoff.releaseActive(old);}
+        seeking=false;
+        if(old!=null){listen(true);if(playing)log.sample(pos(),true);old.setOnCompletionListener(null);handoff.releaseActive(old);}
         player=mp;seekUntil=0;ready=true;playing=false;requested=run;failed=0;
         usb.observe(mp);usingCache=c.index==-100;
         online=c.provider!=0;lib.activeFile=Math.max(0,c.index);
@@ -344,6 +368,7 @@ public final class Playback extends Service {
             if(player!=m||requestId!=id||!playing)return false;
             if(what==MediaPlayer.MEDIA_INFO_BUFFERING_START||what==MediaPlayer.MEDIA_INFO_BUFFERING_END){
                 buffering=what==MediaPlayer.MEDIA_INFO_BUFFERING_START;
+                if(buffering)listen(true);else anchorListen();
                 metrics.buffering(id,buffering);
                 if(buffering&&!switching)handoff.cancel();
                 if(!buffering&&playing&&!switching)handoff.preload();
@@ -354,6 +379,7 @@ public final class Playback extends Service {
         });
         mp.setOnErrorListener((m,a,b)->{
             if(player==m){
+                journal.meter.sample(-1,SystemClock.elapsedRealtime(),true);
                 observeEnd(m, true);
                 Diagnostics.Reason reason;
                 switch (b) {
@@ -375,10 +401,11 @@ public final class Playback extends Service {
             }
             return true;
         });
-        mp.setOnSeekCompleteListener(m->{if(m==player){seekUntil=0;if(playing){log.start(pos());if(!switching)handoff.preload();}refresh();}});
+        mp.setOnSeekCompleteListener(m->{if(m==player){seekUntil=0;seeking=false;anchorListen();if(playing){log.start(pos());if(!switching)handoff.preload();}refresh();}});
         mp.setOnCompletionListener(m->{
             if(m!=player||!playing)return;
             observeEnd(m, false);
+            if(journal.active())journal.meter.end(decodedPosition(),SystemClock.elapsedRealtime(),lib.mode==1);
             log.sample(duration(),true);
             if(lib.mode==1){seekInternal(0);if(playing)startReady();return;}
             next(1);
@@ -546,7 +573,7 @@ public final class Playback extends Service {
                 Toast.makeText(this,"提示：当前媒体音量为 0，请按音量 + 键调大",Toast.LENGTH_SHORT).show();
             }
         }catch(RuntimeException e){metrics.fail(requestId,PlaybackMetrics.Failure.START);pause();return;}
-        playing=true;requested=false;lastPosition=pos();log.start(lastPosition);usb.apply(player);
+        playing=true;requested=false;lastPosition=pos();log.start(lastPosition);anchorListen();usb.apply(player);
         main.removeCallbacks(lookAhead);main.postDelayed(lookAhead,1800);
         if(lib.mode==2)lib.shuffle.started(lib);
         if(lib.history.isEmpty()||lib.history.get(0)!=lib.current)lib.remember(lib.current);
@@ -558,6 +585,7 @@ public final class Playback extends Service {
         stopWarm();buffering=false;metrics.buffering(requestId,false);
         requested=false;interrupted=false;
         if(playing&&ready&&player!=null)try{player.pause();}catch(Exception ignored){}
+        listen(true);journal.flush();
         log.sample(pos(),true);playing=false;usb.reset();main.removeCallbacks(heartbeat);checkpoint(false);
         handoff.cancel();
         if(focusRegistered&&abandon){manager.abandonAudioFocusRequest(focus);hasFocus=focusRegistered=false;duck=1;}
@@ -566,6 +594,7 @@ public final class Playback extends Service {
     }
     void pause(){pauseInternal(true);}
     private void releasePlayer(){
+        listen(true);seeking=false;
         log.sample(pos(),true);usb.reset();usingCache=false;
         main.removeCallbacks(heartbeat);seekUntil=0;
         ready=false;playing=false;buffering=false;
@@ -575,7 +604,7 @@ public final class Playback extends Service {
     private void finishPlayback(){
         handoff.sampleTraffic();metrics.end(requestId);
         playToken++;stopLyric();
-        handoff.cancel();pause();releasePlayer();pendingSeek=0;checkpoint(false);session.setActive(false);
+        handoff.cancel();pause();releasePlayer();journal.meter.reset();pendingSeek=0;checkpoint(false);session.setActive(false);
         getSystemService(NotificationManager.class).cancel(NOTE);stopSelf();
         if(changed!=null)changed.run();
     }
@@ -618,7 +647,7 @@ public final class Playback extends Service {
         dead=true;stopLyric();stopWarm();changed=null;CoverLoader.detach(coverNotify);downloads.close();lyricWork.shutdownNow();maintenance.shutdownNow();
         try{unregisterReceiver(unplug);}catch(IllegalArgumentException ignored){}
         if(focusRegistered)manager.abandonAudioFocusRequest(focus);
-        ++playToken;checkpoint(false);handoff.cancel();releasePlayer();handoff.close();main.removeCallbacksAndMessages(null);session.release();getSystemService(NotificationManager.class).cancel(NOTE);
+        ++playToken;checkpoint(false);handoff.cancel();releasePlayer();journal.close();handoff.close();main.removeCallbacksAndMessages(null);session.release();getSystemService(NotificationManager.class).cancel(NOTE);
         super.onDestroy();
     }
 }

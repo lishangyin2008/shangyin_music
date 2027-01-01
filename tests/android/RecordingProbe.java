@@ -104,7 +104,7 @@ public final class RecordingProbe extends Instrumentation {
                     String.class,String.class,int.class,int.class,int.class);
                 file.setAccessible(true);
                 ((List<Object>)get(s,"files")).add(file.newInstance(
-                    "content://studio.flow.music.preview0181.probe.tones/signal","audio/wav",44100,16,0));
+                    "content://studio.flow.music.preview0182.probe.tones/signal","audio/wav",44100,16,0));
             }
             if(i<4)field(s,"isrc").set(s,"CNZ992600001");
             if(i==0){field(s,"liked").set(s,true);field(s,"neteaseId").setLong(s,178);}
@@ -134,7 +134,30 @@ public final class RecordingProbe extends Instrumentation {
             throw new AssertionError("playlist missing");
         });
     }
+    private void privacy(String label)throws Exception{
+        press("privacy",()->find(((Dialog)get(screen,"dialog")).getWindow().getDecorView(),"听歌记录"));
+        action(label);
+        waitFor("privacy closed",()->!((Dialog)get(screen,"details")).isShowing());
+    }
+    private long recorded()throws Exception{
+        File f=getTargetContext().getDatabasePath("track-days.db");
+        if(!f.exists())return 0;
+        try(android.database.sqlite.SQLiteDatabase db=android.database.sqlite.SQLiteDatabase.openDatabase(
+                f.getPath(),null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY);
+            android.database.Cursor c=db.rawQuery("SELECT k,ms,p,e,s,r FROM listens",null)){
+            long ms=0;
+            while(c.moveToNext()){
+                if(c.getString(0).contains("synthetic")||c.getString(0).length()!=44)
+                    throw new AssertionError("raw key");
+                ms+=c.getLong(1);
+            }
+            return ms;
+        }
+    }
     private void virtual(Bundle out)throws Exception{
+        Object journal=ui(()->get(get(a,"media"),"journal"));
+        if(!(boolean)ui(()->get(journal,"enabled"))||recorded()!=0)throw new AssertionError("opt in/legacy history");
+
         query("");tab(3);
         for(int i=0;i<4;i++){
             final int n=i;
@@ -167,6 +190,7 @@ public final class RecordingProbe extends Instrumentation {
         // replaces this instrumentation APK and its test-only content provider.
         android.media.session.MediaController.TransportControls controls=ui(()->
             ((android.media.session.MediaSession)get(get(a,"media"),"session")).getController().getTransportControls());
+        SystemClock.sleep(1300);
         controls.pause();
         waitFor("virtual playback paused",()->{
             Object media=get(a,"media");
@@ -174,6 +198,22 @@ public final class RecordingProbe extends Instrumentation {
             return !(boolean)get(media,"playing")&&!(boolean)get(media,"requested")&&
                 (active==null||!active.isPlaying());
         });
+        for(int i=0;i<80&&!getTargetContext().getDatabasePath("track-days.db").exists();i++)SystemClock.sleep(100);
+        SystemClock.sleep(750);
+        long first=recorded();
+        if(first<900)throw new AssertionError("no real listening "+first);
+        controls.seekTo(18000);
+        SystemClock.sleep(750);
+        if(recorded()!=first)throw new AssertionError("paused seek counted");
+        controls.play();
+        waitFor("resume after seek",()->(boolean)get(get(a,"media"),"playing"));
+        SystemClock.sleep(1500);
+        controls.pause();
+        waitFor("pause after seek",()->!(boolean)get(get(a,"media"),"playing"));
+        SystemClock.sleep(750);
+        long second=recorded();
+        if(second-first<650||second-first>=10000)throw new AssertionError("seek jump "+first+"/"+second);
+        out.putString("journal","opt-in restored, before/after paused seek "+first+"/"+second+" ms, digest keys only");
         original();
         out.putString("virtual","4 axes, unknown genre, Chinese filter, original membership, generated tone playback and media-session pause");
     }
@@ -181,7 +221,7 @@ public final class RecordingProbe extends Instrumentation {
         Bundle out=new Bundle();
         try{
             String pkg=getTargetContext().getPackageName();
-            if(!"studio.flow.music.preview0181".equals(pkg))throw new AssertionError("preview only");
+            if(!"studio.flow.music.preview0182".equals(pkg))throw new AssertionError("preview only");
             a=startActivitySync(new Intent().setClassName(pkg,"studio.flow.Main")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
             waitFor("ready",()->(lib=get(a,"lib"))!=null&&get(a,"canvas")!=null);
@@ -199,6 +239,10 @@ public final class RecordingProbe extends Instrumentation {
                 press("duplicate",()->list().getChildAt(0));
                 waitFor("detail",()->get(screen,"details")!=null);
                 shot("sources");action("分开此来源");tab(2);count(1);original();
+                if(recorded()!=0)throw new AssertionError("unexpected old data");
+                privacy("开启记录");
+                waitFor("opt in",()->(boolean)get(get(get(a,"media"),"journal"),"enabled"));
+                SystemClock.sleep(500);
                 out.putString("recordings","1504 new sources, empty search, Chinese, Live separate, split, playlist unchanged");
             }else{
                 original();
