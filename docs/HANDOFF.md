@@ -1,5 +1,14 @@
 # 商隐音乐 Android 开发交接
 
+## 2027-01-01 · 0.18 前两阶段验收通过 · 独立预览，未发布
+
+- 基于 main 30c410e（正式 0.17.0 / 38），开发分支 feat/android-018-recordings。入口「我的 → 工具箱 → 智能音乐库」。[第一阶段 d9094e7](https://github.com/lishangyin2008/shangyin_music/actions/runs/53064364073) 和 [第二阶段 2233aa4](https://github.com/lishangyin2008/shangyin_music/actions/runs/53068012735) 各三项通过。后者 build 164328626081、upgrade 164328625670、glass 164328625914。
+- 5004 来源模型测试。Android 9/15 模拟器各新增 1504 条合成来源，从界面验证中文与空搜索、现场版分开、按来源拆分及重启后恢复、收藏与原歌单保留。无变更写 0 条，改 1 条写 1 条。四维分类、未知曲风、中文筛选、虚拟歌单合成 WAV 本地播放和系统暂停通过。未加入外部请求，平台临时记录仍受原加载周期限制。
+- 一起听原门槛通过，先前偶发超限原因未定。Android 15 播放页三轮含提前返回，25 次采样未见全黑。软件模拟器 95 帧中位 216 ms、p95 550 ms，不代表手机帧率。待真机核实大库、动效和音频对齐。
+- 独立预览 studio.flow.music.preview0181 / 0.18.0-dev1 / 39 见下方 af3c52e 摘要。2233aa4 仅调整测试隔离，前后未签名预览 SHA-256 同为 `4314b0d2271fb06ffd1b56992d19b0784c655490d3a500498140ee1d6f8a8c71`。
+- 候选 studio.flow.music / 0.18.0 / 39。JDK 21、SDK 35、build-tools 35.0.0 在干净检出运行 `bash tools/rebuild-0160.sh --rc-0180`。工作树、git archive、另一 Runner 产物 Flow-0.18.0-unsigned.apk SHA-256 均为 `f78bb96e8d13a1a3e2a769f766236bfdbd936e7c28d84c3e202b40112893b15f`。签名升级仅验至 38，39 未签发。待明确发布授权后另验原证书、安装字节、38→39 保留数据与重启播放。
+- 第三阶段尚未启动。Library.remember 只保留去重的最近 100 首，PlayLog 只记按天总时长。后续先做可关闭和清除的本地逐曲记录，验证真实播放、跳过、循环、暂停恢复与后台切歌，再整合「今天听点啥」。无可靠记录时沿用现有收藏回退，不反推历史。
+
 ## 2027-01-01 · 0.18 第二阶段 · 测试隔离
 
 - [af3c52e 验收](https://github.com/lishangyin2008/shangyin_music/actions/runs/53065926247)：构建和 Android 9 通过。Android 15 两次均通过智能库、重启、四维虚拟歌单、合成 WAV 真实本地播放和界面回归，但随后一起听对齐误差 123 和 295 ms，超过 120 ms。尚不能认定原因。
