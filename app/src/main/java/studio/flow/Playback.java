@@ -613,7 +613,10 @@ public final class Playback extends Service {
     private void finishPlayback(){
         handoff.sampleTraffic();metrics.end(requestId);
         playToken++;stopLyric();
-        handoff.cancel();pause();releasePlayer();journal.meter.reset();pendingSeek=0;checkpoint(false);systemMedia.stopped();
+        // Stop is terminal. Do not race removal with a new detached pause notification.
+        handoff.cancel();systemMedia.stopped();
+        if(foreground){stopForeground(STOP_FOREGROUND_REMOVE);foreground=false;}
+        pause();releasePlayer();journal.meter.reset();pendingSeek=0;checkpoint(false);
         getSystemService(NotificationManager.class).cancel(NOTE);stopSelf();
         if(changed!=null)changed.run();
     }

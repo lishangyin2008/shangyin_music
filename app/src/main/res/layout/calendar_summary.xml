@@ -1,8 +1,8 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
     <LinearLayout android:layout_width="match_parent" android:layout_height="20dp" android:gravity="center_vertical">
-        <ImageView android:layout_width="24dp" android:layout_height="20dp" android:scaleType="centerCrop"
-            android:src="@drawable/flow" android:importantForAccessibility="no"/>
+        <ImageView android:layout_width="24dp" android:layout_height="20dp" android:scaleType="fitCenter"
+            android:src="@drawable/calendar_mark" android:importantForAccessibility="no"/>
         <TextView style="@style/CalendarText" android:id="@+id/month_caption" android:text="本月听歌"
             android:layout_marginStart="4dp" android:textSize="12dp"/>
     </LinearLayout>

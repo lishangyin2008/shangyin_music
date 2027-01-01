@@ -266,7 +266,8 @@ public final class PlaybackProbe extends Instrumentation {
         return art!=null&&art.getWidth()<=320&&art.getHeight()<=320;
     }
     private void capture(String suffix)throws Exception{
-        SystemClock.sleep(1200);
+        // Android 15 first inflates an uncoloured media card before applying album art.
+        SystemClock.sleep("playing".equals(suffix)?2800:1200);
         shell("screencap -p /data/local/tmp/system-"+suffix+".png");
     }
     private boolean tapSystemPause(){
@@ -362,7 +363,8 @@ public final class PlaybackProbe extends Instrumentation {
         keys.skipToPrevious();
         await("controller previous",()->matches(controller,0,true));
         keys.stop();
-        await("session stopped and notification removed",()->posted()==null&&!((MediaSession)get(playback,"session")).isActive());
+        await("session stopped",()->!((MediaSession)get(playback,"session")).isActive());
+        await("notification removed",()->posted()==null);
         result.putString("systemMedia","home tap, token, title, artist, album, art swap, duration, flags, actions, panelTap="+tapped+
             ", pausedSeekMs="+position+", POST_NOTIFICATIONS="+a.checkSelfPermission("android.permission.POST_NOTIFICATIONS"));
         result.putString("systemControls","screen off next, headset pause/play, keyguard="+locked+
