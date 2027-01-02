@@ -33,6 +33,11 @@ final class OverlayProbe {
                     ContentValues cv=new ContentValues();
                     cv.put("_display_name","Synthetic"+i+".wav");cv.put("mime_type","audio/wav");
                     if(android.os.Build.VERSION.SDK_INT>=29)cv.put("relative_path","Music/FlowProbe/");
+                    else {
+                        File dir=h.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC);
+                        if(dir==null)throw new IOException("Missing emulator media directory");
+                        cv.put(MediaStore.Audio.Media.DATA,new File(dir,"Original"+i+".wav").getAbsolutePath());
+                    }
                     Uri uri=h.getContentResolver().insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,cv);
                     try(OutputStream out=h.getContentResolver().openOutputStream(uri);
                         InputStream in=h.getAssets().open("probe"+i+".wav")){
