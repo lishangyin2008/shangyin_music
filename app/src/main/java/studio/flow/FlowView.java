@@ -202,6 +202,7 @@ final class FlowView extends View {
         if(activity.getRequestedOrientation()!=wanted)activity.setRequestedOrientation(wanted);
     }
     void syncTargets(){
+        if(activity.media!=null)ui.desktopMode=activity.media.desktop.state();
         sampleAt=0;
         int wanted=ui.player?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
         // Avoid a window reconfiguration on the first frame of a portrait transition.

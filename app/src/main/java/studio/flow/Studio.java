@@ -50,6 +50,7 @@ final class Studio {
     boolean playing, player, editing, accountActive;
     boolean neteaseBound, qqBound, extLoading, extTracksLoading, extRetry;
     boolean lyricsOpen, hapticsEnabled = true, autoSyncPlaylists = true;
+    int desktopMode;
     boolean downloadRunning, downloadPaused;
     int accentMode = Theme.ACCENT_COVER;
     int globalSourceOrder;
@@ -989,7 +990,7 @@ final class Studio {
         else if(shelf.isPanel(name))wanted=shelf.panelHeight(name);
         else if(collection.handles(name))wanted=h-top-44;
         else if (name.equals("sound")) wanted = 760;
-        else if (quality) wanted = 514;
+        else if (quality) wanted = h<720?514:582;
         else if (onlineAction) wanted = 456;
         else if (artist) wanted = h - top - 52;
         else if (pickPlaylist) wanted = Math.min(480, 178 + 86 * ((lib.playlists.size() + 2) / 2));
@@ -1087,7 +1088,7 @@ final class Studio {
             }
         } else if (quality) {
             upper=y-12;lower=h-foot-10;
-            sheetMax=Math.max(0,y+482-lower);g.save();g.clip(0,upper,w,Math.max(1,lower-upper),0);
+            sheetMax=Math.max(0,y+550-lower);g.save();g.clip(0,upper,w,Math.max(1,lower-upper),0);
             y-=Math.min(sheetMax,sheetScroll);
             int acc = accent();
             left(details.isEmpty() ? "选择音质后立即尝试，缺档逐级回退" : "当前  ·  " + QualityPlan.NAMES[actualTier] + "  ·  " + details,
@@ -1122,7 +1123,11 @@ final class Studio {
             quickTile(20, y, tw, 66, dlIcon, dlLabel, dlCol, "cacheCurrent");
             quickTile(20 + tw + gap, y, tw, 66, LIB, "加入歌单", Theme.TEXT_PRIMARY, "addCurrentPlaylist");
             quickTile(20 + (tw + gap) * 2, y, tw, 66, MUSIC, "导入歌词", Theme.TEXT_PRIMARY, "importLyrics");
-            y += 82;
+            y += 74;
+            quickTile(20,y,tw,58,MUSIC,desktopMode==0?"开启桌面歌词":"关闭桌面歌词",desktopMode==0?Theme.TEXT_PRIMARY:acc,"desktopToggle");
+            quickTile(20+tw+gap,y,tw,58,CHECK,desktopMode==2?"解锁歌词":"锁定歌词",desktopMode==0?Theme.TEXT_TERTIARY:Theme.TEXT_PRIMARY,"desktopLock");
+            quickTile(20+2*(tw+gap),y,tw,58,MORE,"歌词样式",Theme.TEXT_PRIMARY,"desktopLyrics");
+            y+=76;
             glass(20, y, w - 40, 100, 18, Theme.SURFACE_CARD, 0x0c141418, false);
             settingsRow(20, y, w - 40, "全局音源顺序", sourceOrderLabel(globalSourceOrder), "cycleSourceOrder", true, true);
             toggleRow(20, y + 50, w - 40, "跳过无法播放的歌曲", sound.skip, "audioSkip", false);

@@ -41,6 +41,14 @@ final class SystemMedia {
         int w=source.getWidth(),h=source.getHeight(),size=Math.max(w,h);
         cover=size<=320?source:Bitmap.createScaledBitmap(source,Math.max(1,w*320/size),Math.max(1,h*320/size),true);
     }
+    private int lastLyrics=-1;
+    private int lyricIcon(){
+        String name=new String[]{"lyric_off","lyric_on","lyric_lock"}[host.desktop.state()];
+        return host.getResources().getIdentifier(name,"drawable",host.getPackageName());
+    }
+    private String lyricLabel(){
+        return new String[]{"开启桌面歌词","关闭桌面歌词","解锁桌面歌词"}[host.desktop.state()];
+    }
     private Notification notification(){
         Notification.Builder b=new Notification.Builder(host,Playback.CHANNEL)
             .setCategory(Notification.CATEGORY_TRANSPORT).setOnlyAlertOnce(true).setShowWhen(false)
@@ -53,6 +61,8 @@ final class SystemMedia {
             .addAction(activeControl?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,
                 activeControl?"暂停":"播放",command(activeControl?"pause":"play"))
             .addAction(android.R.drawable.ic_media_next,"下一首",command("next"));
+        int lyric=lyricIcon();
+        if(lyric!=0)b.addAction(lyric,lyricLabel(),command(DesktopLyrics.ACTION));
         if(Build.VERSION.SDK_INT>=31)b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         return b.build();
     }
@@ -67,7 +77,10 @@ final class SystemMedia {
         int state=p.waiting?PlaybackState.STATE_BUFFERING:
             p.advancing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED;
         anchor=p.position;anchoredAt=now;
-        session.setPlaybackState(new PlaybackState.Builder().setActions(actions)
+        PlaybackState.Builder transport=new PlaybackState.Builder().setActions(actions);
+        int lyric=lyricIcon();
+        if(lyric!=0)transport.addCustomAction(DesktopLyrics.ACTION,lyricLabel(),lyric);
+        session.setPlaybackState(transport
             .setState(state,anchor,p.advancing?1f:0f,now).build());
     }
     // Reuse the service heartbeat. No timer, metadata resend or notification churn.
@@ -97,7 +110,9 @@ final class SystemMedia {
         }
         timeline(p,SystemClock.elapsedRealtime());
         boolean showPause=p.advancing||p.waiting;
-        boolean update=changed||showPause!=activeControl;
+        int mode=host.desktop.state();
+        boolean update=changed||showPause!=activeControl||mode!=lastLyrics;
+        lastLyrics=mode;
         activeControl=showPause;
         if(promote)host.startForeground(Playback.NOTE,notification());
         else if(update)host.getSystemService(NotificationManager.class).notify(Playback.NOTE,notification());

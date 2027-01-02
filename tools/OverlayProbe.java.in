@@ -14,6 +14,16 @@ final class OverlayProbe {
         if(!ok)throw new AssertionError(label);
         Log.i("FlowProbe","PASS "+label);
     }
+    static void card(Playback p,int mode,Runnable next){
+        android.media.session.MediaController c=p.session.getController();
+        android.media.session.PlaybackState.CustomAction a=c.getPlaybackState().getCustomActions().get(0);
+        check(a.getAction().equals(DesktopLyrics.ACTION)&&a.getIcon()!=0,"action-"+mode);
+        c.getTransportControls().sendCustomAction(a,null);
+        p.main.postDelayed(()->{
+            check(p.desktop.state()==mode&&c.getPlaybackState().getCustomActions().get(0).getIcon()!=a.getIcon(),"card-"+mode);
+            next.run();
+        },600);
+    }
     static void run(Main h){
         Playback p=h.media;
         Prefs.get(h).globalSourceOrder=3;
@@ -49,7 +59,7 @@ final class OverlayProbe {
             check(p.ready&&p.playing&&p.lib.current==list.songIds.get(1),"second-track");
             p.pause();p.seek(1000);
             DesktopLyrics d=p.desktop;
-            d.prefs.edit().putBoolean("enabled",true).apply();
+            card(p,1,()->{
             p.guide=false;p.activeLyrics=Lyrics.parse("[00:00.00]朝露落窗\n[00:02.00]云向北方\n[00:08.00]追着月光");
             d.inside(false);
             check(d.panel!=null&&"朝露落窗".contentEquals(d.caption.getContentDescription()),"pause");
@@ -62,7 +72,16 @@ final class OverlayProbe {
             check(d.prefs.contains("y"),"drag");
             d.controls.getChildAt(1).performClick();
             check((((WindowManager.LayoutParams)d.panel.getLayoutParams()).flags&WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)!=0,"locked");
-            d.prefs.edit().putBoolean("locked",false).apply();
+            card(p,1,()->{
+            check(d.panel!=null,"unlock-only");
+            card(p,0,()->{
+            check(d.panel==null,"card-close");
+            h.act("desktopToggle");h.act("desktopLock");
+            check(d.state()==2&&h.ui.desktopMode==2,"menu-lock");
+            h.act("desktopLock");
+            check(d.state()==1&&h.ui.desktopMode==1,"menu-unlock");
+            h.act("desktopToggle");check(d.state()==0,"menu-off");
+            h.act("desktopToggle");
             d.controls.getChildAt(2).performClick();check(d.panel==null,"close");
             d.prefs.edit().putBoolean("enabled",true).apply();
             p.activeLyrics=Lyrics.EMPTY;p.refresh();check(d.panel==null,"empty");
@@ -82,6 +101,9 @@ final class OverlayProbe {
                     check(d.panel==null,"exit");
                 },7000);
             },22000);
+            });
+            });
+            });
             },4000);
         },4500);
     }

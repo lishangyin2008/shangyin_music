@@ -73,7 +73,7 @@ public final class Playback extends Service {
     volatile Lyrics.Sheet activeLyrics=Lyrics.EMPTY;
     volatile long activeLyricsSongId=-1;
     private volatile int playToken;
-    private MediaSession session;
+    MediaSession session;
     MediaPlayer player;
     final PlaybackMetrics metrics=new PlaybackMetrics();
     long requestId;
@@ -123,6 +123,7 @@ public final class Playback extends Service {
     @Override public int onStartCommand(Intent i,int flags,int startId){
         if(i!=null&&i.getAction()!=null){
             switch(i.getAction()){
+                case DesktopLyrics.ACTION:if(session.isActive())desktop.toggle(true);break;
                 case "play":if(!isPlaying())resume();break;
                 case "pause":if(isPlaying()||interrupted)pause();break;
                 case "dismiss":if(!isPlaying())finishPlayback();break;
@@ -162,6 +163,9 @@ public final class Playback extends Service {
             },main).build();
         session=new MediaSession(this,"ShangyinMusic");
         session.setCallback(new MediaSession.Callback(){
+            @Override public void onCustomAction(String action,android.os.Bundle extras){
+                if(DesktopLyrics.ACTION.equals(action)&&session.isActive())desktop.toggle(true);
+            }
             @Override public void onPlay(){if(!isPlaying())resume();}
             @Override public void onPause(){pause();}
             @Override public void onSkipToNext(){next(1);}
@@ -199,6 +203,10 @@ public final class Playback extends Service {
     void fetchArt(int id){if(id>=0&&id<lib.songs.size())CoverLoader.requestSongCover(lib.songs.get(id));}
     void tip(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
     boolean offline(){return Prefs.get(this).globalSourceOrder==3;}
+    void lyricStateChanged(){
+        if(dead)return;
+        if(session.isActive())publish();else refresh();
+    }
     void refresh(){if(desktop!=null)desktop.sync();if(changed!=null)changed.run();}
     void store(){checkpoint(true);}
     private void checkpoint(boolean structure){
@@ -612,7 +620,7 @@ public final class Playback extends Service {
         online=false;rack.detach();
     }
     private void finishPlayback(){
-        handoff.sampleTraffic();metrics.end(requestId);
+        desktop.needsPermission=false;handoff.sampleTraffic();metrics.end(requestId);
         playToken++;stopLyric();
         // Stop is terminal. Do not race removal with a new detached pause notification.
         handoff.cancel();systemMedia.stopped();

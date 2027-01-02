@@ -32,9 +32,10 @@ final class DesktopLyrics implements SharedPreferences.OnSharedPreferenceChangeL
         params.gravity=Gravity.TOP|Gravity.LEFT;
         permission=(op,pkg)->p.main.post(()->{
             if(closed)return;
-            if(!Settings.canDrawOverlays(p))prefs.edit().putBoolean("enabled",false).apply();
+            if(!Settings.canDrawOverlays(p))prefs.edit().putBoolean("enabled",false).putBoolean("locked",false).apply();
             sync();
         });
+        if(!Settings.canDrawOverlays(p))prefs.edit().putBoolean("enabled",false).putBoolean("locked",false).apply();
         prefs.registerOnSharedPreferenceChangeListener(this);
         watch();
     }
@@ -56,6 +57,31 @@ final class DesktopLyrics implements SharedPreferences.OnSharedPreferenceChangeL
     public void onSharedPreferenceChanged(SharedPreferences p,String k){
         if("x".equals(k)||"y".equals(k))return;
         watch();hide();sync();
+        if(k==null||"enabled".equals(k)||"locked".equals(k)){
+            needsPermission=false;
+            host.lyricStateChanged();
+        }
+    }
+    static final String ACTION="studio.flow.action.DESKTOP_LYRICS";
+    boolean needsPermission;
+    int state(){
+        return !prefs.getBoolean("enabled",false)?0:
+            prefs.getBoolean("locked",false)?2:1;
+    }
+    void toggle(boolean fromCard){
+        int before=state();
+        if(before==0&&!Settings.canDrawOverlays(host)){
+            needsPermission=true;
+            host.tip("请点播放卡片打开商隐音乐，允许显示在其他应用上层");
+            host.refresh();
+            return;
+        }
+        needsPermission=false;
+        boolean enable=before==0||(fromCard&&before==2);
+        prefs.edit().putBoolean("enabled",enable).putBoolean("locked",false).apply();
+    }
+    void lock(){
+        if(state()!=0)prefs.edit().putBoolean("locked",state()!=2).apply();
     }
     void inside(boolean visible){inside=visible;sync();}
     void close(){closed=true;prefs.unregisterOnSharedPreferenceChangeListener(this);watch();hide();}
@@ -105,7 +131,7 @@ final class DesktopLyrics implements SharedPreferences.OnSharedPreferenceChangeL
             button.setTextColor(Color.WHITE);button.setBackgroundColor(0x990e151f);
             controls.addView(button,new LinearLayout.LayoutParams(0,-1,1));
             if(label.equals("锁定"))button.setOnClickListener(v->{
-                Toast.makeText(host,"已锁定，可在桌面歌词设置中解锁",Toast.LENGTH_SHORT).show();
+                Toast.makeText(host,"已锁定，点媒体卡片的「词」或播放菜单解锁",Toast.LENGTH_SHORT).show();
                 prefs.edit().putBoolean("locked",true).apply();
             });
             if(label.equals("关闭"))button.setOnClickListener(v->prefs.edit().putBoolean("enabled",false).apply());

@@ -12,7 +12,9 @@ final class DesktopSettings {
     private final SharedPreferences sp;
     private final LinearLayout body;
     private final DesktopLyrics.Caption preview;
-    private Switch enabled;
+    private Switch enabled,locked;
+    private boolean updating;
+    void request(){enabled.setChecked(true);}
     private boolean waiting;
     DesktopSettings(Main h){
         host=h;sp=h.getSharedPreferences("desktopLyrics",0);
@@ -26,13 +28,20 @@ final class DesktopSettings {
         populate();
         AlertDialog dialog=new AlertDialog.Builder(h).setTitle("桌面歌词").setView(frame)
             .setNegativeButton("恢复默认",null).setPositiveButton("完成",null).create();
-        dialog.setOnDismissListener(d->h.desktopSettings=null);
+        sp.registerOnSharedPreferenceChangeListener(listener);
+        dialog.setOnDismissListener(d->{sp.unregisterOnSharedPreferenceChangeListener(listener);h.desktopSettings=null;});
         h.styleGlassDialog(dialog);
         dialog.getButton(-2).setOnClickListener(v->{
             boolean on=sp.getBoolean("enabled",false);
             sp.edit().clear().putBoolean("enabled",on).apply();populate();redraw();
         });
     }
+    private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->{
+        updating=true;
+        boolean on=p.getBoolean("enabled",false);
+        enabled.setChecked(on);locked.setEnabled(on);locked.setChecked(on&&p.getBoolean("locked",false));
+        updating=false;
+    };
     void resume(){
         if(!waiting)return;
         waiting=false;
@@ -50,12 +59,13 @@ final class DesktopSettings {
         colors("主色","color",Color.WHITE);colors("渐变末色","end",0xff99cafa);
         toggle("细描边","stroke",false);toggle("文字阴影","shadow",true);
         slider("背景不透明度 %","background",0,100,4,1);
-        toggle("锁定位置并穿透触摸","locked",false);
+        locked=toggle("锁定位置并穿透触摸","locked",false);locked.setEnabled(enabled.isChecked());
     }
     private Switch toggle(String title,String key,boolean initial){
         Switch s=new Switch(host);s.setText(title);s.setMinHeight((int)(48*host.getResources().getDisplayMetrics().density));
         s.setChecked(sp.getBoolean(key,initial));body.addView(s,-1,-2);
         s.setOnCheckedChangeListener((v,on)->{
+            if(updating)return;
             if(on&&key.equals("enabled")&&!Settings.canDrawOverlays(host)){
                 v.setChecked(false);
                 new AlertDialog.Builder(host).setTitle("允许显示在其他应用上层")
@@ -68,7 +78,9 @@ final class DesktopSettings {
                     }).show();
                 return;
             }
-            sp.edit().putBoolean(key,on).apply();redraw();
+            SharedPreferences.Editor edit=sp.edit().putBoolean(key,on);
+            if(key.equals("enabled"))edit.putBoolean("locked",false);
+            edit.apply();redraw();
         });return s;
     }
     private void slider(String name,String key,int min,int max,int initial,int step){

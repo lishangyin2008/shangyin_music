@@ -86,9 +86,9 @@ public final class Main extends Activity {
                 if(ui.sound.reduceMotion)intro.finish();
                 else intro.invalidate();
             }
-            media.changed=()->{if(ui.tab==2&&ui.filter==4&&lastCacheRevision!=StreamCache.revision)rebuildOffline();main.removeCallbacks(tick);tick.run();};
+            media.changed=()->{if(media.desktop.needsPermission)main.post(Main.this::requestLyrics);if(ui.tab==2&&ui.filter==4&&lastCacheRevision!=StreamCache.revision)rebuildOffline();main.removeCallbacks(tick);tick.run();};
             canvas.requestApplyInsets();
-            main.removeCallbacks(downloadTick);downloadTick.run();
+            requestLyrics();main.removeCallbacks(downloadTick);downloadTick.run();
             if(!State.lastLoadMessage.isEmpty()){
                 String msg=State.lastLoadMessage;State.lastLoadMessage="";
                 notice(msg);
@@ -359,7 +359,14 @@ public final class Main extends Activity {
         out.putString("pendingQuality",pendingQuality.apiLevel);
         out.putString("pendingFormat",pendingFormat.key);
     }
-    @Override protected void onResume(){super.onResume();resumed=true;if(media!=null)media.desktop.inside(true);if(desktopSettings!=null)desktopSettings.resume();syncAccountFlag();if(canvas!=null)canvas.freeze(false);tick.run();main.removeCallbacks(downloadTick);downloadTick.run();}
+    private void requestLyrics(){
+        if(media==null||!resumed||!media.desktop.needsPermission)return;
+        media.desktop.needsPermission=false;
+        if(android.provider.Settings.canDrawOverlays(this)){if(media.desktop.state()==0)media.desktop.toggle(false);return;}
+        if(desktopSettings==null)desktopSettings=new DesktopSettings(this);
+        desktopSettings.request();
+    }
+    @Override protected void onResume(){super.onResume();resumed=true;requestLyrics();if(media!=null)media.desktop.inside(true);if(desktopSettings!=null)desktopSettings.resume();syncAccountFlag();if(canvas!=null)canvas.freeze(false);tick.run();main.removeCallbacks(downloadTick);downloadTick.run();}
     @Override protected void onStop(){if(media!=null)media.desktop.inside(false);super.onStop();}
     @Override protected void onPause(){resumed=false;if(intro!=null){intro.finish();intro=null;}if(canvas!=null)canvas.freeze(true);main.removeCallbacks(tick);main.removeCallbacks(downloadTick);super.onPause();}
     @Override protected void onDestroy(){
@@ -735,6 +742,10 @@ public final class Main extends Activity {
         int value = route.index;
         SharedPreferences sp=media.rack.sp;
         switch(key){
+            case "desktopToggle":media.desktop.toggle(false);requestLyrics();break;
+            case "desktopLock":
+                if(media.desktop.state()==0)notice("请先开启桌面歌词");else media.desktop.lock();
+                break;
             case "desktopLyrics":desktopSettings=new DesktopSettings(this);break;
             case "playOptions":syncPrefsToUi();showSheet("playOptions");break;
             case "rotateFeed":

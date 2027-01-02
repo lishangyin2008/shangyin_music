@@ -39,7 +39,7 @@ start, end = "<!-- flow-apk:start -->", "<!-- flow-apk:end -->"
 text = read("README.md").decode().replace("\r\n", "\n")
 before, _, rest = text.partition(start)
 old, _, after = rest.partition(end)
-if text.count(start) != 1 or text.count(end) != 1 or end not in rest or len(before.splitlines()) > 3:
+if text.count(start) != 1 or text.count(end) != 1 or end not in rest or len(before.splitlines()) > 6:
     raise SystemExit("请在 README 标题下保留一组 flow-apk 标记")
 
 apk = Path("downloads") / ("Flow-" + version + ".apk")
