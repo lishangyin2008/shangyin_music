@@ -100,7 +100,7 @@ final class CollectionView {
     }
     void draw(Studio u,String name,float y,float foot){
         update(u);
-        float height=name.equals("calendar")?523:name.equals("records")?(u.sleeves.isEmpty()?400:side(u)+Spring.lerp(u.sleeves.size()>1?253f:184f,224f,pull())+extra()):615;
+        float height=name.equals("calendar")?523:name.equals("records")?(u.sleeves.isEmpty()?400:side(u)+Spring.lerp(u.sleeves.size()>1?253f:184f,224f,pull())+extra()):673;
         u.upper=y-8;u.lower=u.h-foot-12;
         u.sheetMax=Math.max(0,y+height-u.lower);
         u.g.save();u.g.clip(0,u.upper,u.w,Math.max(1,u.lower-u.upper),0);
@@ -407,6 +407,9 @@ final class CollectionView {
             u.hit(x-(b-16)/6,y+198,(b-16)/3,44,"offset:"+(i-1),label[i]);
         }
         y+=268;
+        u.glass(20,y,b,50,20,SURFACE_CARD,0x14141420);
+        u.settingsRow(20,y,b,"桌面歌词","样式与悬浮窗","desktopLyrics",false,true);
+        y+=58;
         u.glass(20,y,b,100,20,SURFACE_CARD,0x14141420);
         u.settingsRow(20,y,b,"离线音频上限",u.limit>0?u.limit/1073741824+" GB":"不限","cacheLimit",true,true);
         u.settingsRow(20,y+50,b,"离线歌曲",u.offlineCacheText,"offlineSongs",false,true);

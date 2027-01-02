@@ -162,3 +162,4 @@ if [[ "$pkg" == studio.flow.music.preview01811 ]]; then
     bash tools/probe-playback.sh --recordings35
     bash tools/probe-playback.sh --together35
 fi
+bash tools/smoke-overlay.sh

@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
  * 纯 Java LRC 歌词解析器与二分时间定位（零 Android 依赖，供全屏歌词视图与桌面测试共用）。
  */
 final class Lyrics {
+    static int clampOverlay(int pixel,int range){return Math.max(0,Math.min(pixel,range));}
     private static final Pattern TAG_TIME = Pattern.compile("\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?]");
     private static final int MAX_CACHE = 48;
 

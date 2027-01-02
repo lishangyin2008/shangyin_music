@@ -59,6 +59,7 @@ allowed = {
     "android.permission.WAKE_LOCK",
     "android.permission.MODIFY_AUDIO_SETTINGS",
     "android.permission.POST_NOTIFICATIONS",
+    "android.permission.SYSTEM_ALERT_WINDOW",
 }
 used = set(re.findall(r"uses-permission: name='([^']+)'", meta))
 unexpected = used - allowed

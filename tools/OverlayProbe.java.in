@@ -1,0 +1,70 @@
+package studio.flow;
+
+import android.content.*;
+import android.net.Uri;
+import android.provider.MediaStore;
+import android.util.Log;
+import android.view.*;
+import java.io.*;
+import org.json.JSONObject;
+
+/** Only compiled inside a disposable emulator preview. */
+final class OverlayProbe {
+    static void check(boolean ok,String label){
+        if(!ok)throw new AssertionError(label);
+        Log.i("FlowProbe","PASS "+label);
+    }
+    static void run(Main h){
+        Playback p=h.media;
+        Prefs.get(h).globalSourceOrder=3;
+        if(h.lib.findPlaylist("offline:ne:1001")==null){
+            try{
+                for(int i=0;i<2;i++){
+                    ContentValues cv=new ContentValues();
+                    cv.put("_display_name","Synthetic"+i+".wav");cv.put("mime_type","audio/wav");
+                    cv.put("relative_path","Music/FlowProbe/");
+                    Uri uri=h.getContentResolver().insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,cv);
+                    try(OutputStream out=h.getContentResolver().openOutputStream(uri);
+                        InputStream in=h.getAssets().open("probe"+i+".wav")){
+                        byte[] buf=new byte[8192];int n;
+                        while((n=in.read(buf))>0)out.write(buf,0,n);
+                    }
+                    Netease.Track t=new Netease.Track();t.id=8000+i;t.name="Original "+i;t.durationMs=30000;
+                    OfflineInbox.save(h,uri,Uri.parse("content://com.android.externalstorage.documents/tree/primary%3AMusic"),t,"wav",
+                        new JSONObject().put("1001","Test"));
+                }
+                OfflineInbox.drain(h);
+                p.main.postDelayed(()->check(OfflineInbox.receipts(h).getAll().size()==1,"committed"),2000);
+            }catch(Exception e){throw new AssertionError(e);}
+            return;
+        }
+        Library.Playlist list=h.lib.findPlaylist("offline:ne:1001");
+        check(list.songIds.size()==2,"restart");
+        p.play(list.songIds.get(0));
+        p.main.postDelayed(()->{
+            check(p.ready&&p.playing&&p.pos()>0,"offline-play");
+            p.pause();p.seek(1000);
+            DesktopLyrics d=p.desktop;
+            d.prefs.edit().putBoolean("enabled",true).apply();
+            p.guide=false;p.activeLyrics=Lyrics.parse("[00:00.00]朝露落窗\n[00:02.00]云向北方\n[00:08.00]追着月光");
+            d.inside(false);
+            check(d.panel!=null&&"朝露落窗".contentEquals(d.caption.getContentDescription()),"pause");
+            p.seek(4100);
+            check("云向北方".contentEquals(d.caption.getContentDescription()),"seek");
+            for(int action:new int[]{0,2,1}){
+                MotionEvent ev=MotionEvent.obtain(0,0,action,50,action==0?40:200,0);
+                d.caption.dispatchTouchEvent(ev);ev.recycle();
+            }
+            check(d.prefs.contains("y"),"drag");
+            d.controls.getChildAt(1).performClick();
+            check((((WindowManager.LayoutParams)d.panel.getLayoutParams()).flags&WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)!=0,"locked");
+            d.prefs.edit().putBoolean("locked",false).apply();
+            d.controls.getChildAt(2).performClick();check(d.panel==null,"close");
+            d.prefs.edit().putBoolean("enabled",true).apply();
+            p.activeLyrics=Lyrics.EMPTY;p.refresh();check(d.panel==null,"empty");
+            p.activeLyrics=Lyrics.parse("[00:00.00]第二首原创测试");p.refresh();
+            check(d.panel!=null&&"第二首原创测试".contentEquals(d.caption.getContentDescription()),"changed");
+            p.main.postDelayed(()->check(d.panel==null,"revoked"),12000);
+        },4500);
+    }
+}

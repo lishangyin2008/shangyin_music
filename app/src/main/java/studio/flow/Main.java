@@ -23,6 +23,7 @@ import studio.flow.provider.UnifiedSearch;
 
 public final class Main extends Activity {
     Playback media;
+    DesktopSettings desktopSettings;
     Library lib;
     FlowView canvas;
     final ProfileEditor profileEditor=new ProfileEditor(this);
@@ -62,7 +63,7 @@ public final class Main extends Activity {
     }};
     final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName n,IBinder binder){
-            media=((Playback.Local)binder).host();lib=media.lib;OfflineInbox.drain(Main.this);
+            media=((Playback.Local)binder).host();lib=media.lib;OfflineInbox.drain(Main.this);media.desktop.inside(resumed);
             ui=new Studio(lib);ui.sound=media.rack.profile;
             try{ui.versionLabel=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
             catch(PackageManager.NameNotFoundException ignored){}
@@ -358,7 +359,8 @@ public final class Main extends Activity {
         out.putString("pendingQuality",pendingQuality.apiLevel);
         out.putString("pendingFormat",pendingFormat.key);
     }
-    @Override protected void onResume(){super.onResume();resumed=true;syncAccountFlag();if(canvas!=null)canvas.freeze(false);tick.run();main.removeCallbacks(downloadTick);downloadTick.run();}
+    @Override protected void onResume(){super.onResume();resumed=true;if(media!=null)media.desktop.inside(true);if(desktopSettings!=null)desktopSettings.resume();syncAccountFlag();if(canvas!=null)canvas.freeze(false);tick.run();main.removeCallbacks(downloadTick);downloadTick.run();}
+    @Override protected void onStop(){if(media!=null)media.desktop.inside(false);super.onStop();}
     @Override protected void onPause(){resumed=false;if(intro!=null){intro.finish();intro=null;}if(canvas!=null)canvas.freeze(true);main.removeCallbacks(tick);main.removeCallbacks(downloadTick);super.onPause();}
     @Override protected void onDestroy(){
         dailyChooser.dismiss();
@@ -733,6 +735,7 @@ public final class Main extends Activity {
         int value = route.index;
         SharedPreferences sp=media.rack.sp;
         switch(key){
+            case "desktopLyrics":desktopSettings=new DesktopSettings(this);break;
             case "playOptions":syncPrefsToUi();showSheet("playOptions");break;
             case "rotateFeed":
                 if(ui.feed.size()<=3)loadExternalPlaylists(true);

@@ -48,6 +48,7 @@ java -ea -cp out/check studio.flow.SearchRaceTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.PlayerReturnTest
 java -ea -cp "out/check:app/libs/jump3r-1.0.5.jar" studio.flow.ExportBatchTest
 java -ea -cp "out/check:app/libs/jump3r-1.0.5.jar" studio.flow.OfflineBatchTest
+java -ea -cp out/check studio.flow.DesktopLyricsTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.ArchitectureBaselineTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.PlaylistSheetTest
 if [[ "${1:-}" != --test-only ]]; then

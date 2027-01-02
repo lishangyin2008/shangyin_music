@@ -45,6 +45,7 @@ public final class Playback extends Service {
     }
     boolean usingCache,lyricsLoading,dead,scanning=true;
     AudioDownloads downloads;
+    DesktopLyrics desktop;
     UsbOutput usb;
     PlayLog log;
     TrackJournal journal;
@@ -178,7 +179,7 @@ public final class Playback extends Service {
         else registerReceiver(unplug,filter);
         Prefs.get(this);
         CoverLoader.init(this,coverNotify);usb=new UsbOutput(this);log=new PlayLog(this);journal=new TrackJournal(this);
-        downloads=new AudioDownloads(this);
+        downloads=new AudioDownloads(this);desktop=new DesktopLyrics(this);
         maintenance.execute(()->{
             StreamCache.scan(this);tempBytes=cacheSizeBytes();
             main.post(()->{
@@ -198,7 +199,7 @@ public final class Playback extends Service {
     void fetchArt(int id){if(id>=0&&id<lib.songs.size())CoverLoader.requestSongCover(lib.songs.get(id));}
     void tip(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
     boolean offline(){return Prefs.get(this).globalSourceOrder==3;}
-    void refresh(){if(changed!=null)changed.run();}
+    void refresh(){if(desktop!=null)desktop.sync();if(changed!=null)changed.run();}
     void store(){checkpoint(true);}
     private void checkpoint(boolean structure){
         lib.resumeMs=Math.max(0,pos());
@@ -616,7 +617,7 @@ public final class Playback extends Service {
         // Stop is terminal. Do not race removal with a new detached pause notification.
         handoff.cancel();systemMedia.stopped();
         if(foreground){stopForeground(STOP_FOREGROUND_REMOVE);foreground=false;}
-        pause();releasePlayer();journal.meter.reset();pendingSeek=0;checkpoint(false);
+        pause();releasePlayer();desktop.sync();journal.meter.reset();pendingSeek=0;checkpoint(false);
         getSystemService(NotificationManager.class).cancel(NOTE);stopSelf();
         if(changed!=null)changed.run();
     }
@@ -631,7 +632,7 @@ public final class Playback extends Service {
         refresh();
     }
     @Override public void onDestroy(){
-        dead=true;stopLyric();stopWarm();changed=null;CoverLoader.detach(coverNotify);downloads.close();lyricWork.shutdownNow();maintenance.shutdownNow();
+        dead=true;desktop.close();stopLyric();stopWarm();changed=null;CoverLoader.detach(coverNotify);downloads.close();lyricWork.shutdownNow();maintenance.shutdownNow();
         try{unregisterReceiver(unplug);}catch(IllegalArgumentException ignored){}
         if(focusRegistered)manager.abandonAudioFocusRequest(focus);
         ++playToken;checkpoint(false);handoff.cancel();releasePlayer();journal.close();handoff.close();main.removeCallbacksAndMessages(null);session.release();getSystemService(NotificationManager.class).cancel(NOTE);
