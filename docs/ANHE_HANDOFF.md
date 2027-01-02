@@ -35,7 +35,17 @@
 | 汽水音频播放 | **明确不支持加密流** | 汽水部分流涉及 Spade/CENC 加密，上游亦依赖外部 JS 脚本且不解码加密音频；模块始终拒绝加密流 / 试听流 / 未授权流 |
 | 网易云、QQ、本地播放、歌词、调音、现有 UI | **零修改，未受影响** | `Netease.java`、`QqMusic.java`、`AuthManager.java`、`Playback.java`、`FlowView.java`、`AudioDsp.java`、`SoundPanel.java`、`PlatformDeck.java`、`SettingsPage.java`、`Main.java`、`Studio.java` 均保持原状，避免与 GPT 修复冲突 |
 
-## 三、未改动范围与合并建议（供 GPT 合并签发）
+## 四、验证结果记录
+
+- **本地纯 Java 8 模块测试**：`PlatformModuleTest`、`KugouModuleTest`、`KugouProtocolParserTest`、`QishuiModuleTest`、`QishuiProtocolParserTest` 全部通过（`javac --release 8`）。
+- **本地桌面回归（JDK 17）**：`FlowTest`（1524 项断言含五种视口）、`SettingsPageTest`、`SoundPanelTest`、`DownloadsPageTest`、`InteractionKitTest`、`PlatformDeckTest`、`SearchMotionTest`、`ArchitectureBaselineTest`（`bounds=19da7d35` 未变化）全部通过。
+- **GitHub Actions 云编译（代码提交 `2efb41980499c5f195e55a4379adb33f5a4be268`，[Run 53282116692](https://github.com/lishangyin2008/shangyin_music/actions/runs/53282116692)）**：
+  - `build`（JDK 21 + Android SDK 35 + Build Tools 35.0.0）：**通过**（2m13s）。全量 `render.sh 2`（含新增 `KugouProtocolParserTest` 与 `QishuiProtocolParserTest`、`ArchitectureBaselineTest bounds=19da7d35`、`PlaylistSheetTest bounds=7a2086ef`）、18 秒动效预览、独立预览 APK（`studio.flow.music.preview0201`，未签名预览 SHA-256 `8e5c5a234f875e2a4786bdc72678fc3e18c0b3da1c55422a20e053ddfe926af7`，临时签名 `Flow.apk` SHA-256 `06d806a97c0dc4b07ad9ee9c1ae45aab66d36bb1daef78e9fe86cec31b6f6d98`）及 `check-apk.sh` 全部通过。
+  - `glass`（Android 15 / API 35 模拟器）：**通过**（3m22s），`PASS package, permissions, signing, alignment, resources and MP3 storage`、`PASS API 35 AGSL and four gesture transitions`。
+  - `upgrade`（Android 9 / API 28 签名升级校验）：历史链 `0.14.6`/`0.14.7`/`0.16.0` 与 `ecj-3.37.0.jar` 编译校验均通过，最终停在 `Signed payload differs from current source build`。原因是本分支未修改正式 `downloads/Flow-0.20.1.apk` 且未执行原证书签发，与当前开发分支源码载荷不同属预期行为；待 GPT 合入 `main` 并用原证书签发后即可完整验收。
+- **未执行验证**：真机实体设备、酷狗/汽水真实线上账号登录/歌单/播放（因缺少官方授权凭据与网关配置）。
+
+## 五、未改动范围与合并建议（供 GPT 合并签发）
 
 - **无冲突检查**：本分支仅改动 `LICENSE`、`NOTICES.md`、`docs/THIRD_PARTY_ANHE.md`、`docs/PLATFORMS_0200.md`、`docs/ANHE_HANDOFF.md`、`tools/test-modules.sh`、`tools/render.sh`、`app/src/main/java/studio/flow/provider/**`、`app/src/main/java/studio/flow/auth/{AndroidPlatformSessionStore,PlatformHost}.java`、`tests/{PlatformModule,KugouProtocolParser,QishuiProtocolParser}Test.java`。
 - **签发前注意事项**：
