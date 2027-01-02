@@ -1,0 +1,72 @@
+商隐音乐 DeepSeek 平台接入实验 · 无凭据官方端点探针
+日期：2027-01-02（Asia/Shanghai）
+方法：curl，-A "ShangyinMusic-Experimental/0.20.1-deepseek"，不带 Cookie、Authorization、client_key 或私有签名。
+
+一、官方页面与文档（18:39–18:47 CST）
+
+GET https://open.kugou.com/  -> 200
+<title>酷狗音乐 - 开放平台</title>
+description: 为各行业提供丰富的音乐资源，完善的技术接入支持。现已支持酷狗小程序、酷狗曲库开放组件等接入
+
+GET https://open.kugou.com/docs/open-player/guid.md  -> 200
+申请开通服务需填写资料，申请接入的 APP 需已上架应用市场且能下载安装；只使用在线背景音乐播放场景。
+审批通过后颁发 appid 和 appkey。
+
+GET https://open.kugou.com/docs/open-player/android-sdk.md  -> 200
+SDK 初始化：new KGInitData(BuildConfig.appId, BuildConfig.appKey)
+注释明确：酷狗开放平台颁发的 appid，用于鉴权；酷狗开放平台颁发的 appkey，用于鉴权。
+
+GET https://open.kugou.com/docs/mini-player/android.md  -> 200
+要求开通曲库开放组件并取得 appid/appkey；公开 API 为 KGMiniPlayerSDK.init 与歌曲播放相关接口。
+
+GET https://www.kugou.com/  -> 200
+页面存在官方“登录”入口与登录后的“个人账号 / 退出登录”链接（newuc/user/uc、newuc/login/outlogin）。
+该入口是酷狗官网自身登录，页面未提供 redirect_uri / client_id / scope / code 换票的第三方用户授权说明。
+
+GET https://www.kugou.com/newuc/user/uc/  -> 302，未登录时 Location: http://www.kugou.com
+
+GET https://www.qishui.com/  -> 200
+<title>汽水音乐 - 抖音音乐版，随时随地懂你想听</title>
+可见页面仅下载 PC / Android / iOS / 车载版，以及用户协议、隐私政策、音乐人入驻、发布视频；无网页登录、无个人歌单入口。
+
+GET https://music.douyin.com/  -> 200，X-Root-Ssr: pass:guest
+页面为音乐人/创作者宣推与入驻，不是个人账号歌单页。
+
+GET https://developer.open-douyin.com/docs/resource/zh-CN/dop/develop/openapi/qishui-music/related-media  -> 200
+汽水音乐 OpenAPI 导航仅列出“首页推荐”和“相关歌曲推荐”。
+相关歌曲推荐 Scope：luna.openapi.platform.play_core；未列出个人资料、我喜欢或用户歌单授权域。
+
+GET https://developer.open-douyin.com/docs/resource/zh-CN/dop/develop/sdk/web-app/web/permission  -> 200
+抖音网站应用 OAuth 2.0 文档要求使用开放平台审核应用取得的 ClientKey / ClientSecret，并配置授权回调 URL。
+
+二、无私有凭据直接请求（22:48 CST）
+
+GET https://login-user.kugou.com/v2/qrcode
+HTTP 200
+{"data":null,"status":0,"error_code":20010}
+
+POST https://gateway.kugou.com/v3/get_my_info
+Header: x-router: usercenter.kugou.com
+HTTP 200
+{"error_code":20010,"status":0,"data":null}
+
+POST https://gateway.kugou.com/v8/get_all_list?plat=1
+Header: x-router: cloudlist.service.kugou.com
+HTTP 200
+{"status":0,"error_code":20006}
+
+GET https://api.qishui.com/luna/pc/me
+HTTP 200
+{"status_code":1000016,"status_info":{"status_msg":"登录状态已失效，请重新登录",...}}
+
+GET https://open.douyin.com/oauth/get_qrcode/
+HTTP 200
+{"data":{"captcha":"","desc_url":"","description":"缺少参数","error_code":3},"message":"error"}
+
+GET https://open.qishui.com/api/luna/v1/platform/access/code/get/
+HTTP 500
+{"err_msg":"应用不支持","err_no":28035006,...}
+
+GET https://open.qishui.com/api/luna/v1/platform/client/token/get/
+HTTP 500
+{"err_msg":"应用不支持","err_no":28035006,...}
