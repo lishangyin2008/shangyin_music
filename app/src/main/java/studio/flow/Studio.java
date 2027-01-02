@@ -315,7 +315,12 @@ final class Studio {
             boolean cancelable = downloadRunningHint();
             glass(24, ty - 21, w - 48, 42, 21, 0xee1e1e24, 0xf2121216, true);
             if (cancelable) {
-                left(status, 40, ty, 12.5f, true, Theme.TEXT_PRIMARY, w - 166);
+                int split=status.indexOf('\n');
+                if(split<0)left(status,40,ty,12.5f,true,Theme.TEXT_PRIMARY,w-166);
+                else{
+                    left(status.substring(0,split),40,ty-8,11.5f,true,Theme.TEXT_PRIMARY,w-166);
+                    left(status.substring(split+1),40,ty+8,10.5f,false,Theme.TEXT_SECONDARY,w-166);
+                }
                 center(!downloadRunning||downloadPaused ? "继续" : "暂停", w - 98, ty, 12.5f, true, accent(), 44);
                 hit(w - 122, ty - 21, 46, 42, "pauseDownload", "暂停或继续下载");
                 center("取消", w - 52, ty, 12.5f, true, Theme.DANGER, 44);

@@ -154,6 +154,27 @@ public final class DownloadService extends Service {
         }
     }
 
+    private static void validateAudio(File file)throws IOException{
+        android.media.MediaExtractor extractor=new android.media.MediaExtractor();
+        try{
+            extractor.setDataSource(file.getAbsolutePath());
+            if(extractor.getDrmInitData()!=null||extractor.getTrackCount()!=1)
+                throw new IOException("仅支持无保护的独立音频");
+            String type=extractor.getTrackFormat(0).getString(android.media.MediaFormat.KEY_MIME);
+            if(type==null||!type.startsWith("audio/"))throw new IOException("文件不是音频");
+        }finally{extractor.release();}
+    }
+    private Netease.Playlist readList(String link,String cookie,int gen)throws IOException{
+        for(int retry=0;;retry++){
+            if(gen!=generation||CANCEL.get())throw new IOException("任务已停止");
+            try{return Netease.playlist(link,cookie);}
+            catch(java.net.SocketException|java.net.SocketTimeoutException|java.net.UnknownHostException e){
+                if(retry>=5)throw e;
+                status="网络中断，等待恢复";
+                for(int k=0;k<(5<<retry)&&!CANCEL.get()&&gen==generation;k++)SystemClock.sleep(200);
+            }
+        }
+    }
     private void doPlaylist(int gen,Intent intent)throws Exception{
         String url=intent.getStringExtra(EXTRA_URL);
         String cookie=PlaylistLink.cookie(intent.getStringExtra(EXTRA_COOKIE));
@@ -170,7 +191,7 @@ public final class DownloadService extends Service {
         Map<Long,org.json.JSONObject> memberships=new LinkedHashMap<>();
         for(String link:url.split(",")){
             if(CANCEL.get()||gen!=generation)return;
-            Netease.Playlist part=Netease.playlist(link,cookie);
+            Netease.Playlist part=readList(link,cookie,gen);
             playlist.name+=(playlist.name.isEmpty()?"":"、")+part.name;
             for(Netease.Track tr:part.tracks){
                 if(requested!=null&&!subset.contains(tr.id))continue;
@@ -181,10 +202,11 @@ public final class DownloadService extends Service {
             }
         }
         int count=playlist.tracks.size();
+        if(requested!=null)for(Netease.Track t:playlist.tracks)subset.remove(t.id);
+
         Prefs prefs=Prefs.get(this);
         DownloadQueue dq=prefs.downloadQueue;
         for(Netease.Track tr:playlist.tracks){
-            if(requested!=null&&!subset.contains(tr.id))continue;
             DownloadQueue.Task task=dq.upsertTrack(tr.id,tr.name,tr.artist,url,targetQuality,targetFormat,false);
             dq.destination(task,tree.toString());
         }
@@ -201,7 +223,7 @@ public final class DownloadService extends Service {
         int attempts=0;long previous=-1;
         for(int i=0;i<count;i++){
             if(previous!=playlist.tracks.get(i).id){attempts=0;previous=playlist.tracks.get(i).id;}
-            if(requested!=null&&!subset.remove(playlist.tracks.get(i).id))continue;
+
             if(prefs.globalSourceOrder==3){canceled=count-i;break;}
             while(PAUSE.get()&&!CANCEL.get()&&gen==generation){
                 status="已暂停 "+i+"/"+count+"（点继续恢复）";
@@ -213,7 +235,7 @@ public final class DownloadService extends Service {
             if(dq.paused(taskId))continue;
             dq.update(taskId,DownloadQueue.RUNNING,10,"解析地址");
             prefs.saveQueue();
-            update(gen,"下载中 "+(i+1)+"/"+count+" · "+shortName(track.name),i,count);
+            update(gen,(i+1)+"/"+count+" · "+shortName(track.name)+"\n完成 "+ok+" · 跳过 "+exists+" · 失败 "+failed,i,count);
 
             String base=Files.safeName(String.format(Locale.ROOT,"NE%d %s",track.id,(track.artist.isEmpty()?"":track.artist+" - ")+track.name),110);
             boolean fileExists=targetFormat==DownloadOptions.Format.ORIGINAL
@@ -247,9 +269,10 @@ public final class DownloadService extends Service {
                     meter[0]=now;meter[1]=total;
                     dq.update(taskId,DownloadQueue.RUNNING,percent,speed);
                     update(gen,(index+1)+"/"+count+" "+shortName(track.name)+" · "+speed+
-                        " · 完成 "+completed+" 跳过 "+skipped+" 失败 "+errors,index,count);
+                        "\n完成 "+completed+" 跳过 "+skipped+" 失败 "+errors,index,count);
                 });
                 if(bytes!=source.size)throw new IOException("下载长度不匹配");
+                validateAudio(temp);
                 File audio=temp;
                 String ext=MediaKind.sniff(audio);
                 if(ext.isEmpty())throw new IOException("下载内容不是可识别的音频");
@@ -303,7 +326,7 @@ public final class DownloadService extends Service {
                         e instanceof java.net.SocketTimeoutException||e instanceof EOFException)&&attempts++<5){
                     status="网络中断，等待恢复 · "+shortName(track.name);
                     for(int k=0;k<Math.min(120,5<<attempts)&&!CANCEL.get()&&gen==generation;k++)SystemClock.sleep(200);
-                    subset.add(track.id);i--;continue;
+                    i--;continue;
                 }
                 Diagnostics.PROCESS.failure(Diagnostics.Site.QUEUE, e);
                 String em=friendly(e);
@@ -361,7 +384,7 @@ public final class DownloadService extends Service {
         PendingIntent pending=PendingIntent.getActivity(this,10,open,PendingIntent.FLAG_IMMUTABLE);
         PendingIntent cancelPending=PendingIntent.getService(this,11,
             new Intent(this,DownloadService.class).setAction(ACTION_CANCEL),PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder builder=new Notification.Builder(this,CHANNEL)
+        Notification.Builder builder=new Notification.Builder(this,CHANNEL).setStyle(new Notification.BigTextStyle().bigText(status))
             .setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(taskTitle)
             .setContentText(status).setContentIntent(pending).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel,"取消",cancelPending);
