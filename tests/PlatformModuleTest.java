@@ -40,6 +40,19 @@ public final class PlatformModuleTest {
         assert qr.accountName()==null;
         try { new PlatformRegistry(fake,fake); throw new AssertionError(); }
         catch(IllegalArgumentException expected){}
+
+        // 核验默认 InstalledModules 仅声明平台身份，不暴露未授权能力
+        PlatformRegistry installed=InstalledModules.create();
+        for (Id pid : new Id[]{Id.KUGOU, Id.QISHUI}) {
+            assert installed.find(pid,PlatformModule.class)!=null;
+            assert installed.find(pid,Search.class)==null;
+            assert installed.find(pid,PlatformModule.Library.class)==null;
+            assert installed.find(pid,Qr.class)==null;
+            assert installed.find(pid,Sms.class)==null;
+            assert installed.find(pid,Favorites.class)==null;
+            assert installed.find(pid,PlatformModule.Lyrics.class)==null;
+            assert installed.find(pid,PlatformModule.Playback.class)==null;
+        }
         System.out.println("PlatformModuleTest OK");
     }
 }
