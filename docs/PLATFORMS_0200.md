@@ -34,19 +34,21 @@
 5. 单调递增 `epoch` 会话代次：退出登录、切号、取消或挑战过期后，在途返回结果自动丢弃，防止串号。
 6. 结果按原始字符串 ID 去重并保留返回顺序；空查询直接返回空列表。
 
-## 三、待 GPT 补齐的公共接口与宿主需求
+## 三、公共接口与宿主需求闭环状态（更新于 `feat/anhe-platform-integration`）
 
-1. **通用请求取消**：`PlatformModule` 目前只有账号挑战 `cancel(String handle)`，建议增加 `CancellationToken` 或请求级取消契约，供搜索/歌单/歌词/播放中断在途请求。
-2. **安全存储与会话代次**：建议 `PlatformModule.Account` 增加 `SessionStore`（Android Keystore 加密存储桥接）与 `sessionEpoch()`，避免各平台各自维护内存会话。
-3. **风控 / 图形验证码与扫码中间态**：建议 `PlatformModule.Status` 增加 `SCANNED`（已扫码待确认）及 `CAPTCHA_REQUIRED`（风控二次验证挑战），并定义统一挑战载荷。
-4. **分页与总数**：`Search` 与 `Library.tracks()` / `playlists()` 缺少 `cursor` / `hasMore` / `totalCount`，难以支撑 2000+ 曲目增量加载。
-5. **逐字歌词与译文**：`Lyrics.lrc(String)` 仅返回纯 LRC 字符串，建议扩展逐字时间轴与译文轨道模型。
-6. **受权音频流元数据**：`MusicProvider.StreamSource` 缺少 `expiresAtMs`、`isPreview`、`requiresDrm`、`headers`、`licenseState` 字段。
-7. **收藏写权限与幂等结果**：`Favorites` 缺少已收藏查询与歌单写权限枚举。
-8. **结构化错误码**：建议定义统一错误枚举（未登录/过期/无权限/仅试听/加密流/限流/风控/断网/已取消），避免宿主依赖异常文案匹配。
-9. **注册表枚举能力**：建议 `PlatformRegistry` 提供 `installedIds()` / `modules()`，便于 `PlatformDeck` 与 `SettingsPage` 动态读取已安装平台。
-10. **可注入工厂**：建议 `InstalledModules.create(...)` 支持由宿主传入授权网关配置与安全存储上下文。
-11. **模块测试脚手架**：`tools/test-modules.sh` 目前仅编译 `tests/PlatformModuleTest.java`，建议后续纳入 `tests/*ModuleTest.java` 或允许公共无依赖 JSON/HTTP 工具抽取至 `provider/internal/`。
+1. **通用请求取消**：已补齐 `PlatformModule.CancellationToken`，接入 `PagedSearch`、`PagedLibrary`、`GrantedPlayback` 及共享 `SafeHttp`。
+2. **安全存储与会话代次**：已补齐 `PlatformModule.SessionStore` / `StoredSession`、`SafeSessionState`（UUID `accountScope` + 单调 `epoch`）与 `studio.flow.auth.AndroidPlatformSessionStore`（Android Keystore AES-256/GCM）。
+3. **风控与扫码中间态**：已补齐 `PlatformModule.AuthState`（含 `SCANNED`、`RISK_REQUIRED`）与 `DetailedAccount.pollState(String)`，同时保留旧 `Status` 兼容。
+4. **分页与总数**：已补齐 `Page<T>` 与 `PlaylistSummary`（`songCount=-1` 区分未知与真实空歌单 `0`），接入酷狗 `detailCounts` 补全与汽水游标防死循环。
+5. **逐字歌词与译文**：基础 `Lyrics.lrc(String)` 保留不变；酷狗已补齐 HTTP `status=200` / Base64 严格 UTF-8 解码与 BOM 剔除。逐字时间轴/译文模型留待后续跨平台协议统一扩展。
+6. **受权音频流元数据**：已补齐 `PlatformModule.StreamGrant`（`expiresAtMs`、`preview`、`encrypted`、`licenseNote`）与 `GrantedPlayback`。
+7. **收藏写权限与幂等结果**：保留 `Favorites` 契约不变，写权限枚举留待官方接口落地后按实际能力补充。
+8. **结构化错误码**：已补齐 `PlatformModule.ErrorCode` 与脱敏 `PlatformException`。
+9. **注册表枚举能力**：已补齐 `PlatformRegistry.installedIds()`、`modules()`、`hasCapability(...)`、`capabilitiesOf(Id)`。
+10. **可注入工厂**：已补齐 `InstalledModules.create(PlatformModule...)` 与 `studio.flow.auth.PlatformHost`（默认仍只注册 `unconfigured()`）。
+11. **模块测试脚手架**：已抽取公共无依赖工具至 `provider/internal/`（`SafeJson`、`SafeHttp`、`SafeSessionState`），并将 `KugouProtocolParserTest` 与 `QishuiProtocolParserTest` 纳入 `tools/test-modules.sh` 与 `tools/render.sh`。
+
+> 合规复用来源审查与官方授权阻断说明见 [docs/THIRD_PARTY_ANHE.md](THIRD_PARTY_ANHE.md) 与 [docs/ANHE_HANDOFF.md](ANHE_HANDOFF.md)。
 
 ## 四、测试范围与验证命令
 
