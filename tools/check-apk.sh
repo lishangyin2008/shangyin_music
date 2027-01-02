@@ -6,7 +6,9 @@ SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 BT="$SDK/build-tools/35.0.0"
 APK="${1:-out/android/Flow.apk}"
 test -s "$APK"
-"$BT/apksigner" verify --print-certs "$APK"
+SDK_BAT=""
+if [ -f "$BT/apksigner.bat" ]; then SDK_BAT=".bat"; fi
+"$BT/apksigner$SDK_BAT" verify --print-certs "$APK"
 "$BT/zipalign" -c 4 "$APK"
 meta=$("$BT/aapt2" dump badging "$APK")
 echo "$meta"

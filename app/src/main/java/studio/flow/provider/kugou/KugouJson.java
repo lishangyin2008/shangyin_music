@@ -13,7 +13,7 @@ import java.util.Map;
  */
 final class KugouJson {
     private static final int MAX_DEPTH = 32;
-    private static final int MAX_LENGTH = 2 * 1024 * 1024;
+    private static final int MAX_LENGTH = 8 * 1024 * 1024;
 
     private final String s;
     private int i;

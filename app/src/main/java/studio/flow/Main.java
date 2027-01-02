@@ -20,6 +20,7 @@ import studio.flow.auth.AuthManager;
 import studio.flow.provider.OnlineTrack;
 import studio.flow.provider.RemotePlaylist;
 import studio.flow.provider.UnifiedSearch;
+import studio.flow.provider.kugou.KugouShare;
 
 public final class Main extends Activity {
     Playback media;
@@ -40,6 +41,8 @@ public final class Main extends Activity {
     String pendingPlaylist="",pendingCookie="";
     DownloadOptions.Quality pendingQuality=DownloadOptions.Quality.EXHIGH;
     DownloadOptions.Format pendingFormat=DownloadOptions.Format.ORIGINAL;
+    private String pendingShareText;
+    private ExecutorService shareImports;
     private final Runnable clearStatus=()->{if(ui!=null&&canvas!=null){ui.status="";canvas.syncTargets();}};
     final Runnable downloadTick=new Runnable(){public void run(){
         main.removeCallbacks(this);
@@ -94,6 +97,7 @@ public final class Main extends Activity {
             }
             openCalendarIfReady();
             if(awaiting!=null){Runnable r=awaiting;awaiting=null;r.run();}
+            maybeImportShared();
         }
         public void onServiceDisconnected(ComponentName n){onlineSearch.cancel();external.invalidate();mixController.invalidate();lastExtSyncKey=-1;media=null;}
     };
@@ -322,6 +326,84 @@ public final class Main extends Activity {
             calendarPending=true;
             openCalendarIfReady();
         }
+        acceptSharedIntent(intent);
+        maybeImportShared();
+    }
+    /** Android share-sheet entry for public Kugou playlist metadata; never binds an account. */
+    private void acceptSharedIntent(Intent intent){
+        if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return;
+        String text=intent.getStringExtra(Intent.EXTRA_TEXT);
+        if(text!=null&&!text.trim().isEmpty())pendingShareText=text;
+    }
+    private void maybeImportShared(){
+        if(pendingShareText==null||ui==null||media==null)return;
+        final String shared=pendingShareText;
+        pendingShareText=null;
+        final String url=KugouShare.extractUrl(shared);
+        if(url.isEmpty()){
+            notice("分享内容中没有可识别的酷狗官方歌单链接");
+            return;
+        }
+        notice("正在读取酷狗公开分享歌单…");
+        shareImports.submit(()->{
+            try{
+                final KugouShare.SharedPlaylist playlist=KugouShare.fetch(shared);
+                main.post(()->{
+                    if(isFinishing()||isDestroyed()||ui==null||media==null)return;
+                    confirmSharedImport(playlist);
+                });
+            }catch(final Exception error){
+                String reason=error.getMessage();
+                if(reason==null||reason.trim().isEmpty())reason="无法读取官方公开分享页";
+                final String message=reason;
+                main.post(()->{
+                    if(isFinishing()||isDestroyed()||ui==null)return;
+                    notice("歌单元数据未导入："+message);
+                });
+            }
+        });
+    }
+    private void confirmSharedImport(final KugouShare.SharedPlaylist playlist){
+        String owner=playlist.owner.isEmpty()?"创建者未显示":playlist.owner;
+        String message="《"+shortLabel(playlist.title,48)+"》\n"
+                +shortLabel(owner,32)+" · "+playlist.tracks.size()+" 首\n\n"
+                +"只把歌名、歌手、专辑、时长和封面地址保存为本机歌单，"
+                +"这不算账号绑定；不含音频，也不能播放或下载。";
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("导入酷狗分享歌单（仅元数据）")
+                .setMessage(message)
+                .setNegativeButton("取消",null)
+                .setPositiveButton("导入本机歌单",(dialog,which)->saveSharedPlaylist(playlist))
+                .show();
+    }
+    private void saveSharedPlaylist(KugouShare.SharedPlaylist source){
+        if(media==null||lib==null)return;
+        String name="酷狗分享 · "+shortLabel(source.title,52);
+        Library.Playlist playlist=lib.createPlaylist(name);
+        int added=0;
+        for(KugouShare.Track item:source.tracks){
+            OnlineTrack track=new OnlineTrack();
+            track.origins=KugouShare.ORIGIN;
+            track.title=item.title;
+            track.artist=item.artist;
+            track.album=item.album;
+            track.durationMs=item.durationMs;
+            track.coverUrl=item.coverUrl;
+            int index=lib.addOnline(track);
+            if(index>=0&&!playlist.songIds.contains(index)){
+                playlist.songIds.add(index);
+                added++;
+            }
+        }
+        media.store();
+        if(ui!=null&&ui.shelf!=null)ui.shelf.mix.invalidate();
+        if(canvas!=null){canvas.syncTargets();canvas.invalidate();}
+        notice("已导入 "+added+" 首歌曲元数据；不含音频，不能播放或下载");
+    }
+    private static String shortLabel(String value,int limit){
+        String text=value==null?"":value.replaceAll("\\s+"," ").trim();
+        if(text.length()<=limit)return text;
+        return text.substring(0,Math.max(0,limit-1))+"…";
     }
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
@@ -337,6 +419,8 @@ public final class Main extends Activity {
         intro=LaunchMark.attach(this,state);
         pendingQuality=DownloadOptions.Quality.fromKey(Prefs.get(this).defaultQualityKey);
         pendingFormat=DownloadOptions.Format.fromKey(Prefs.get(this).defaultFormatKey);
+        shareImports=Executors.newSingleThreadExecutor();
+        acceptSharedIntent(getIntent());
         if(state!=null){
             lyricSong=state.getInt("lyricSong",-1);
             pendingPlaylist=state.getString("pendingPlaylist","");
@@ -374,6 +458,7 @@ public final class Main extends Activity {
             backCallback=null;
         }
         if(media!=null)media.changed=null;
+        if(shareImports!=null){shareImports.shutdownNow();shareImports=null;}
         unbindService(connection);super.onDestroy();
     }
     void handleBack(){

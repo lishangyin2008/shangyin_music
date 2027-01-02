@@ -15,6 +15,11 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <intent-filter android:label="导入酷狗分享歌单元数据">
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
         </activity>
         <activity android:name="studio.flow.LoginActivity" android:exported="false" android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"/>

@@ -6,7 +6,7 @@ import studio.flow.provider.OnlineTrack;
 
 /** Recording identity is independent of providers. Imported catalogue rows carry no play rights. */
 final class Library {
-    static final int DEMO=1, LOCAL=2, NETEASE=4, QQ=8;
+    static final int DEMO=1, LOCAL=2, NETEASE=4, QQ=8, KUGOU_SHARE=1<<20;
     static final String[] NAMES={"海风来信","红色时差","去山野","月落之前"};
     static final String[] LABELS={"每日推荐","夜间漫游","午后放空","睡前静听"};
     static final String[] MOODS={"梦幻流行","电子","原声","氛围"};
@@ -54,6 +54,7 @@ final class Library {
             StringBuilder b=new StringBuilder();
             String[] tags={"内置","本地","网易云","QQ音乐"};
             for(int i=0;i<tags.length;i++)if((origins&(1<<i))!=0){if(b.length()>0)b.append(" · ");b.append(tags[i]);}
+            if((origins&KUGOU_SHARE)!=0){if(b.length()>0)b.append(" · ");b.append("酷狗分享（仅元数据）");}
             return b.toString();
         }
         FileRef exportable(){
