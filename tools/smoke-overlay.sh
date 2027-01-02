@@ -19,6 +19,16 @@ for i in range(2):
         w.setparams((1,2,16000,0,"NONE",""))
         w.writeframes(b"".join(struct.pack("<h",int(1200*math.sin(t*math.tau*(300+i*100)/16000))) for t in range(480000)))
 PY
+cat > "$src/WideProbe.java" <<'JAVA'
+package studio.flow;
+public final class WideProbe extends android.app.Activity {
+    public void onCreate(android.os.Bundle b){
+        super.onCreate(b);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff16213a));
+    }
+}
+JAVA
+sed -i '/<activity android:name="studio.flow.Main"/i\        <activity android:name="studio.flow.WideProbe" android:exported="true" android:screenOrientation="landscape"/>' "$tmp/app/src/main/AndroidManifest.xml"
 bash "$tmp/tools/build.sh"
 adb install -r "$tmp/out/android/Flow.apk"
 adb shell appops set "$preview_package" SYSTEM_ALERT_WINDOW allow
@@ -41,10 +51,15 @@ wait_for changed
 adb shell input keyevent HOME
 sleep 1
 adb exec-out screencap -p >out/glass/overlay.png
-adb shell settings put system accelerometer_rotation 0
-adb shell settings put system user_rotation 1
-sleep 2
+adb shell am start -W -n "$preview_package/studio.flow.WideProbe"
+wait_for landscape
 adb exec-out screencap -p >out/glass/overlay-wide.png
-adb shell settings put system user_rotation 0
+python3 - <<'PYTHON'
+import struct
+for name,wide in [("overlay",False),("overlay-wide",True)]:
+    w,h=struct.unpack(">II",open("out/glass/"+name+".png","rb").read(24)[16:])
+    assert (w>h)==wide,(name,w,h)
+    print("PASS",name,w,h)
+PYTHON
 adb shell appops set "$preview_package" SYSTEM_ALERT_WINDOW deny
 wait_for revoked

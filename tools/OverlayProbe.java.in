@@ -62,9 +62,20 @@ final class OverlayProbe {
             d.controls.getChildAt(2).performClick();check(d.panel==null,"close");
             d.prefs.edit().putBoolean("enabled",true).apply();
             p.activeLyrics=Lyrics.EMPTY;p.refresh();check(d.panel==null,"empty");
-            p.activeLyrics=Lyrics.parse("[00:00.00]第二首原创测试");p.refresh();
+            p.activeLyrics=Lyrics.parse("[00:00.00]第一首收尾");p.refresh();
+            p.onStartCommand(new Intent("stop"),0,0);
+            check(d.panel==null,"exit");
+            p.play(list.songIds.get(1));
+            p.main.postDelayed(()->{
+            check(p.ready&&p.playing&&p.lib.current==list.songIds.get(1),"second-track");
+            p.pause();p.seek(0);
+            p.activeLyrics=Lyrics.parse("[00:00.00]第二首原创测试\n[00:10.00]窗外的云靠近海面");p.refresh();
             check(d.panel!=null&&"第二首原创测试".contentEquals(d.caption.getContentDescription()),"changed");
-            p.main.postDelayed(()->check(d.panel==null,"revoked"),12000);
+            p.main.postDelayed(()->check(d.panel!=null&&d.panel.isShown()&&
+                d.panel.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE,
+                "landscape"),11000);
+            p.main.postDelayed(()->check(d.panel==null,"revoked"),22000);
+            },4000);
         },4500);
     }
 }
