@@ -1094,7 +1094,7 @@ public final class Main extends Activity {
                 if(!media.offline()&&!media.lyricsLoading)media.reloadLyrics();break;
             case "plPlatform":
                 if(value>=0&&value<=3){
-                    ui.playlistPlatform=value;ui.scroll=0;
+                    ui.platformDeck.select(ui,value);
                     sp.edit().putInt("playlistPlatform",value).apply();
                 }break;
             case "foldGroups":

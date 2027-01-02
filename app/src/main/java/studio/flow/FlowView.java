@@ -20,7 +20,7 @@ final class FlowView extends View {
 
     float scale=1,x0,y0,start,head,foot,dragStartPos;
     int gesture,dragStartCard;
-    private static final int TAB_DRAG=10,SLEEVE_DRAG=11,RACK_DRAG=12,FOLDER_DRAG=13,SHELF_SEEK=14;
+    private static final int TAB_DRAG=10,SLEEVE_DRAG=11,RACK_DRAG=12,FOLDER_DRAG=13,SHELF_SEEK=14,PLATFORM_DRAG=15;
     private int hovered;
     private float lastTabX,dragSpeed;
     private long lastTabTime;
@@ -250,6 +250,8 @@ final class FlowView extends View {
     private boolean stepSprings(float dt){
         boolean active=false;
         active|=ui.navigation.step(ui,dt);
+        if(ui.sound.reduceMotion)ui.platformDeck.offset.snap(0);
+        active|=ui.platformDeck.offset.step(dt);
         if(ui.sound.reduceMotion)folderSlide.snap(0);
         active|=folderSlide.step(dt,ui.sheetFx);ui.folderShift=folderSlide.value;
         if(ui.sound.reduceMotion)wideFade.snap(wideFade.target);
@@ -569,7 +571,8 @@ final class FlowView extends View {
                     boolean onMiniBar=!overlay&&!ui.player&&y0>=ui.mini&&y0<ui.nav;
                     if("folder".equals(key))gesture=FOLDER_DRAG;
                     else if(Math.abs(dx)>Math.abs(dy)*(onMiniBar?0.72f:1.0f)){
-                        if(!overlay&&key.startsWith("tab:"))gesture=TAB_DRAG;
+                        if(!overlay&&(key.startsWith("plPlatform:")||key.equals("foldGroups")))gesture=PLATFORM_DRAG;
+                        else if(!overlay&&key.startsWith("tab:"))gesture=TAB_DRAG;
                         else if(!overlay&&!ui.player&&ui.shelf.onRack(ui)&&ui.shelf.count(ui)>1
                                 &&(key.startsWith("shelfCenter:")||key.startsWith("shelfPick:"))){
                             gesture=RACK_DRAG;dragRack=ui.shelf.rack(ui);dragRack.beginBrowse(ui,ui.shelf.count(ui));
@@ -599,6 +602,7 @@ final class FlowView extends View {
                         pressSpring.setTarget(1f);
                     }
                 }
+                if(gesture==PLATFORM_DRAG&&!ui.sound.reduceMotion)ui.platformDeck.drag(dx,ui.w);
                 if(gesture==FOLDER_DRAG&&!ui.sound.reduceMotion)
                     folderSlide.snap(Spring.clamp((Math.abs(dx)>Math.abs(dy)?dx:dy)*.4f,-30,30));
                 if(gesture==1){
@@ -693,6 +697,14 @@ final class FlowView extends View {
                 pressSpring.setTarget(1f);
 
                 tabLift.setTarget(0);
+                if(finishedGesture==PLATFORM_DRAG){
+                    int destination=ui.platformDeck.destination(ui.playlistPlatform,dx,vxDp,ui.w);
+                    ui.platformDeck.release(ui.sound.reduceMotion);
+                    if(destination!=ui.playlistPlatform){
+                        activity.act("plPlatform:"+destination);
+                        tickHaptic();
+                    }
+                }
                 if(finishedGesture==FOLDER_DRAG){
                     float distance=Math.abs(dx)>Math.abs(dy)?dx:dy;
                     if(Math.abs(distance)>=24){
@@ -765,6 +777,7 @@ final class FlowView extends View {
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
+                if(gesture==PLATFORM_DRAG)ui.platformDeck.release(ui.sound.reduceMotion);
                 if(gesture==SHELF_SEEK)ui.shelf.release(ui,true);
                 folderSlide.setTarget(0);
                 tabLift.setTarget(0);

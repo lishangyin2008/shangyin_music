@@ -739,7 +739,8 @@ final class Studio {
     final Bookmarks bookmarks=new Bookmarks();
     int playlistPlatform, foldedPlaylists;
     private static final int[] GROUP_ORDER={5,0,1,2,3,4};
-    private static final String[] PLATFORMS={"全部","本机","网易云","QQ 音乐"};
+    final PlatformDeck platformDeck=new PlatformDeck();
+    static int groupPlatform(int group){return group==0||group==5?1:group<=2?2:3;}
     private static final String[] GROUPS={"本机 · 自建","网易云 · 我创建","网易云 · 我收藏","QQ 音乐 · 我创建","QQ 音乐 · 我收藏","本机 · 收藏的歌单"};
     static final String[] GROUP_KEYS={"","nc","ns","qq","qs","saved"};
     List<RemotePlaylist> groupLists(int group){
@@ -759,7 +760,7 @@ final class Studio {
     private boolean expanded(int group){return (foldedPlaylists&(1<<group))==0;}
     private float groupHeight(int group){
         if(group==5&&bookmarks.items.isEmpty())return 0;
-        int platform=group==0||group==5?1:group<=2?2:3;
+        int platform=groupPlatform(group);
         if(playlistPlatform!=0&&platform!=playlistPlatform)return 0;
         if(!bound(group)&&(playlistPlatform==0||group==2||group==4))return 0;
         return 44+(expanded(group)&&bound(group)?Math.max(52,groupCount(group)*64f)+8:0);
@@ -779,28 +780,21 @@ final class Studio {
         scroll=0;
     }
     private void playlistBrowser(float y){
-        float cell=(w-100)/4;
-        for(int i=0;i<PLATFORMS.length;i++){
-            float x=20+i*cell;
-            boolean active=playlistPlatform==i;
-            if(active)g.fill(x+2,y+1,cell-4,32,16,Spring.withAlpha(accent(),.15f));
-            center(PLATFORMS[i],x+cell/2,y+17,13,active,active?accent():Theme.TEXT_SECONDARY,cell-6);
-            hit(x,y-4,cell,42,"plPlatform:"+i,PLATFORMS[i]);
-        }
-        String foldLabel=allCollapsed()?"展开":"收起";
-        right(foldLabel,w-24,y+17,12,true,Theme.TEXT_SECONDARY,50);
-        hit(w-76,y-4,56,42,"foldGroups",foldLabel+"当前分组");
-        y+=46;
+        float total=0;
+        for(int i=0;i<GROUPS.length;i++)total+=groupHeight(i);
+        float extra=fusion.size()>0?52:0;
+        float cardHeight=Spring.clamp(mini-y-extra-238,48,94);
+        maxScroll=Math.max(0,y+cardHeight+12+extra+total+16-mini);
+        scroll=Math.min(scroll,maxScroll);
+        float collapse=Math.min(cardHeight-48,Math.max(0,scroll));
+        platformDeck.draw(this,y,cardHeight-collapse);
+        y+=cardHeight-collapse+12;
         if(fusion.size()>0){
             button(20,y,w-120,"融合预览 · "+fusion.size()+" 首","reviewMix",true);
             button(w-92,y,72,"清空","clearMix",false);
             y+=52;
         }
-        float total=0;
-        for(int i=0;i<GROUPS.length;i++)total+=groupHeight(i);
-        maxScroll=Math.max(0,y+total+16-mini);
-        scroll=Math.min(scroll,maxScroll);
-        float curY=y-scroll+overscrollY;
+        float curY=y-scroll+collapse+overscrollY;
         upper=y;g.save();g.clip(0,y,w,Math.max(1,paintEnd()-y),0);
         for(int group:GROUP_ORDER){
             float height=groupHeight(group);

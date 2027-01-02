@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 mkdir -p out/check
 sourceDir=app/src/main/java/studio/flow
 mapfile -t EXTRA_SRCS < <(find "$sourceDir/match" "$sourceDir/provider" -type f -name '*.java' | sort)
-SRCS=("$sourceDir"/{CalendarMonth,MediaProgress,SmartMix,ListenMeter,RecordingIndex,CoverMist,CoverLight,PerceptualPalette,AudioDsp,PlaybackResolver,SegmentCache,PlaybackMetrics,AudioWindow,MotionStyle,PlaylistMix,Bookmarks,NetworkGate,PageWindow,Spring,Theme,Lyrics,Listening,Navigation,LibraryMenus,ProfilePage,SettingsPage,DailyMix,HomeDeckPage,PlaylistSheet,SearchPage,SearchController,ExternalPlaylistSync,MainRouter,TogetherAlignment,TogetherPcm,CompletionEvidence,Diagnostics,ShelfPage,CollectionView,Overlap,QualityPlan,SoundProfile,NowPlayingPage,PlayerScene,WidePlayer,SoundPanel,LyricStage,DownloadQueue,InteractionKit,DownloadsPage,Studio,ExportPlan,ExportBatch,ShuffleHistory,Library,Icons,Brush,MediaKind,PlaylistLink,DownloadOptions,Mp3Encoder}.java "${EXTRA_SRCS[@]}" tools/Preview.java tools/CoverFixtures.java tests/*Test.java)
+SRCS=("$sourceDir"/{CalendarMonth,MediaProgress,SmartMix,ListenMeter,RecordingIndex,CoverMist,CoverLight,PerceptualPalette,AudioDsp,PlaybackResolver,SegmentCache,PlaybackMetrics,AudioWindow,MotionStyle,PlaylistMix,Bookmarks,NetworkGate,PageWindow,Spring,Theme,Lyrics,Listening,Navigation,LibraryMenus,ProfilePage,SettingsPage,DailyMix,HomeDeckPage,PlaylistSheet,SearchPage,SearchController,ExternalPlaylistSync,MainRouter,TogetherAlignment,TogetherPcm,CompletionEvidence,Diagnostics,ShelfPage,CollectionView,Overlap,QualityPlan,SoundProfile,NowPlayingPage,PlayerScene,WidePlayer,SoundPanel,LyricStage,DownloadQueue,PlatformDeck,InteractionKit,DownloadsPage,Studio,ExportPlan,ExportBatch,ShuffleHistory,Library,Icons,Brush,MediaKind,PlaylistLink,DownloadOptions,Mp3Encoder}.java "${EXTRA_SRCS[@]}" tools/Preview.java tools/CoverFixtures.java tests/*Test.java)
 if [[ -n "${ECJ:-}" ]]; then
   java -jar "$ECJ" -17 -encoding UTF-8 -cp app/libs/jump3r-1.0.5.jar -d out/check "${SRCS[@]}"
 else
@@ -13,6 +13,7 @@ fi
 java -ea -Djava.awt.headless=true -cp "out/check:app/libs/jump3r-1.0.5.jar" studio.flow.FlowTest
 java -ea -cp out/check studio.flow.PlatformModuleTest
 java -ea -cp out/check studio.flow.InteractionKitTest
+java -ea -Djava.awt.headless=true -cp out/check studio.flow.PlatformDeckTest
 java -ea -cp out/check studio.flow.RecordingIndexTest
 java -ea -cp out/check studio.flow.ListenMeterTest
 java -ea -cp out/check studio.flow.MediaProgressTest
