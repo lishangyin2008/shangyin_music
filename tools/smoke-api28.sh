@@ -16,7 +16,9 @@ system_release=""
 ui_release=""
 patch_release=""
 desktop_release=""
-if [[ $# == 0 && "$version" == 0.21.0 ]]; then
+shortcut=""
+if [[ $# == 0 && ( "$version" == 0.21.0 || "$version" == 0.21.1 ) ]]; then
+    if [[ "$version" == 0.21.1 ]]; then shortcut=downloads/Flow-0.21.1.apk; fi
     desktop_release=downloads/Flow-0.21.0.apk
     patch_release=downloads/Flow-0.20.1.apk
     ui_release=downloads/Flow-0.20.0.apk
@@ -117,6 +119,11 @@ if [[ -n "$latest" ]]; then
                         patch_args=("${ui_args[@]}" --release-0201 "$patch_release" --against out/android/unsigned.apk)
                         if [[ -n "$desktop_release" ]]; then
                             desktop_args=("${patch_args[@]}" --release-0210 "$desktop_release")
+                            if [[ -n "$shortcut" ]]; then
+                                shortcut_args=("${desktop_args[@]}" --release-0211 "$shortcut")
+                                "${verify[@]}" "${shortcut_args[@]}"
+                                desktop_args=("${ui_args[@]}" --release-0201 "$patch_release" --release-0210 "$desktop_release" --published-0210)
+                            fi
                             "${verify[@]}" "${desktop_args[@]}"
                             patch_args=("${ui_args[@]}" --release-0201 "$patch_release" --published-0201)
                         fi
@@ -360,6 +367,7 @@ if [[ -n "$desktop_release" ]]; then
     upgrade_release 0201 0210 "$desktop_release" "${desktop_args[@]}"
     echo "PASS signed 0.20.1 -> 0.21.0 upgrade and restart"
 fi
+if [[ -n "$shortcut" ]]; then upgrade_release 0210 0211 "$shortcut" "${shortcut_args[@]}"; fi
 capture upgraded
 java -Djava.awt.headless=true tools/CheckFavorite.java out/api28
 adb shell input tap 180 245
@@ -462,3 +470,4 @@ if [[ -z "$candidate" && "${FLOW_TEST_PREVIEW:-0}" == "1" ]]; then
     adb shell pidof "$pkg"
     echo "PASS preview playback, record sleeve and second track"
 fi
+if [[ -n "$shortcut" ]]; then bash tools/smoke-overlay.sh; fi

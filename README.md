@@ -5,10 +5,10 @@
 一款轻量、无广告的 Android 音乐播放器。把本地音乐和可用的平台曲目，收进同一份音乐收藏。
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.21.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.21.0.apk)
+## [下载安卓安装包 · Flow-0.21.1.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.21.1.apk)
 
-Android 9 及以上　·　8.7 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.21.0.apk)
-<!-- SHA-256 0a938892ad409b5a5be97ce734ff40ec0a6597707e02e40633e709d7baa768ca -->
+Android 9 及以上　·　8.7 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.21.1.apk)
+<!-- SHA-256 893fa634f4b3fbf0f6346814939121361d955aeef3cc9158c082bc9be85b881f -->
 <!-- flow-apk:end -->
 
 已安装同签名正式版的用户可直接覆盖安装，无需卸载。
@@ -26,9 +26,9 @@ Android 9 及以上　·　8.7 MiB　·　正式签名版　·　[打开文件�
 
 *搜索和歌单界面渲染预览（0.20.0）。*
 
-## 最新版本 · 0.21.0
+## 最新版本 · 0.21.1
 
-歌单下载与本地导出分离，新增桌面歌词与样式自定义。实际平台下载以授权为准，酷狗、汽水尚未开放。 [完整版本历史](CHANGELOG.md)
+媒体卡片增加「词」，锁定时先解锁，再点关闭。播放页「···」也可操作。 [完整版本历史](CHANGELOG.md)
 
 ## 开发
 

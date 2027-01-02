@@ -2,7 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
-test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+api=$(adb shell getprop ro.build.version.sdk | tr -d "\r")
+[[ "$api" == 35 || "$api" == 28 ]]
+mkdir -p out/glass
 source tools/preview-version.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -29,8 +31,10 @@ public final class WideProbe extends android.app.Activity {
 }
 JAVA
 sed -i '/<activity android:name="studio.flow.Main"/i\        <activity android:name="studio.flow.WideProbe" android:exported="true" android:screenOrientation="landscape"/>' "$tmp/app/src/main/AndroidManifest.xml"
+if [[ "$api" == 28 ]]; then sed -i '/<uses-sdk/a\    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>' "$tmp/app/src/main/AndroidManifest.xml"; fi
 bash "$tmp/tools/build.sh"
 adb install -r "$tmp/out/android/Flow.apk"
+if [[ "$api" == 28 ]]; then adb shell pm grant "$preview_package" android.permission.WRITE_EXTERNAL_STORAGE; fi
 adb shell appops set "$preview_package" SYSTEM_ALERT_WINDOW allow
 adb logcat -c
 log=out/glass/overlay.log

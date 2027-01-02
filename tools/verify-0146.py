@@ -70,6 +70,7 @@ def main():
     parser.add_argument("--candidate", type=Path, help="original-signed 0.14.6 APK")
     parser.add_argument("--successor", type=Path, help="original-signed 0.14.7 APK")
     parser.add_argument("--release-0160", type=Path, help="signed successor to the pinned 0.14.7 release")
+    parser.add_argument("--release-0211",type=Path)
     parser.add_argument("--release-0210", type=Path, help="signed successor to pinned 0.20.1")
     parser.add_argument("--release-0201", type=Path, help="signed successor to pinned 0.20.0")
     parser.add_argument("--release-0200", type=Path, help="signed successor to pinned 0.18.1")
@@ -83,6 +84,7 @@ def main():
     comparison.add_argument("--published-0170", action="store_true", help="pin the historical signed 0.17.0 bytes")
     comparison.add_argument("--published-0180", action="store_true", help="pin the signed 0.18.0 bytes")
     comparison.add_argument("--published-0181", action="store_true", help="pin signed 0.18.1 bytes")
+    comparison.add_argument("--published-0210",action="store_true")
     comparison.add_argument("--published-0201", action="store_true", help="pin signed 0.20.1 bytes")
     comparison.add_argument("--published-0200", action="store_true", help="pin signed 0.20.0 bytes")
     comparison.add_argument("--against", type=Path, help="compare signed payload with the freshly built unsigned APK")
@@ -93,19 +95,21 @@ def main():
     require(not args.published_0181 or args.release_0181, "Published 0.18.1 required")
     require(not args.published_0200 or args.release_0200, "Published 0.20.0 required")
     require(not args.published_0201 or args.release_0201, "Published 0.20.1 required")
-    require(not args.release_0210 or (args.release_0201 and args.against), "0.21.0 requires predecessor and fresh build")
+    require(not args.published_0210 or args.release_0210,"0.21.0 required")
+    require(not args.release_0211 or (args.release_0210 and args.against),"0.21.1 needs 0.21.0 and fresh build")
+    require(not args.release_0210 or (args.release_0201 and (args.against or args.published_0210)), "0.21.0 requires predecessor and fresh build")
     if args.release_0201:
-        require(args.release_0200 and (args.against or args.published_0201), "0.20.1 requires pinned 0.20.0 and fresh unsigned build")
+        require(args.release_0200 and (args.against or args.published_0201 or args.published_0210), "0.20.1 requires pinned 0.20.0 and fresh unsigned build")
     if args.release_0200:
-        require(args.release_0181 and (args.against or args.published_0200 or args.published_0201), "0.20.0 requires pinned 0.18.1 and fresh unsigned build")
+        require(args.release_0181 and (args.against or args.published_0200 or args.published_0201 or args.published_0210), "0.20.0 requires pinned 0.18.1 and fresh unsigned build")
     if args.release_0181:
-        require(args.release_0180 and (args.against or args.published_0181 or args.published_0200 or args.published_0201), "0.18.1 requires pinned 0.18.0 and fresh unsigned build")
+        require(args.release_0180 and (args.against or args.published_0181 or args.published_0200 or args.published_0201 or args.published_0210), "0.18.1 requires pinned 0.18.0 and fresh unsigned build")
     if args.release_0180:
-        require(args.release_0170 and (args.against or args.published_0180 or args.published_0181 or args.published_0200 or args.published_0201), "0.18.0 requires 0.17.0 and a fresh unsigned build")
+        require(args.release_0170 and (args.against or args.published_0180 or args.published_0181 or args.published_0200 or args.published_0201 or args.published_0210), "0.18.0 requires 0.17.0 and a fresh unsigned build")
     if args.release_0170:
-        require(args.release_0160 and (args.against or args.published_0170 or args.published_0180 or args.published_0181 or args.published_0200 or args.published_0201), "0.17.0 requires 0.16.0 and a fresh unsigned build")
+        require(args.release_0160 and (args.against or args.published_0170 or args.published_0180 or args.published_0181 or args.published_0200 or args.published_0201 or args.published_0210), "0.17.0 requires 0.16.0 and a fresh unsigned build")
     if args.release_0160:
-        require(args.candidate and args.successor and (args.against or args.published_0160 or args.published_0170 or args.published_0180 or args.published_0181 or args.published_0200 or args.published_0201),
+        require(args.candidate and args.successor and (args.against or args.published_0160 or args.published_0170 or args.published_0180 or args.published_0181 or args.published_0200 or args.published_0201 or args.published_0210),
                 "0.16.0 needs both previous releases and a freshly built unsigned APK")
     require(not args.published_0147 or args.successor, "Published 0.14.7 APK required")
     require(args.candidate or not (args.against or args.successor), "0.14.6 baseline required")
@@ -171,6 +175,11 @@ def main():
                                     name, code = "0.21.0", 43
                                     target = args.release_0210
                                     digest = inspect(target.resolve(), name, code)
+                                    if args.published_0210 or args.release_0211:
+                                        require(digest=="0a938892ad409b5a5be97ce734ff40ec0a6597707e02e40633e709d7baa768ca","0.21.0 bytes changed")
+                                    if args.release_0211:
+                                        name,code,target="0.21.1",44,args.release_0211
+                                        digest=inspect(target.resolve(),name,code)
             if args.against:
                 require(not target.samefile(args.against), "Expected an independent unsigned build")
                 bt = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"

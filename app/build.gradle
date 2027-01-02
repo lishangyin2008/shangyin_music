@@ -7,8 +7,8 @@ android {
         applicationId 'studio.flow.music'
         minSdk 28
         targetSdk 35
-        versionCode 43
-        versionName '0.21.0'
+        versionCode 44
+        versionName '0.21.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
