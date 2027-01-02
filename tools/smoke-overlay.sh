@@ -63,3 +63,5 @@ for name,wide in [("overlay",False),("overlay-wide",True)]:
 PYTHON
 adb shell appops set "$preview_package" SYSTEM_ALERT_WINDOW deny
 wait_for revoked
+adb shell appops set "$preview_package" SYSTEM_ALERT_WINDOW allow
+wait_for exit
