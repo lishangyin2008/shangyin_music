@@ -11,6 +11,7 @@ else
   java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -cp app/libs/jump3r-1.0.5.jar -d out/check "${SRCS[@]}"
 fi
 java -ea -Djava.awt.headless=true -cp "out/check:app/libs/jump3r-1.0.5.jar" studio.flow.FlowTest
+java -ea -cp out/check studio.flow.PlatformModuleTest
 java -ea -cp out/check studio.flow.RecordingIndexTest
 java -ea -cp out/check studio.flow.ListenMeterTest
 java -ea -cp out/check studio.flow.MediaProgressTest
