@@ -469,6 +469,11 @@ final class Studio {
         }
     }
 
+    private float rowFeedback(String key,float y,float height){
+        InteractionKit.highlight(this,key,14,y+2,w-28,height-4);
+        return sound.reduceMotion?1f:1f+(pressFactor(key)-1f)*.24f;
+    }
+
     void row(int id, float y, String kind, boolean option) {
         row(id, y, kind, option, true);
     }
@@ -478,7 +483,7 @@ final class Studio {
         Song s = lib.songs.get(id);
         boolean cur = id == lib.current && playing;
         String key = kind + ":" + id;
-        float sc = pressFactor(key);
+        float sc = rowFeedback(key,y,66);
         int acc = accent();
         g.save();
         if (Math.abs(sc - 1f) > 0.002f) g.scale(sc, sc, w / 2, y + 33);
@@ -514,7 +519,7 @@ final class Studio {
 
     void onlineRow(OnlineTrack t, String key, float y, boolean divider) {
         if (y > paintEnd() || y + 66 < upper || t == null) return;
-        float sc = pressFactor(key);
+        float sc = rowFeedback(key,y,66);
         boolean isN = (t.origins & Library.NETEASE) != 0;
         g.save();
         if (Math.abs(sc - 1f) > 0.002f) g.scale(sc, sc, w / 2, y + 33);
@@ -555,7 +560,7 @@ final class Studio {
 
     /** 紧凑 Grouped 歌单条目：外圆角 20 = 内封面圆角 10 + 边距 10；自动显示真实歌单封面。 */
     void groupedPlaylistRow(String iconPath, int tintTop, String coverUrl, int localArt, String title, String sub, String key, float y, boolean divider) {
-        float sc = pressFactor(key);
+        float sc = rowFeedback(key,y,64);
         g.save();
         if (Math.abs(sc - 1f) > 0.002f) g.scale(sc, sc, w / 2, y + 32);
         if (localArt != Integer.MIN_VALUE) {
@@ -631,7 +636,8 @@ final class Studio {
 
     /** Apple Inset Grouped 设置行：标题 + 右侧当前值 / 开关 / 箭头。 */
     void settingsRow(float x, float y, float width, String title, String value, String key, boolean divider, boolean chevron) {
-        float sc = pressFactor(key);
+        InteractionKit.highlight(this,key,x,y,width,50);
+        float sc = sound.reduceMotion?1f:1f+(pressFactor(key)-1f)*.24f;
         g.save();
         if (Math.abs(sc - 1f) > 0.002f) g.scale(sc, sc, x + width / 2, y + 25);
         left(title, x + 16, y + 25, 14.5f, false, Theme.TEXT_PRIMARY, width * 0.56f - 24);

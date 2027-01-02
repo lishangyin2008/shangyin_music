@@ -12,8 +12,12 @@ else
 fi
 java -ea -Djava.awt.headless=true -cp "out/check:app/libs/jump3r-1.0.5.jar" studio.flow.FlowTest
 java -ea -cp out/check studio.flow.PlatformModuleTest
+for suite in KugouModule QishuiModule SettingsPage SoundPanel DownloadsPage; do
+    java -ea -Djava.awt.headless=true -cp "out/check:app/libs/jump3r-1.0.5.jar" "studio.flow.${suite}Test"
+done
 java -ea -cp out/check studio.flow.InteractionKitTest
 java -ea -Djava.awt.headless=true -cp out/check studio.flow.PlatformDeckTest
+java -ea -Djava.awt.headless=true -cp out/check studio.flow.SearchMotionTest
 java -ea -cp out/check studio.flow.RecordingIndexTest
 java -ea -cp out/check studio.flow.ListenMeterTest
 java -ea -cp out/check studio.flow.MediaProgressTest

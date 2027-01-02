@@ -314,6 +314,7 @@ final class FlowView extends View {
         active|=tabLift.step(dt,ui.homeFx);
         if(gesture!=TAB_DRAG)active|=tabSpring.step(dt,ui.homeFx);
         active|=filterSpring.step(dt,ui.homeFx);
+        active|=ui.searchPage.animate(ui,dt);
         active|=coverSpring.step(dt,ui.playerFx);
         active|=ui.light.step(dt,ui);
         active|=brush.mist.fade.step(dt*ui.playerFx.speed());

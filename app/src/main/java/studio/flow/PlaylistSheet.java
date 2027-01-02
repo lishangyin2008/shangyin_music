@@ -41,17 +41,38 @@ final class PlaylistSheet {
         end(u);
     }
 
+    private static final String EDIT="M 4 20 L 5 15 L 16 4 L 20 8 L 9 19 Z M 13 7 L 17 11";
+    private static final String TRASH="M 4 6 L 20 6 M 9 3 L 15 3 M 6 9 L 7 21 L 17 21 L 18 9 M 10 10 L 10 17 M 14 10 L 14 17";
+    private static final String[] LOCAL={"重命名","整合同步","删除歌单"};
+    private static final String[] LOCAL_KEYS={"renamePlaylist","syncLocal","deletePlaylist"};
+    private static final String[] LOCAL_ICONS={EDIT,REPEAT,TRASH};
+    private static final String[] REMOTE={"刷新","存为快照","下载歌单"};
+    private static final String[] REMOTE_KEYS={"refreshTracks","saveRemote","extDownload"};
+    private static final String[] REMOTE_ICONS={REPEAT,LIB,ADD};
+
+    private static void actions(Studio u,float y,boolean local){
+        float unit=(u.w-40)/3f;
+        String[] labels=local?LOCAL:REMOTE, keys=local?LOCAL_KEYS:REMOTE_KEYS;
+        String[] icons=local?LOCAL_ICONS:REMOTE_ICONS;
+        for(int i=0;i<3;i++){
+            float x=20+i*unit;
+            int color=local&&i==2?Theme.DANGER:Theme.TEXT_PRIMARY;
+            float font=unit<92?12:13;
+            float text=u.g.measure(labels[i],font,true);
+            boolean showIcon=text+32<=unit;
+            float cx=x+unit/2;
+            u.g.fill(x+3,y+1,unit-6,36,13,0x10ffffff);
+            InteractionKit.highlight(u,keys[i],x+3,y+1,unit-6,36);
+            if(showIcon)u.icon(icons[i],cx-text/2-3,y+19,15,1.7f,color);
+            u.center(labels[i],cx+(showIcon?10:0),y+19,font,true,color,unit-(showIcon?28:10));
+            u.hit(x,y,unit,40,keys[i],labels[i]);
+        }
+    }
+
     static void local(Studio u, float y, float foot, List<Integer> items) {
         u.button(20, y, u.w - 40, "播放全部  ·  " + items.size() + " 首", "playPlaylist", true);
         y += 54;
-        float unit = (u.w - 40) / 3f;
-        String[] labels = {"重命名", "整合同步", "删除歌单"};
-        String[] actions = {"renamePlaylist", "syncLocal", "deletePlaylist"};
-        for (int i = 0; i < 3; i++) {
-            u.center(labels[i], 20 + unit * (i + .5f), y + 19, 13, true,
-                i == 2 ? Theme.DANGER : u.accent(), unit - 6);
-            u.hit(20 + unit * i, y, unit, 40, actions[i], labels[i]);
-        }
+        actions(u,y,true);
         float base = begin(u, y + 46, foot, items.size(), 66);
         for (int i = Math.max(0, (int)((u.upper - base) / 66)); i < items.size() && base + 66*i < u.lower; i++) {
             u.row(items.get(i), base + 66*i, "plRow", false, i < items.size() - 1);
@@ -70,6 +91,7 @@ final class PlaylistSheet {
         } else if (u.extRetry) count = "中断 · " + count;
         u.left(rp.platform.label + "  ·  " + count, 24, y-6, 12, false, Theme.TEXT_SECONDARY, w-(u.extRetry?128:48));
         if (u.extRetry) {
+            InteractionKit.highlight(u,"retryTracks",w-92,y-23,72,36);
             u.right("重试", w-26, y-6, 13, true, u.accent(), 64);
             u.hit(w-92, y-23, 72, 36, "retryTracks", "重新同步歌单");
         }
@@ -85,13 +107,7 @@ final class PlaylistSheet {
         }
         y += 52;
         if (!u.fusion.selecting && rp.id > 0) {
-            float unit = (w-40)/3;
-            String[] labels = {"刷新", "存为快照", "下载歌单"};
-            String[] actions = {"refreshTracks", "saveRemote", "extDownload"};
-            for (int i = 0; i < 3; i++) {
-                u.center(labels[i], 20+unit*(i+.5f), y+19, 13, true, u.accent(), unit-6);
-                u.hit(20+unit*i, y, unit, 40, actions[i], labels[i]);
-            }
+            actions(u,y,false);
             y += 44;
         }
         u.folderBar(y, u.fusion.selecting);

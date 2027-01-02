@@ -7,8 +7,9 @@ final class InteractionKit {
         switch(key) {
             case "toggleAutoSync": case "toggleHaptics": case "audioMotion":
             case "audioHeadroom": case "audioLevel": case "audioGap": case "audioFade":
-            case "audioVinyl": case "audioBypass": return true;
-            default: return key.startsWith("plPlatform:") || key.startsWith("preset:");
+            case "searchFilter": case "foldGroups": case "audioVinyl": case "audioBypass": return true;
+            default: return key.startsWith("searchType:") || key.startsWith("source:")
+                    || key.startsWith("plFold:") || key.startsWith("plPlatform:") || key.startsWith("preset:");
         }
     }
 

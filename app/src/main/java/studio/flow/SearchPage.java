@@ -159,31 +159,52 @@ final class SearchPage {
         }
     }
 
+    final Spring selection=Spring.fromResponse(0,.26f,.88f,.002f);
+    private boolean sourceMode;
+    private int scope(int source){
+        for(int i=0;i<MASKS.length;i++)if(source==MASKS[i])return i;
+        return 0;
+    }
+    boolean animate(Studio u,float dt){
+        int target=filters?scope(u.source):type;
+        if(sourceMode!=filters||u.sound.reduceMotion||u.tab!=Navigation.SEARCH){
+            selection.snap(target);
+            sourceMode=filters;
+            return false;
+        }
+        selection.setTarget(target);
+        return selection.step(dt);
+    }
     void draw(Studio u){
         float w=u.w,y=u.top+68;
-        int scope=0;
-        for(int i=0;i<MASKS.length;i++)if(u.source==MASKS[i])scope=i;
+        int scope=scope(u.source);
         String filter=scope==0?"筛选":SOURCES[scope];
         u.g.fill(w-152,u.top+13,88,34,17,filters||scope!=0?0x22ffffff:0x10ffffff);
+        InteractionKit.highlight(u,"searchFilter",w-152,u.top+13,88,34);
         u.center(filter,w-117,u.top+30,13,true,scope!=0?u.accent():Theme.TEXT_PRIMARY,62);
         u.icon(DOWN,w-79,u.top+30,12,1.7f,Theme.TEXT_SECONDARY);
         u.hit(w-154,u.top+6,92,48,"searchFilter","音源筛选，当前"+SOURCES[scope]);
         u.glass(20,y,w-40,46,23,0x20ffffff,0x12ffffff,false);
+        if(u.editing)u.g.edge(20,y,w-40,46,23,1,Spring.withAlpha(u.accent(),.65f));
         u.icon(FIND,44,y+23,18,1.8f,Theme.TEXT_SECONDARY);
         boolean empty=u.query.trim().isEmpty();
         if(!u.editing)u.left(empty?hint():u.query,66,y+23,14,false,empty?Theme.TEXT_TERTIARY:Theme.TEXT_PRIMARY,w-136);
         u.hit(20,y-1,w-40,48,"input","输入搜索内容");
         if(!u.query.isEmpty()){
+            InteractionKit.highlight(u,"clear",w-61,y+6,34,34);
             u.icon(X,w-44,y+23,16,1.9f,Theme.TEXT_SECONDARY);
             u.hit(w-68,y-1,48,48,"clear","清空关键词");
         }
         y+=51;
         float unit=(w-40)/4;
+        float index=selection.target==(filters?scope:type)?Spring.clamp(selection.value,0,3):(filters?scope:type);
+        u.g.fill(20,y+4,w-40,40,20,0x0effffff);
+        u.liquidCapsule(23+index*unit,y+7,unit-6,34,17);
         for(int i=0;i<4;i++){
             float x=20+i*unit;
             boolean chosen=filters?scope==i:type==i;
             String label=filters?SOURCES[i]:TYPES[i];
-            if(chosen)u.liquidCapsule(x,y+7,unit,34,17);
+            InteractionKit.highlight(u,filters?"source:"+MASKS[i]:"searchType:"+i,x+3,y+7,unit-6,34);
             u.center(label,x+unit/2,y+24,13.5f,chosen,chosen?Theme.TEXT_PRIMARY:Theme.TEXT_SECONDARY,unit);
             u.hit(x,y,unit,48,filters?"source:"+MASKS[i]:"searchType:"+i,label+(chosen?"，已选":""));
         }
@@ -233,10 +254,11 @@ final class SearchPage {
         boolean compact=u.lower-y<190;
         if(compact&&suggestions.size()>2)suggestions.subList(2,suggestions.size()).clear();
         int heading=compact?30:48;
-        float height=(recent==0?0:48+48*((recent+1)/2))+(suggestions.isEmpty()?56:heading+48*((suggestions.size()+1)/2));
+        float height=(recent==0?0:48+48*((recent+1)/2))+(suggestions.isEmpty()?0:heading+48*((suggestions.size()+1)/2));
         float pos=begin(u,y,height);
         if(recent>0){
             u.left("搜索历史",22,pos+24,16,true,Theme.TEXT_PRIMARY,u.w-110);
+            InteractionKit.highlight(u,"forgetQueries",u.w-86,pos+6,66,36);
             u.right("清空",u.w-22,pos+24,13,false,Theme.TEXT_SECONDARY,64);
             u.hit(u.w-86,pos,66,48,"forgetQueries","清空搜索历史");
             pos=chips(u,pos+48,u.recentQueries.subList(0,recent),"recentQuery:");
@@ -244,7 +266,7 @@ final class SearchPage {
         if(!suggestions.isEmpty()){
             u.left(type==PLAYLIST?"已有歌单":"试试搜索",22,pos+heading/2f,15,true,Theme.TEXT_PRIMARY,u.w-44);
             chips(u,pos+heading,suggestions,"suggest:");
-        }else u.center(hint(),u.w/2,pos+28,14,false,Theme.TEXT_SECONDARY,u.w-44);
+        }
         end(u);
     }
     private float chips(Studio u,float y,List<String> terms,String action){
@@ -252,7 +274,9 @@ final class SearchPage {
         for(int i=0;i<terms.size();i++){
             float x=22+(i%2)*(width+8),t=y+(i/2)*48;
             u.g.fill(x,t+6,width,36,18,0x12ffffff);
-            u.left(terms.get(i),x+14,t+24,13,false,Theme.TEXT_SECONDARY,width-28);
+            InteractionKit.highlight(u,action+i,x,t+6,width,36);
+            u.icon(FIND,x+17,t+24,13,1.6f,Theme.TEXT_TERTIARY);
+            u.left(terms.get(i),x+31,t+24,13,false,Theme.TEXT_SECONDARY,width-43);
             u.hit(x,t,width,48,action+i,terms.get(i));
         }
         return y+48*((terms.size()+1)/2);
