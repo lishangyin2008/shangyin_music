@@ -31,7 +31,13 @@ else
 fi
 "$BT/aapt2" link -o "$T/flow.apk" -I "$PLAT" -A app/src/main/assets --manifest "$T/AndroidManifest.xml" -0 mp3 "$T/resources.zip"
 mapfile -d '' JAVA_FILES < <(find app/src/main/java -type f -name '*.java' ! -name 'Ncm.java' -print0 | sort -z)
-java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 -bootclasspath "$PLAT" -classpath "$BT/core-lambda-stubs.jar:$T/deps" -d "$T/classes" "${JAVA_FILES[@]}"
+if [[ "${FLOW_ECJ_0200:-}" && "${1:-}" == --unsigned ]]; then
+    # The published 0.20.0 DEX was built using ECJ, not javac.
+    echo "cde026ff966b48b5e5f148b6f041ceff3cf4f85cf75155f4ec0f40e4ee14b545  $FLOW_ECJ_0200" | sha256sum -c -
+    java -jar "$FLOW_ECJ_0200" -1.8 -nowarn -encoding UTF-8 -classpath "$PLAT:$BT/core-lambda-stubs.jar:$T/deps" -d "$T/classes" "${JAVA_FILES[@]}"
+else
+    java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 -bootclasspath "$PLAT" -classpath "$BT/core-lambda-stubs.jar:$T/deps" -d "$T/classes" "${JAVA_FILES[@]}"
+fi
 mapfile -d '' CLASS_FILES < <(find "$T/classes" "$T/deps" -type f -name '*.class' -print0 | sort -z)
 "$BT/d8" --min-api 28 --lib "$PLAT" --output "$T/dex" "${CLASS_FILES[@]}"
 if [[ "${1:-}" == --unsigned || "$KEY_ALIAS" == androiddebugkey ]]; then

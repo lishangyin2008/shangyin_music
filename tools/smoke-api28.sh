@@ -13,8 +13,16 @@ release=""
 latest=""
 next_release=""
 system_release=""
-if [[ $# == 2 && "$1" == --upgrade-0181 && -n "$2" ]] || [[ $# == 0 && "$version" == 0.18.1 ]]; then
+ui_release=""
+if [[ $# == 2 && "$1" == --upgrade-0200 && -n "$2" ]] || [[ $# == 0 && "$version" == 0.20.0 ]]; then
+    ui_release=$(realpath -m "${2:-downloads/Flow-0.20.0.apk}")
+fi
+if [[ -n "$ui_release" ]]; then
+    system_release=downloads/Flow-0.18.1.apk
+elif [[ $# == 2 && "$1" == --upgrade-0181 && -n "$2" ]] || [[ $# == 0 && "$version" == 0.18.1 ]]; then
     system_release=$(realpath -m "${2:-downloads/Flow-0.18.1.apk}")
+fi
+if [[ -n "$system_release" ]]; then
     next_release=downloads/Flow-0.18.0.apk
     latest=downloads/Flow-0.17.0.apk
     release=downloads/Flow-0.16.0.apk
@@ -38,7 +46,7 @@ elif [[ $# == 2 && "$1" == --upgrade-0160 && -n "$2" ]]; then
 elif [[ $# == 2 && "$1" == --upgrade-0147 && -n "$2" ]]; then
     candidate=$(realpath -m "$2")
 elif [[ $# != 0 ]]; then
-    echo "usage: bash tools/smoke-api28.sh [--upgrade-0147 signed.apk | --upgrade-0160 signed.apk | --upgrade-0170 signed.apk | --upgrade-0180 signed.apk | --upgrade-0181 signed.apk]" >&2
+    echo "usage: bash tools/smoke-api28.sh [--upgrade-0147 signed.apk | --upgrade-0160 signed.apk | --upgrade-0170 signed.apk | --upgrade-0180 signed.apk | --upgrade-0181 signed.apk | --upgrade-0200 signed.apk]" >&2
     exit 2
 elif [[ "$version" == 0.16.0 ]]; then
     release=downloads/Flow-0.16.0.apk
@@ -85,10 +93,22 @@ if [[ -n "$latest" ]]; then
         next_args=(--successor "$candidate" --release-0160 "$release" --release-0170 "$latest" --release-0180 "$next_release")
         if [[ -n "$system_release" || ( $# == 0 && "${GITHUB_REF_NAME:-}" == feat/android-0181-system-media ) ]]; then
             next_args+=(--published-0180)
-            bash tools/rebuild-0160.sh --rc-0181
+            if [[ -z "$ui_release" ]]; then
+                bash tools/rebuild-0160.sh --rc-0181
+            fi
             if [[ -n "$system_release" ]]; then
                 system_args=(--successor "$candidate" --release-0160 "$release" --release-0170 "$latest"
-                    --release-0180 "$next_release" --release-0181 "$system_release" --against out/Flow-0.18.1-unsigned.apk)
+                    --release-0180 "$next_release" --release-0181 "$system_release")
+                if [[ -n "$ui_release" ]]; then
+                    mkdir -p out
+                    curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.37.0/ecj-3.37.0.jar -o out/ecj-3.37.0.jar
+                    FLOW_ECJ_0200="$PWD/out/ecj-3.37.0.jar" bash tools/build.sh --unsigned
+                    ui_args=("${system_args[@]}" --release-0200 "$ui_release" --against out/android/unsigned.apk)
+                    "${verify[@]}" "${ui_args[@]}"
+                    system_args+=(--published-0181)
+                else
+                    system_args+=(--against out/Flow-0.18.1-unsigned.apk)
+                fi
                 "${verify[@]}" "${system_args[@]}"
             else
                 mkdir -p out/api28
@@ -309,6 +329,9 @@ fi
 if [[ -n "$system_release" ]]; then
     upgrade_release 0180 0181 "$system_release" "${system_args[@]}"
 fi
+if [[ -n "$ui_release" ]]; then
+    upgrade_release 0181 0200 "$ui_release" "${ui_args[@]}"
+fi
 capture upgraded
 java -Djava.awt.headless=true tools/CheckFavorite.java out/api28
 adb shell input tap 180 245
@@ -361,7 +384,9 @@ capture calendar
 adb shell pidof "$pkg"
 adb logcat -b crash -d >out/api28/crash.txt
 if grep -F "$pkg" out/api28/crash.txt; then exit 1; fi
-if [[ -n "$system_release" ]]; then
+if [[ -n "$ui_release" ]]; then
+    echo "PASS signed 0.18.1 / 40 -> 0.20.0 / 41, same identity, favorite after restart and second track playing"
+elif [[ -n "$system_release" ]]; then
     echo "PASS signed 0.18.0 / 39 -> 0.18.1 / 40, same identity, favorite after restart and second track playing"
 elif [[ -n "$next_release" ]]; then
     echo "PASS signed 0.17.0 / 38 -> 0.18.0 / 39, same identity, favorite after restart and second track playing"
