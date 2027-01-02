@@ -27,6 +27,12 @@ public final class RemotePlaylist {
         this.subscribed = subscribed;
     }
 
+    public String countLabel(){
+        if(trackCount>0)return Math.max(trackCount,tracks.size())+" 首";
+        if(!tracks.isEmpty())return "已载入 "+tracks.size()+" 首";
+        return syncedAt>0?"0 首":"曲数未知";
+    }
+
     public static String qqImage(String raw) {
         if (raw == null) return "";
         String url = raw.trim().replace("&amp;", "&");

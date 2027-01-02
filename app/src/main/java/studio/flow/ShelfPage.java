@@ -292,7 +292,7 @@ final class ShelfPage {
             if(group==0)detail="自建 · "+u.lib.playlists.get(index).songIds.size()+" 首";
             else{
                 RemotePlaylist p=u.groupLists(group).get(index);
-                detail=p.platform.label+(p.trackCount>0?" · "+p.trackCount+" 首":"");
+                detail=p.platform.label+" · "+p.countLabel();
             }
         }
         u.center(detail,w/2,base+70,13,false,MUTED,w-44);

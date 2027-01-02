@@ -141,7 +141,7 @@ final class SearchPage {
             version=31*version+System.identityHashCode(p)+p.name.hashCode()+p.songIds.size();
         for(int g=1;g<=5;g++)for(int i=0;i<u.groupCount(g);i++){
             RemotePlaylist p=u.groupLists(g).get(i);
-            version=31*version+System.identityHashCode(p)+p.name.hashCode()+p.trackCount;
+            version=31*version+System.identityHashCode(p)+p.name.hashCode()+31L*p.trackCount+p.tracks.size()+p.syncedAt;
         }
         if(version==directoryVersion&&listQuery.equals(u.query))return;
         directoryVersion=version;listQuery=u.query;listTerm=Library.norm(listQuery);
@@ -154,7 +154,7 @@ final class SearchPage {
             RemotePlaylist p=u.groupLists(g).get(i);
             if((u.source!=0&&u.source!=p.platform.originBit)||!match(p.name))continue;
             if(p.id>0&&!seen.add(p.platform+"/"+p.id))continue;
-            lists.add(new ListHit(p.name,p.platform.label+"  ·  "+(p.trackCount>0?p.trackCount+" 首":"已存歌单"),
+            lists.add(new ListHit(p.name,p.platform.label+"  ·  "+p.countLabel(),
                 "extPl:"+Studio.GROUP_KEYS[g]+":"+i,p.coverUrl));
         }
     }

@@ -862,7 +862,7 @@ final class Studio {
                         "pl:" + p.id, rowY, i < lib.playlists.size() - 1);
                 }else{
                     RemotePlaylist rp=groupLists(group).get(i);
-                    String sub=(rp.trackCount>0?rp.trackCount+" 首":"曲数未知");
+                    String sub=rp.countLabel();
                     if(group==5)sub=rp.platform.label+"  ·  "+sub+(rp.syncedAt==0?"":"  ·  "+java.time.Instant.ofEpochMilli(rp.syncedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString().substring(5,16).replace('T',' ')+" 同步");
                     else if(rp.subscribed&&!rp.creator.isEmpty())sub+="  ·  "+rp.creator;
                     groupedPlaylistRow(MUSIC,group<3?0xff5a2430:0xff1c4a3a,rp.coverUrl,Integer.MIN_VALUE,

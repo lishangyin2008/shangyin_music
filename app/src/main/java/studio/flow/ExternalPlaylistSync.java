@@ -64,6 +64,7 @@ final class ExternalPlaylistSync {
         refresh = null;
         pending = 0;
         finished.clear();
+        qqTotals.clear();
         Studio ui = host.view();
         if (ui != null) {
             ui.extLoading = ui.extTracksLoading = false;
@@ -73,6 +74,15 @@ final class ExternalPlaylistSync {
 
     private boolean current(NetworkGate.Scope token, NetworkGate.Scope expected) {
         return token == expected && token.id == NetworkGate.revision() && host.online();
+    }
+
+    // Only carry complete counts within this account. Do not copy tracks or page state.
+    private final Map<Long,Integer> qqTotals=new HashMap<>();
+    private void rememberQQ(Studio ui,RemotePlaylist list){
+        if(list.platform!=Platform.QQ || list.id<0 || (list.id==0&&!"我喜欢".equals(list.name)))return;
+        qqTotals.put(list.id,list.trackCount);
+        for(RemotePlaylist p:ui.qqPlaylists)if(p.id==list.id)p.trackCount=list.trackCount;
+        for(RemotePlaylist p:ui.qqSubscribed)if(p.id==list.id)p.trackCount=list.trackCount;
     }
 
     void refresh(boolean force) {
@@ -101,6 +111,12 @@ final class ExternalPlaylistSync {
                     } else {
                         List<RemotePlaylist> created = ne ? ui.neteaseCreated : ui.qqPlaylists;
                         List<RemotePlaylist> saved = ne ? ui.neteaseSubscribed : ui.qqSubscribed;
+                        if(!ne){
+                            for(RemotePlaylist p:found){
+                                if(p.trackCount>0)qqTotals.put(p.id,p.trackCount);
+                                else p.trackCount=qqTotals.getOrDefault(p.id,0);
+                            }
+                        }
                         created.clear();
                         saved.clear();
                         for (RemotePlaylist p : found) (p.subscribed ? saved : created).add(p);
@@ -157,9 +173,10 @@ final class ExternalPlaylistSync {
                             if (!current(token, request)) return;
                             if (reset) list.tracks.clear();
                             list.tracks.addAll(rows);
-                            list.trackCount = total;
+                            list.trackCount = complete?Math.max(total,list.tracks.size()):total;
                             list.useTrackCover(rows);
                             if (complete) {
+                                rememberQQ(ui,list);
                                 ui.shelf.mix.invalidate();
                                 finished.add(list);
                                 list.syncedAt = System.currentTimeMillis();

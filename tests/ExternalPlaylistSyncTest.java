@@ -14,6 +14,7 @@ final class ExternalPlaylistSyncTest implements ExternalPlaylistSync.Host {
         public void execute(Runnable task) { work.add(task); }
     };
     private final ExternalPlaylistSync sync = new ExternalPlaylistSync(this, work::add, work::add, pages);
+    private int declared=2;
     private int account = 1, resets, extended, loaded;
     private boolean fail, online = true;
 
@@ -30,7 +31,7 @@ final class ExternalPlaylistSyncTest implements ExternalPlaylistSync.Host {
         int owner = account;
         return new ExternalPlaylistSync.Source() {
             RemotePlaylist list(boolean saved) {
-                return new RemotePlaylist(platform, owner, "合成", "", "", 2, saved);
+                return new RemotePlaylist(platform, owner, "合成", "", "", declared, saved);
             }
             public Collection<RemotePlaylist> playlists() { return Arrays.asList(list(false), list(true)); }
             public List<RemotePlaylist> discover() { return Collections.singletonList(list(false)); }
@@ -82,6 +83,18 @@ final class ExternalPlaylistSyncTest implements ExternalPlaylistSync.Host {
         drain(work);
         drain(posted);
         check(b.tracks.size() == 2 && sync.complete(b) && !ui.extRetry);
+        declared=0;
+        sync.refresh(true);
+        drain(work);drain(posted);
+        check(ui.qqSubscribed.get(0).trackCount==2);
+        check(ui.neteaseCreated.get(0).trackCount==0);
+        RemotePlaylist partial=ui.neteaseCreated.get(0);
+        partial.tracks.add(b.tracks.get(0));
+        check(partial.countLabel().equals("已载入 1 首"));
+        sync.invalidate();
+        sync.refresh(true);
+        drain(work);drain(posted);
+        check(ui.qqSubscribed.get(0).trackCount==0);
         sync.load(a);
         drain(work);
         sync.invalidate();

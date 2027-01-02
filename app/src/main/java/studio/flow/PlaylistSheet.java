@@ -84,11 +84,10 @@ final class PlaylistSheet {
 
     static void remote(Studio u, float y, float foot, RemotePlaylist rp) {
         float w = u.w;
-        String count = rp.tracks.size() + " 首";
-        if (u.extTracksLoading) {
-            count = rp.trackCount > rp.tracks.size() ? "已载入 " + rp.tracks.size() + " / " + rp.trackCount
-                : "正在载入 · " + count;
-        } else if (u.extRetry) count = "中断 · " + count;
+        int loaded=rp.tracks.size();
+        String count=rp.trackCount>loaded ? "已载入 "+loaded+" / "+rp.trackCount+" 首" : rp.countLabel();
+        if(u.extRetry)count="中断 · "+count;
+        else if(u.extTracksLoading && rp.trackCount<=0 && loaded==0)count="正在载入…";
         u.left(rp.platform.label + "  ·  " + count, 24, y-6, 12, false, Theme.TEXT_SECONDARY, w-(u.extRetry?128:48));
         if (u.extRetry) {
             InteractionKit.highlight(u,"retryTracks",w-92,y-23,72,36);

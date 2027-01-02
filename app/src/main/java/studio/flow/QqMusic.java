@@ -343,7 +343,7 @@ final class QqMusic {
             String pic = playlistCover(cd);
             JSONArray songs = cd.optJSONArray("songlist");
             List<OnlineTrack> tracks = parseSongList(songs);
-            RemotePlaylist rp = new RemotePlaylist(OnlineTrack.Platform.QQ, id, name, creator, pic, tracks.size(), false);
+            RemotePlaylist rp = new RemotePlaylist(OnlineTrack.Platform.QQ, id, name, creator, pic, Math.max(playlistCount(cd),tracks.size()), false);
             rp.tracks.addAll(tracks);rp.useTrackCover(tracks);
             return rp;
         } catch (JSONException e) {
@@ -364,6 +364,17 @@ final class QqMusic {
         return "";
     }
 
+    private static final String[] COUNT_KEYS={"total_song_num","totalSongNum","total_song_count",
+        "song_cnt","songCnt","songnum","songNum","song_num","song_count","songCount","trackCount","subtitle_num"};
+    static int playlistCount(JSONObject row){
+        if(row==null)return 0;
+        for(String key:COUNT_KEYS){
+            int n=row.optInt(key,0);
+            if(n>0)return n;
+        }
+        return 0;
+    }
+
     private static void readLists(JSONArray rows,boolean saved,Map<Long,RemotePlaylist> out){
         if(rows==null)return;
         for(int i=0;i<rows.length();i++){
@@ -374,7 +385,7 @@ final class QqMusic {
             boolean subscribed=saved||o.optBoolean("subscribed")||o.optInt("is_fav")==1||o.optInt("is_collect")==1;
             boolean liked=!subscribed&&(o.optInt("dirid",o.optInt("dirId"))==201||name.equals("我喜欢")||name.equals("我喜欢的音乐"));
             if(id<=0&&!liked)continue;
-            int count=o.optInt("song_cnt",o.optInt("songnum",o.optInt("subtitle_num",o.optInt("song_num"))));
+            int count=playlistCount(o);
             String author=o.optString("nickname",o.optString("creator_name","QQ 音乐"));
             RemotePlaylist item=new RemotePlaylist(OnlineTrack.Platform.QQ,id,liked?"我喜欢":name,author,playlistCover(o),count,subscribed);
             RemotePlaylist previous=out.get(id);
@@ -557,10 +568,13 @@ final class QqMusic {
                 List<OnlineTrack> page=parseSongList(rows);page.removeIf(t->!seen.add(t.qqMid));
                 if(page.isEmpty())break;
                 start+=rows.length();
+                // Top-level song_num can be the requested page size, not the library total.
                 int total=data.optInt("total_song_num");
-                if(total<=0)total=declared;
-                boolean done=total>0?start>=total:rows.length()<100;
-                cb.append(page,Math.max(total,start),done);
+                if(total<=0)total=data.optInt("totalSongNum");
+                if(total<=0)total=playlistCount(data.optJSONObject("dirinfo"));
+                if(total<=0)total=playlistCount(data.optJSONObject("dissinfo"));
+                boolean done=total>0?start>=total:rows.length()<100 && declared<=start;
+                cb.append(page,total>0?Math.max(total,start):done?start:declared>start?declared:0,done);
                 if(done)return;
             }
         }catch(Exception e){if(start>0)throw new IOException("QQ 歌单同步中断");}
@@ -568,7 +582,7 @@ final class QqMusic {
         if(start>0)throw new IOException("QQ 音乐只返回了部分曲目");
         if(pl.id<=0)throw new IOException("QQ 未返回喜欢列表，请检查登录和可见权限");
         RemotePlaylist back=playlist(pl.shareUrl(),raw);
-        cb.append(back.tracks,Math.max(pl.trackCount,back.tracks.size()),true);
+        cb.append(back.tracks,Math.max(pl.trackCount,back.trackCount),true);
     }
     static List<RemotePlaylist> discover(String raw){
         String c=normalizeCookie(raw);
@@ -589,7 +603,7 @@ final class QqMusic {
             if(rows!=null)for(int i=0;i<rows.length()&&result.size()<6;i++){
                 JSONObject row=rows.optJSONObject(i);if(row==null)continue;
                 long id=row.optLong("content_id",row.optLong("tid"));
-                if(id>0)result.add(new RemotePlaylist(OnlineTrack.Platform.QQ,id,row.optString("title",row.optString("dissname")),"QQ 音乐",playlistCover(row),row.optInt("song_cnt"),false));
+                if(id>0)result.add(new RemotePlaylist(OnlineTrack.Platform.QQ,id,row.optString("title",row.optString("dissname")),"QQ 音乐",playlistCover(row),playlistCount(row),false));
             }
         }catch(Exception ignored){}
         return result;
