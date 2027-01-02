@@ -1,5 +1,9 @@
 # 商隐音乐同步记录
 
+## 2027-01-02 · 0.20.0 开发底座
+dev/android-0200 从 564a5d2 建立。fc447ba 平台能力与模拟验证，77191b4 下载页分离及交互组件。平台卡片采用 D 方案，尚未实装。真实登录和旧模型桥接待完成。Java 回归通过，Android APK 未构建。协作边界见 docs/GEMINI_0200.md。正式下载仍为 0.18.1。
+
+
 ## 2026-12-31 · 0.14.7 / 36 已正式发布
 
 - 原证书签发的 [a7f6d63](https://github.com/lishangyin2008/shangyin_music/commit/a7f6d63df26dbd0add5421a39d94e6c60c13b221) 已快进至 main。包名 studio.flow.music，固定随机队列已交付。README 与 downloads/Flow-0.14.7.apk 回读一致，8,947,016 字节，SHA-256 为 `48dd7496aad3466d755a092424310fbe6457128e189747e9eaccae47fc756ff1`。
