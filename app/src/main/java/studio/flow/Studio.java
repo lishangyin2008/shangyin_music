@@ -143,7 +143,13 @@ final class Studio {
     float ambientPhase = 0f;
     float toastAlpha = -1f;
     String pressedKey = "";
-    float pressScale = 1f;
+    float pressScale = 1f, pressX, pressY;
+    boolean pressPainted,pressReleased;
+    void clearPress(){
+        pressReleased=false;
+        pressedKey="";
+        pressScale=1f;
+    }
     float overscrollY = 0f;
 
     Brush g;
@@ -162,7 +168,7 @@ final class Studio {
     float resolvedFilterPill() { return filterPill < 0f ? filter : Spring.clamp(filterPill, -0.2f, 4.2f); }
     float resolvedCoverBreath() { return coverBreath < 0f ? (playing ? 1f : 0.94f) : Spring.clamp(coverBreath, 0.84f, 1.06f); }
     float resolvedToastAlpha() { return toastAlpha < 0f ? (status.isEmpty() ? 0f : 1f) : Spring.clamp(toastAlpha, 0f, 1f); }
-    float pressFactor(String key) { return !pressedKey.isEmpty() && pressedKey.equals(key) ? pressScale : 1f; }
+    float pressFactor(String key) { return !sound.reduceMotion && !pressedKey.isEmpty() && pressedKey.equals(key) ? pressScale : 1f; }
 
     static int wrapIndex(int i, int n) { return n <= 0 ? 0 : ((i % n) + n) % n; }
     float resolvedDeckPos(int n) {
@@ -251,7 +257,7 @@ final class Studio {
     }
 
     void draw(Brush brush, float width, float height, float head, float foot) {
-        g = brush; w = width; h = height; top = head; upper = 0; lower = h; hits.clear();
+        g = brush; w = width; h = height; top = head; upper = 0; lower = h; hits.clear(); pressPainted=false;
         nav = Navigation.barTop(h,foot); mini = Navigation.miniTop(nav);
         light.prepare(this);
         int bgTop = tab == 0 ? light.sky : tab==Navigation.SHELF?0xff111927:Theme.BG_VOID;
@@ -301,6 +307,7 @@ final class Studio {
         if(frosted)g.endBackdrop();
         if (sOpen > 0.005f && !sName.isEmpty()) panel(sName, sOpen);
 
+        InteractionKit.fallback(this);
         float tAlpha = resolvedToastAlpha();
         if (!status.isEmpty() && tAlpha > 0.02f) {
             float ty = top + 72 - (1f - tAlpha) * 14f;

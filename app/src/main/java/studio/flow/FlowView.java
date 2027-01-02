@@ -160,8 +160,7 @@ final class FlowView extends View {
     // Called only from deliberate touch paths. No override flags or vibrator service.
     private void pulse(int kind){
         if(suspended||!activity.resumed||!hasWindowFocus()||!isAttachedToWindow()
-            ||!ui.hapticsEnabled||!isHapticFeedbackEnabled()
-            ||!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+            ||!ui.hapticsEnabled||!isHapticFeedbackEnabled())return;
         long now=android.os.SystemClock.uptimeMillis();
         if(now-lastPulse<70)return;
         if(android.provider.Settings.System.getInt(activity.getContentResolver(),
@@ -171,10 +170,28 @@ final class FlowView extends View {
     }
     private void tickHaptic(){pulse(HapticFeedbackConstants.CLOCK_TICK);}
 
+    private void clearPress(){
+        ui.clearPress();
+        pressSpring.snap(1f);
+    }
+
+    private int audioValue(){
+        if(key.equals("balance"))return ui.sound.balance;
+        if(key.equals("crossfade"))return ui.sound.crossfade;
+        if(key.equals("crossfeed"))return ui.sound.crossfeed;
+        return ui.sound.gains[Integer.parseInt(key.substring(3))];
+    }
+    private void adjustAudio(float x,float y){
+        int before=audioValue();
+        ui.audio.drag(ui.sound,key,x,y);
+        if(InteractionKit.detent(key,before,audioValue()))tickHaptic();
+    }
+
     private CollectionView dragRack;
     void freeze(boolean stop){
         suspended=stop;
         if(stop){
+            clearPress();
             releaseRate();
             removeCallbacks(ambientTick);
             Choreographer.getInstance().removeFrameCallback(frameCallback);
@@ -487,6 +504,7 @@ final class FlowView extends View {
         if(gesture==SLEEVE_DRAG)ui.collection.releaseSleeve(0,true);
         if(gesture==RACK_DRAG)dragRack.finishBrowse(0,true);
         if(gesture==SHELF_SEEK)ui.shelf.release(ui,true);
+        clearPress();
         touchDown=false;gesture=0;seeking=false;longPressFired=false;
         if(choreographerActive){
             removeCallbacks(ambientTick);
@@ -516,6 +534,8 @@ final class FlowView extends View {
         if(wideActive&&event.getActionMasked()!=MotionEvent.ACTION_MOVE)resetWide();
         switch(event.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
+                clearPress();
+                ui.pressX=x;ui.pressY=y;
                 interact();
                 removeCallbacks(longPressTask);
                 scroller.forceFinished(true);
@@ -539,7 +559,7 @@ final class FlowView extends View {
                     tickHaptic();
                 }else if(key.startsWith("eq:")||key.equals("balance")||key.equals("crossfade")||key.equals("crossfeed")){
                     gesture=8;
-                    ui.audio.drag(ui.sound,key,x,y);invalidate();
+                    adjustAudio(x,y);invalidate();
                 }else if(key.equals("seek")){
                     ui.stage.jump();
                     gesture=3;seeking=true;
@@ -556,7 +576,8 @@ final class FlowView extends View {
                     // 所有按钮按压微缩
                     ui.pressedKey=key;
                     pressSpring.setResponse(0.15f,0.72f);
-                    pressSpring.setTarget("full".equals(key)?.985f:.91f);
+                    pressSpring.setTarget(ui.sound.reduceMotion?1f:"full".equals(key)?.985f:.93f);
+                    invalidate();
                     ensureAnimating();
                 }
                 return true;
@@ -598,10 +619,7 @@ final class FlowView extends View {
                     }else if(overlay||y0<ui.mini){
                         gesture=2;
                     }else gesture=6;
-                    if(gesture!=0){
-                        pressSpring.setResponse(0.20f,0.58f);
-                        pressSpring.setTarget(1f);
-                    }
+                    if(gesture!=0)clearPress();
                 }
                 if(gesture==PLATFORM_DRAG&&!ui.sound.reduceMotion)ui.platformDeck.drag(dx,ui.w);
                 if(gesture==FOLDER_DRAG&&!ui.sound.reduceMotion)
@@ -668,7 +686,7 @@ final class FlowView extends View {
                     }
                 }
                 if(gesture==7)ui.stage.move(start,dy);
-                if(gesture==8)ui.audio.drag(ui.sound,key,x,y);
+                if(gesture==8)adjustAudio(x,y);
                 if(seeking)ui.position=(int)(ui.length*clamp((x-ui.seekStart)/Math.max(1,ui.seekEnd-ui.seekStart),1));
                 ensureAnimating();
                 return true;
@@ -676,6 +694,9 @@ final class FlowView extends View {
             case MotionEvent.ACTION_UP:{
                 removeCallbacks(longPressTask);
                 if(longPressFired){longPressFired=false;if(velocity!=null)velocity.clear();return true;}
+                if(key==null||!key.equals(ui.at(x,y)))clearPress();
+                ui.pressReleased=true;
+                invalidate();
                 final int finishedGesture=gesture;
                 final boolean wasSeeking=seeking;
                 // 必须在派发任何动作前立刻释放 touchDown 与 gesture，防止弹簧在松手后被锁死卡在半路
@@ -730,10 +751,9 @@ final class FlowView extends View {
                 if(finishedGesture==SLEEVE_DRAG)ui.collection.releaseSleeve(vxDp,false);
                 if(finishedGesture==0&&key!=null&&key.equals(ui.at(x,y))){
                     performClick();
-                    if(InteractionKit.ticks(key)||(key.startsWith("tab:")&&!key.equals("tab:"+ui.navSlot()))||key.startsWith("like:")
-                        ||key.equals("toggle")||key.equals("full")||key.equals("next")||key.equals("prev")
-                        ||key.equals("nextCard")||key.equals("mode"))tickHaptic();
+                    boolean tick=InteractionKit.tickForTap(ui,key);
                     activity.act(key);
+                    if(tick)tickHaptic();
                 }
                 if(finishedGesture==1){
                     int step=Spring.gearStep(dx,vxDp,28f,180f);
@@ -778,6 +798,8 @@ final class FlowView extends View {
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
+                clearPress();
+                invalidate();
                 if(gesture==PLATFORM_DRAG)ui.platformDeck.release(ui.sound.reduceMotion);
                 if(gesture==SHELF_SEEK)ui.shelf.release(ui,true);
                 folderSlide.setTarget(0);
