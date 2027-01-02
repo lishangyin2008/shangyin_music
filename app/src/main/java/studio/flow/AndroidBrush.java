@@ -322,6 +322,21 @@ final class AndroidBrush extends Brush {
         float sz=Math.min(w,h)*.38f;
         path(icon,x+(w-sz)/2,y+(h-sz)/2,sz,Math.max(1.5f,sz/11),0xd8ffffff);
     }
+    private final Path response=new Path();
+    void responsePath(float x,float step,float[] y,float baseline,int stroke,int fill){
+        response.rewind();
+        response.moveTo(x,y[0]);
+        for(int i=1;i<y.length;i++)response.lineTo(x+i*step,y[i]);
+        paint(stroke,2.2f);
+        cv.drawPath(response,p);
+        if((fill>>>24)!=0){
+            response.lineTo(x+(y.length-1)*step,baseline);
+            response.lineTo(x,baseline);
+            response.close();
+            paint(fill,0);
+            cv.drawPath(response,p);
+        }
+    }
     void path(String d,float x,float y,float size,float t,int color){
         Path shape=cache.get(d);
         if(shape==null){

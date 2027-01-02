@@ -131,6 +131,21 @@ public final class Preview extends Brush {
         g.translate(x + w / 2, y + h / 2); g.scale(scale, scale); g.translate(-k * (i % 2 + .5), -k * (i / 2 + .5));
         g.drawImage(covers, 0, 0, null); restore();
     }
+    void responsePath(float x,float step,float[] y,float baseline,int stroke,int fill){
+        Path2D.Float shape=new Path2D.Float();
+        shape.moveTo(x,y[0]);
+        for(int i=1;i<y.length;i++)shape.lineTo(x+i*step,y[i]);
+        save();
+        g.setStroke(new BasicStroke(2.2f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+        g.setColor(new Color(stroke,true));
+        g.draw(shape);
+        shape.lineTo(x+(y.length-1)*step,baseline);
+        shape.lineTo(x,baseline);
+        shape.closePath();
+        g.setColor(new Color(fill,true));
+        g.fill(shape);
+        restore();
+    }
     void path(String d, float x, float y, float size, float t, int c) {
         Path2D.Float p = paths.get(d);
         if (p == null) {

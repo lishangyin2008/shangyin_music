@@ -73,6 +73,18 @@ public final class SoundPanelTest {
     }
 
     public static void main(String[] args) throws Exception {
+        // Reproduce the steep +1/+10/0/-10 transition. Every scanline must meet the stroke.
+        BufferedImage plot=new BufferedImage(320,120,BufferedImage.TYPE_INT_RGB);
+        Preview pen=new Preview(plot.createGraphics());
+        SoundProfile profile=new SoundProfile();
+        profile.gains[0]=1;profile.gains[1]=10;profile.gains[3]=-10;
+        new SoundPanel().drawResponseCurve(pen,profile,10,300,60,0xffffffff);
+        for(int y=16;y<=104;y++){
+            boolean found=false;
+            for(int x=53;x<=117;x++)if((plot.getRGB(x,y)&255)>120)found=true;
+            check(found,"gap in EQ stroke at y="+y);
+        }
+        pen.g.dispose();
         ensureCovers();
         int[][] viewports = {{350, 660}, {412, 892}, {490, 940}};
         String[] requiredKeys = {

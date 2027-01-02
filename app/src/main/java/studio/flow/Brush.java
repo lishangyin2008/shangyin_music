@@ -53,6 +53,7 @@ abstract class Brush {
         float sz=Math.min(w,h)*.40f;
         path(icon,x+(w-sz)/2,y+(h-sz)/2,sz,1.75f,0xd8ffffff);
     }
+    abstract void responsePath(float x,float step,float[] y,float baseline,int stroke,int fill);
     abstract void path(String d,float x,float y,float size,float stroke,int color);
     float measure(String s,float size,boolean bold){return s.length()*size;}
     abstract void text(String s,float x,float y,float size,boolean bold,int c,int align,float width);

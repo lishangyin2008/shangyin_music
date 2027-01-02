@@ -11,7 +11,7 @@ final class SoundPanel {
     private static final float CARD_R = 20f;
     private static final float EQ_HALF = 44f; // ±10 dB 对应 ±44dp（每 dB 4.4dp）
     private static final float EQ_STEP = 4.4f;
-    private static final int CURVE_SAMPLES = 72;
+    private final float[] responseY = new float[101];
 
     void draw(Studio u, float y, float foot) {
         Brush g = u.g;
@@ -86,7 +86,7 @@ final class SoundPanel {
         u.left("0", MARGIN + 9f, mid, 8.2f, false, TEXT_TERTIARY, 12f);
         u.left("-10", MARGIN + 5f, mid + 10 * EQ_STEP, 8.2f, false, TEXT_TERTIARY, 20f);
 
-        // 基于 SoundProfile.response(hz) 的实时频响预览（纯 fill 绘制，零路径缓存增长、零 I/O）
+        // 基于 SoundProfile.response(hz) 的实时频响预览（连续路径，复用采样数组）
         drawResponseCurve(g, p, innerLeft, innerW, mid, acc);
 
         // 10 段推子与触控热区
@@ -220,23 +220,14 @@ final class SoundPanel {
         u.lower = u.h;
     }
 
-    private static void drawResponseCurve(Brush g, SoundProfile p, float left, float width, float mid, int acc) {
-        int lineColor = p.bypass ? 0x558c93a3 : Spring.withAlpha(acc, 0.85f);
-        int areaColor = p.bypass ? 0x00000000 : Spring.withAlpha(acc, 0.14f);
-        float stepW = width / CURVE_SAMPLES;
-        double minLog = Math.log(25.0);
-        double spanLog = Math.log(18000.0) - minLog;
-        for (int s = 0; s < CURVE_SAMPLES; s++) {
-            float t = (s + 0.5f) / CURVE_SAMPLES;
-            float hz = (float) Math.exp(minLog + spanLog * t);
-            float db = Spring.clamp(p.response(hz), -11f, 11f);
-            float cy = mid - db * EQ_STEP;
-            float cx = left + s * stepW;
-            if (!p.bypass && Math.abs(mid - cy) > 0.8f) {
-                g.fill(cx, Math.min(mid, cy), Math.max(1f, stepW - 0.6f), Math.abs(mid - cy), 0, areaColor);
-            }
-            g.fill(cx, cy - 1.1f, Math.max(1.5f, stepW + 0.4f), 2.2f, 1.1f, lineColor);
+    void drawResponseCurve(Brush g, SoundProfile p, float left, float width, float mid, int acc) {
+        // Slider centres are at 5%, 15%, ... 95%, one octave apart.
+        for(int i=0;i<responseY.length;i++){
+            float hz=(float)(31.25*Math.pow(2,(i-5)/10.0));
+            responseY[i]=mid-Spring.clamp(p.response(hz),-11f,11f)*EQ_STEP;
         }
+        g.responsePath(left,width/(responseY.length-1),responseY,mid,
+            p.bypass?0x558c93a3:Spring.withAlpha(acc,.85f),p.bypass?0:Spring.withAlpha(acc,.14f));
     }
 
     private static String safe(String s, String fallback) {
