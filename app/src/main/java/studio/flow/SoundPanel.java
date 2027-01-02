@@ -75,10 +75,7 @@ final class SoundPanel {
         u.left("交叉馈送",26,y+6,12.5f,true,TEXT_PRIMARY,96);
         u.right(p.crossfeed==0?"关闭":p.crossfeed+"%",w-26,y+6,12,true,p.bypass?TEXT_TERTIARY:acc,88);
         feedLeft=34;feedRight=w-34;
-        float fThumb=feedLeft+(feedRight-feedLeft)*p.crossfeed/100f;
-        g.fill(feedLeft,y+28,feedRight-feedLeft,4,2,0x35ffffff);
-        if(p.crossfeed>0&&!p.bypass)g.fill(feedLeft,y+28,fThumb-feedLeft,4,2,acc);
-        g.fill(fThumb-7,y+23,14,14,7,TEXT_PRIMARY);
+        InteractionKit.slider(u,feedLeft,feedRight,y+30,p.crossfeed/100f,!p.bypass);
         u.hit(20,y+12,w-40,34,"crossfeed","交叉馈送 0 到 100%");
         y+=48;
         u.glass(20,y,w-40,250,20,SURFACE_CARD,0x0bffffff);

@@ -160,7 +160,7 @@ final class FlowView extends View {
     // Called only from deliberate touch paths. No override flags or vibrator service.
     private void pulse(int kind){
         if(suspended||!activity.resumed||!hasWindowFocus()||!isAttachedToWindow()
-            ||!ui.hapticsEnabled||ui.sound.reduceMotion||!isHapticFeedbackEnabled()
+            ||!ui.hapticsEnabled||!isHapticFeedbackEnabled()
             ||!android.animation.ValueAnimator.areAnimatorsEnabled())return;
         long now=android.os.SystemClock.uptimeMillis();
         if(now-lastPulse<70)return;
@@ -717,7 +717,7 @@ final class FlowView extends View {
                 if(finishedGesture==SLEEVE_DRAG)ui.collection.releaseSleeve(vxDp,false);
                 if(finishedGesture==0&&key!=null&&key.equals(ui.at(x,y))){
                     performClick();
-                    if((key.startsWith("tab:")&&!key.equals("tab:"+ui.navSlot()))||key.startsWith("like:")
+                    if(InteractionKit.ticks(key)||(key.startsWith("tab:")&&!key.equals("tab:"+ui.navSlot()))||key.startsWith("like:")
                         ||key.equals("toggle")||key.equals("full")||key.equals("next")||key.equals("prev")
                         ||key.equals("nextCard")||key.equals("mode"))tickHaptic();
                     activity.act(key);
