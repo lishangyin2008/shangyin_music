@@ -1,135 +1,285 @@
 package studio.flow;
+
 import static studio.flow.Spring.*;
 import static studio.flow.Theme.*;
 
 /** Pure UI and bounded parameter edits. Effects are committed on gesture release. */
 final class SoundPanel {
-    float mid,left,right,fadeLeft,fadeRight,feedLeft,feedRight;
-    private static final String[] TITLE={"频率","增益","Q 值"};
-    void draw(Studio u,float y,float foot){
-        Brush g=u.g;
-        SoundProfile p=u.sound;
-        float w=u.w;
-        u.upper=y;u.lower=u.h-foot-6;u.sheetMax=Math.max(0,y+808-u.lower);
-        g.save();g.clip(0,y,w,u.lower-y,0);
-        y-=Math.min(u.sheetScroll,u.sheetMax);
-        int acc=u.accent();
-        // 顶部单行实际链路状态 + 一键旁路（绝不虚标 bit-perfect）
-        u.left(u.output+"  ·  "+u.effects,24,y+12,11.8f,true,p.bypass?TEXT_TERTIARY:TEXT_SECONDARY,w-122);
-        String bpLabel=p.bypass?"已旁路":"旁路";
-        if(p.bypass)g.fill(w-84,y,64,26,13,acc);
-        else u.glass(w-84,y,64,26,13,0x22ffffff,0x0cffffff,false);
-        u.center(bpLabel,w-52,y+13,11.5f,true,p.bypass?Theme.onAccent(acc):TEXT_PRIMARY,60);
-        u.hit(w-90,y-6,74,38,"audioBypass","音效旁路开关");
-        y+=34;
-        float seg=(w-40)/4f;
-        for(int i=0;i<4;i++){
-            float x=20+i*seg;
-            boolean active=!p.bypass&&p.preset==i;
-            if(active)g.fill(x+3,y,seg-6,36,18,Spring.withAlpha(acc,.24f));
-            else u.glass(x+3,y,seg-6,36,18,0x1cffffff,0x08ffffff,false);
-            if(active)g.edge(x+3.5f,y+.5f,seg-7,35,17.5f,1.1f,acc);
-            u.center(SoundProfile.NAMES[i],x+seg/2,y+18,13f,active,active?acc:TEXT_PRIMARY,seg-4);
-            u.hit(x,y,seg,36,"preset:"+i,SoundProfile.NAMES[i]);
+    float mid, left, right, fadeLeft, fadeRight, feedLeft, feedRight;
+    private static final String[] TITLE = {"频率", "增益", "Q 值"};
+    private static final float MARGIN = 20f;
+    private static final float CARD_R = 20f;
+    private static final float EQ_HALF = 44f; // ±10 dB 对应 ±44dp（每 dB 4.4dp）
+    private static final float EQ_STEP = 4.4f;
+    private static final int CURVE_SAMPLES = 72;
+
+    void draw(Studio u, float y, float foot) {
+        Brush g = u.g;
+        SoundProfile p = u.sound;
+        float w = u.w;
+        float cardW = w - MARGIN * 2;
+        int acc = u.accent();
+        float startY = y;
+
+        // 预先估算精确总高度，确保末行说明与交叉淡化滑块永远完整滚入视野
+        float totalH = 48f + 12f + 48f + 12f + 178f + 14f + 40f + 78f + 12f
+            + 20f + 132f + 12f + 20f + 322f + 34f;
+        u.upper = startY;
+        u.lower = u.h - foot - 6f;
+        float viewportH = Math.max(1f, u.lower - u.upper);
+        u.sheetMax = Math.max(0f, totalH - viewportH);
+        float scrollOffset = Spring.clamp(u.sheetScroll, 0f, u.sheetMax);
+
+        g.save();
+        g.clip(0, startY, w, viewportH, 0);
+        y = startY - scrollOffset;
+
+        // 1. 顶部实际输出链路控制台栏 + 一键旁路（诚实状态，绝不虚标 bit-perfect）
+        u.glass(MARGIN, y, cardW, 48f, 16f, SURFACE_CARD, 0x10131922);
+        int dotCol = p.bypass ? TEXT_TERTIARY : Theme.SUCCESS;
+        g.fill(MARGIN + 14f, y + 20.5f, 7f, 7f, 3.5f, dotCol);
+        String routeText = safe(u.output, "系统输出") + "  ·  " + (p.bypass ? "音效已旁路" : safe(u.effects, "均衡器"));
+        u.left(routeText, MARGIN + 29f, y + 24f, 11.8f, true, p.bypass ? TEXT_TERTIARY : TEXT_SECONDARY, cardW - 116f);
+
+        float bpW = 68f, bpX = MARGIN + cardW - bpW - 8f;
+        InteractionKit.highlight(u, "audioBypass", bpX - 2f, y + 6f, bpW + 4f, 36f);
+        if (p.bypass) g.fill(bpX, y + 9f, bpW, 30f, 15f, acc);
+        else u.glass(bpX, y + 9f, bpW, 30f, 15f, 0x20ffffff, 0x0cffffff, false);
+        u.center(p.bypass ? "已旁路" : "旁路", bpX + bpW * 0.5f, y + 24f, 11.5f, true,
+            p.bypass ? Theme.onAccent(acc) : TEXT_PRIMARY, bpW - 8f);
+        u.hit(bpX - 4f, y, bpW + 8f, 48f, "audioBypass", "音效旁路开关");
+        y += 60f;
+
+        // 2. 音效预设分段条（单一圆角控制台容器，48dp 触控高度）
+        u.glass(MARGIN, y, cardW, 48f, 24f, 0x14ffffff, 0x0bffffff);
+        float seg = (cardW - 6f) / 4f;
+        for (int i = 0; i < 4; i++) {
+            float x = MARGIN + 3f + i * seg;
+            boolean active = !p.bypass && p.preset == i;
+            String key = "preset:" + i;
+            if (active) {
+                u.liquidCapsule(x, y + 3f, seg, 42f, 21f);
+                g.fill(x + 2f, y + 5f, seg - 4f, 38f, 19f, Spring.withAlpha(acc, 0.14f));
+            }
+            InteractionKit.highlight(u, key, x + 3f, y + 6f, seg - 6f, 36f);
+            u.center(SoundProfile.NAMES[i], x + seg * 0.5f, y + 24f, 12.8f, active,
+                active ? acc : (p.bypass ? TEXT_TERTIARY : TEXT_PRIMARY), seg - 8f);
+            u.hit(x, y, seg, 48f, key, SoundProfile.NAMES[i]);
         }
-        y+=46;u.glass(20,y,w-40,148,20,0x1dffffff,0x0affffff);
-        mid=y+74;seg=(w-56)/10;
-        g.fill(32,mid,w-64,1,0,0x24ffffff);
-        for(int i=0;i<10;i++){
-            float x=28+(i+.5f)*seg,sy=mid-(p.bypass?0:p.gains[i])*4.2f;
-            int barCol=p.bypass?TEXT_TERTIARY:acc;
-            u.center((p.gains[i]>0?"+":"")+p.gains[i],x,y+13,9.5f,true,p.gains[i]==0||p.bypass?TEXT_TERTIARY:acc,seg);
-            g.fill(x-1.6f,mid-42,3.2f,84,2,0x29ffffff);
-            g.fill(x-1.6f,Math.min(mid,sy),3.2f,Math.abs(mid-sy),2,barCol);
-            g.fill(x-5.5f,sy-5.5f,11,11,5.5f,p.bypass?0x99ffffff:0xffffffff);
-            u.center(SoundProfile.LABEL[i],x,y+134,9.5f,false,TEXT_SECONDARY,seg+2);
-            u.hit(x-seg/2,mid-52,seg,104,"eq:"+i,SoundProfile.LABEL[i]+" Hz");
+        y += 60f;
+
+        // 3. 10 段图示均衡器 + 实时频响包络曲线暗舱
+        float eqH = 178f;
+        u.glass(MARGIN, y, cardW, eqH, CARD_R, 0x1c0f1522, 0x2a070a10);
+        mid = y + 90f;
+        float innerLeft = MARGIN + 26f;
+        float innerRight = MARGIN + cardW - 14f;
+        float innerW = Math.max(40f, innerRight - innerLeft);
+
+        // dB 参考刻度线（+10 / +5 / 0 / -5 / -10）
+        int[] refs = {10, 5, 0, -5, -10};
+        for (int r : refs) {
+            float ry = mid - r * EQ_STEP;
+            g.fill(innerLeft, ry, innerW, r == 0 ? 1.0f : 0.6f, 0, r == 0 ? 0x36ffffff : 0x12ffffff);
         }
-        y+=162;
-        String eqHead=p.autoEqName.isEmpty()?"参数均衡  ·  单峰":"AutoEq · "+p.autoEqName;
-        u.left(eqHead,26,y+10,12,true,TEXT_SECONDARY,w-190);
-        u.right(p.peqFilters.isEmpty()?"导入 AutoEq":"清除预设",w-74,y+10,12f,true,acc,90);
-        u.hit(w-162,y-8,92,34,p.peqFilters.isEmpty()?"importAutoEq":"clearAutoEq","AutoEq 预设");
-        u.right("重置",w-26,y+10,12f,true,TEXT_SECONDARY,44);
-        u.hit(w-66,y-8,52,34,"audioReset","重置均衡器");
-        y+=26;seg=(w-40)/3f;
-        String[] data={p.peakHz+" Hz",p.peakDb+" dB",Float.toString(p.q10/10f)};
-        for(int i=0;i<3;i++){
-            float x=20+seg*i;
-            u.glass(x+3,y,seg-6,66,16,0x20ffffff,0x0affffff);
-            u.center(TITLE[i],x+seg/2,y+13,11,false,TEXT_SECONDARY,seg);
-            u.center(data[i],x+seg/2,y+30,13,true,TEXT_PRIMARY,seg);
-            for(int k=0;k<2;k++){
-                u.center(k==0?"−":"+",x+seg*(.25f+.5f*k),y+50,17,true,acc,seg/2);
-                u.hit(x+seg*.5f*k,y+33,seg/2,33,"peak:"+(i*2+k),TITLE[i]+(k==0?"降低":"提高"));
+        u.left("+10", MARGIN + 5f, mid - 10 * EQ_STEP, 8.2f, false, TEXT_TERTIARY, 20f);
+        u.left("0", MARGIN + 9f, mid, 8.2f, false, TEXT_TERTIARY, 12f);
+        u.left("-10", MARGIN + 5f, mid + 10 * EQ_STEP, 8.2f, false, TEXT_TERTIARY, 20f);
+
+        // 基于 SoundProfile.response(hz) 的实时频响预览（纯 fill 绘制，零路径缓存增长、零 I/O）
+        drawResponseCurve(g, p, innerLeft, innerW, mid, acc);
+
+        // 10 段推子与触控热区
+        float bandW = innerW / 10f;
+        for (int i = 0; i < 10; i++) {
+            float x = innerLeft + (i + 0.5f) * bandW;
+            float shownGain = p.bypass ? 0f : p.gains[i];
+            float sy = mid - shownGain * EQ_STEP;
+            int barCol = p.bypass ? TEXT_TERTIARY : acc;
+            String eqKey = "eq:" + i;
+            InteractionKit.highlight(u, eqKey, x - bandW * 0.44f, mid - 54f, bandW * 0.88f, 108f);
+            String valText = (p.gains[i] > 0 ? "+" : "") + p.gains[i];
+            u.center(valText, x, y + 18f, 9.6f, true,
+                p.gains[i] == 0 || p.bypass ? TEXT_TERTIARY : acc, bandW);
+            g.fill(x - 1.8f, mid - EQ_HALF, 3.6f, EQ_HALF * 2f, 1.8f, 0x26ffffff);
+            if (Math.abs(mid - sy) > 0.5f) {
+                g.fill(x - 1.8f, Math.min(mid, sy), 3.6f, Math.abs(mid - sy), 1.8f, barCol);
+            }
+            g.fill(x - 6.5f, sy - 6.5f, 13f, 13f, 6.5f, p.bypass ? 0x99d0d4dc : 0xffffffff);
+            if (!p.bypass) g.fill(x - 2.5f, sy - 2.5f, 5f, 5f, 2.5f, acc);
+            u.center(SoundProfile.LABEL[i], x, y + eqH - 17f, 9.6f, false, TEXT_SECONDARY, bandW + 2f);
+            u.hit(x - bandW * 0.5f, mid - 54f, bandW, 108f, eqKey, SoundProfile.LABEL[i] + " Hz");
+        }
+        y += eqH + 14f;
+
+        // 4. 参数均衡 / AutoEq 标题与三栏步进卡
+        String eqHead;
+        if (p.autoEqName.isEmpty()) {
+            eqHead = "参数均衡  ·  单峰";
+        } else {
+            String preamp = Math.abs(p.preampDb) > 0.05f
+                ? String.format(java.util.Locale.US, " (%.1f dB)", p.preampDb) : "";
+            eqHead = "AutoEq · " + p.autoEqName + preamp;
+        }
+        u.left(eqHead, MARGIN + 6f, y + 20f, 12.0f, true, TEXT_SECONDARY, cardW - 156f);
+        String autoEqKey = p.peqFilters.isEmpty() ? "importAutoEq" : "clearAutoEq";
+        InteractionKit.highlight(u, autoEqKey, w - MARGIN - 144f, y + 2f, 90f, 36f);
+        u.right(p.peqFilters.isEmpty() ? "导入 AutoEq" : "清除预设", w - MARGIN - 60f, y + 20f, 12.0f, true, acc, 86f);
+        u.hit(w - MARGIN - 146f, y, 92f, 40f, autoEqKey, "AutoEq 预设");
+        InteractionKit.highlight(u, "audioReset", w - MARGIN - 50f, y + 2f, 50f, 36f);
+        u.right("重置", w - MARGIN - 6f, y + 20f, 12.0f, true, TEXT_SECONDARY, 44f);
+        u.hit(w - MARGIN - 52f, y, 52f, 40f, "audioReset", "重置均衡器");
+        y += 40f;
+
+        float gap = 8f;
+        float boxW = (cardW - gap * 2f) / 3f;
+        String[] data = {p.peakHz + " Hz", (p.peakDb > 0 ? "+" : "") + p.peakDb + " dB",
+            String.format(java.util.Locale.US, "%.1f", p.q10 / 10f)};
+        for (int i = 0; i < 3; i++) {
+            float x = MARGIN + (boxW + gap) * i;
+            u.glass(x, y, boxW, 78f, 16f, SURFACE_CARD, 0x10131922);
+            u.center(TITLE[i], x + boxW * 0.5f, y + 15f, 10.6f, false, TEXT_TERTIARY, boxW - 8f);
+            u.center(data[i], x + boxW * 0.5f, y + 34f, 13.0f, true, p.bypass ? TEXT_SECONDARY : TEXT_PRIMARY, boxW - 8f);
+            u.hairline(x + 10f, y + 46f, boxW - 20f);
+            g.fill(x + boxW * 0.5f - 0.3f, y + 51f, 0.6f, 20f, 0, Theme.HAIRLINE);
+            for (int k = 0; k < 2; k++) {
+                String pk = "peak:" + (i * 2 + k);
+                float bx = x + k * boxW * 0.5f;
+                InteractionKit.highlight(u, pk, bx + 2f, y + 47f, boxW * 0.5f - 4f, 29f);
+                u.center(k == 0 ? "−" : "+", bx + boxW * 0.25f, y + 61.5f, 17f, true,
+                    p.bypass ? TEXT_TERTIARY : acc, boxW * 0.5f - 6f);
+                u.hit(bx, y + 44f, boxW * 0.5f, 34f, pk, TITLE[i] + (k == 0 ? "降低" : "提高"));
             }
         }
-        y+=84;
-        u.left("左",26,y,12f,true,TEXT_SECONDARY,28);u.right("右",w-26,y,12f,true,TEXT_SECONDARY,28);
-        left=60;right=w-60;
-        g.fill(left,y-2,right-left,4,2,0x3fffffff);
-        g.fill(w/2-1,y-6,2,12,1,TEXT_SECONDARY);
-        g.fill(w/2+p.balance*(right-left)/200-7,y-7,14,14,7,p.bypass?TEXT_TERTIARY:acc);
-        u.hit(left-13,y-18,right-left+26,36,"balance","左右声道平衡");
-        y+=24;
-        u.left("交叉馈送",26,y+6,12.5f,true,TEXT_PRIMARY,96);
-        u.right(p.crossfeed==0?"关闭":p.crossfeed+"%",w-26,y+6,12,true,p.bypass?TEXT_TERTIARY:acc,88);
-        feedLeft=34;feedRight=w-34;
-        InteractionKit.slider(u,feedLeft,feedRight,y+30,p.crossfeed/100f,!p.bypass);
-        u.hit(20,y+12,w-40,34,"crossfeed","交叉馈送 0 到 100%");
-        y+=48;
-        u.glass(20,y,w-40,250,20,SURFACE_CARD,0x0bffffff);
-        u.toggleRow(20,y,w-40,"防削波增益余量 (Headroom)",p.headroom,"audioHeadroom",true);
-        u.toggleRow(20,y+50,w-40,"动态音量均衡",p.autoLevel,"audioLevel",true);
-        u.toggleRow(20,y+100,w-40,"下一首预载 · 在线会用流量",p.gapless,"audioGap",true);
-        u.toggleRow(20,y+150,w-40,"切歌淡入",p.fade,"audioFade",true);
-        u.toggleRow(20,y+200,w-40,"黑胶唱片模式",p.vinyl,"audioVinyl",false);
-        y+=262;
-        u.left("交叉淡化",26,y+8,12.5f,true,TEXT_PRIMARY,96);
-        u.right(!p.gapless?"需开启下一首预载":p.crossfade==0?"关闭 · 无缝衔接":p.crossfade+" 秒",w-26,y+8,12,true,acc,w-150);
-        fadeLeft=34;fadeRight=w-34;
-        float thumb=fadeLeft+(fadeRight-fadeLeft)*p.crossfade/12f;
-        g.fill(fadeLeft,y+31,fadeRight-fadeLeft,4,2,0x35ffffff);
-        if(p.crossfade>0)g.fill(fadeLeft,y+31,thumb-fadeLeft,4,2,acc);
-        g.fill(thumb-7,y+26,14,14,7,TEXT_PRIMARY);
-        u.hit(20,y+16,w-40,35,"crossfade","交叉淡化 0 到 12 秒");
-        y+=48;
-        u.center("注：经系统音频会话处理，未实测设备不宣称 bit-perfect",w/2,y+10,10.5f,false,TEXT_TERTIARY,w-44);
-        g.restore();u.upper=0;u.lower=u.h;
+        y += 90f;
+
+        // 5. 声场与通道卡片（统一收口左右平衡与交叉馈送）
+        u.left("声场与通道", MARGIN + 6f, y + 9f, 11.8f, true, TEXT_TERTIARY, cardW - 12f);
+        y += 20f;
+        u.glass(MARGIN, y, cardW, 132f, CARD_R, SURFACE_CARD, 0x10131922);
+
+        String balLabel = p.bypass ? "已旁路"
+            : p.balance == 0 ? "居中"
+            : p.balance < 0 ? "左 " + Math.abs(p.balance) + "%" : "右 " + p.balance + "%";
+        u.left("左右声道平衡", MARGIN + 16f, y + 20f, 13.0f, true, TEXT_PRIMARY, cardW * 0.55f);
+        u.right(balLabel, MARGIN + cardW - 16f, y + 20f, 12.0f, true, p.bypass ? TEXT_TERTIARY : acc, cardW * 0.4f);
+
+        left = MARGIN + 44f;
+        right = MARGIN + cardW - 44f;
+        float balY = y + 44f;
+        u.left("左", MARGIN + 16f, balY, 11.5f, true, TEXT_SECONDARY, 24f);
+        u.right("右", MARGIN + cardW - 16f, balY, 11.5f, true, TEXT_SECONDARY, 24f);
+        g.fill(left, balY - 2f, right - left, 4f, 2f, 0x35ffffff);
+        g.fill((left + right) * 0.5f - 1f, balY - 6f, 2f, 12f, 1f, TEXT_SECONDARY);
+        float balX = (left + right) * 0.5f + p.balance * (right - left) / 200f;
+        if (!p.bypass && p.balance != 0) {
+            float midX = (left + right) * 0.5f;
+            g.fill(Math.min(midX, balX), balY - 2f, Math.abs(balX - midX), 4f, 2f, acc);
+        }
+        g.fill(balX - 7f, balY - 7f, 14f, 14f, 7f, p.bypass ? TEXT_TERTIARY : TEXT_PRIMARY);
+        u.hit(left - 14f, balY - 24f, right - left + 28f, 48f, "balance", "左右声道平衡");
+
+        u.hairline(MARGIN + 16f, y + 66f, cardW - 32f);
+
+        float cfY = y + 66f;
+        u.left("交叉馈送", MARGIN + 16f, cfY + 20f, 13.0f, true, TEXT_PRIMARY, cardW * 0.55f);
+        u.right(p.bypass ? "已旁路" : p.crossfeed == 0 ? "关闭" : p.crossfeed + "%",
+            MARGIN + cardW - 16f, cfY + 20f, 12.0f, true, p.bypass ? TEXT_TERTIARY : acc, cardW * 0.4f);
+        feedLeft = MARGIN + 16f;
+        feedRight = MARGIN + cardW - 16f;
+        InteractionKit.slider(u, feedLeft, feedRight, cfY + 45f, p.crossfeed / 100f, !p.bypass);
+        u.hit(MARGIN, cfY + 18f, cardW, 48f, "crossfeed", "交叉馈送 0 到 100%");
+        y += 144f;
+
+        // 6. 处理与切换卡片（5 项 toggleRow + 内嵌交叉淡化）
+        u.left("处理与切换", MARGIN + 6f, y + 9f, 11.8f, true, TEXT_TERTIARY, cardW - 12f);
+        y += 20f;
+        u.glass(MARGIN, y, cardW, 322f, CARD_R, SURFACE_CARD, 0x10131922);
+        u.toggleRow(MARGIN, y, cardW, "防削波增益余量 (Headroom)", p.headroom, "audioHeadroom", true);
+        u.toggleRow(MARGIN, y + 50f, cardW, "动态音量均衡", p.autoLevel, "audioLevel", true);
+        u.toggleRow(MARGIN, y + 100f, cardW, "下一首预载 · 在线会用流量", p.gapless, "audioGap", true);
+        u.toggleRow(MARGIN, y + 150f, cardW, "切歌淡入", p.fade, "audioFade", true);
+        u.toggleRow(MARGIN, y + 200f, cardW, "黑胶唱片模式", p.vinyl, "audioVinyl", true);
+
+        float fadeY = y + 250f;
+        u.left("交叉淡化", MARGIN + 16f, fadeY + 22f, 13.5f, false, TEXT_PRIMARY, 96f);
+        String fadeVal = !p.gapless ? "需开启下一首预载"
+            : p.crossfade == 0 ? "关闭 · 无缝衔接" : p.crossfade + " 秒";
+        u.right(fadeVal, MARGIN + cardW - 16f, fadeY + 22f, 12.0f, true,
+            p.gapless ? acc : TEXT_TERTIARY, cardW - 132f);
+        fadeLeft = MARGIN + 16f;
+        fadeRight = MARGIN + cardW - 16f;
+        InteractionKit.slider(u, fadeLeft, fadeRight, fadeY + 48f, p.crossfade / 12f, p.gapless && p.crossfade > 0);
+        u.hit(MARGIN, fadeY + 24f, cardW, 48f, "crossfade", "交叉淡化 0 到 12 秒");
+        y += 332f;
+
+        u.center("注：经系统音频会话处理，未实测设备不宣称 bit-perfect",
+            w * 0.5f, y + 8f, 10.6f, false, TEXT_TERTIARY, cardW);
+        g.restore();
+        u.upper = 0;
+        u.lower = u.h;
     }
-    void drag(SoundProfile p,String k,float x,float y){
-        if(k.equals("crossfade")){
-            p.crossfade=Overlap.seconds(Math.round(12*(x-fadeLeft)/Math.max(1,fadeRight-fadeLeft)));
-        }else if(k.equals("crossfeed")){
-            p.crossfeed=Math.round(clamp(100*(x-feedLeft)/Math.max(1,feedRight-feedLeft),0,100));
-            if(p.crossfeed<4)p.crossfeed=0;
-        }else if(k.equals("balance")){
-            p.balance=Math.round(clamp((x-left)/(right-left)*200-100,-100,100));
-            if(Math.abs(p.balance)<5)p.balance=0;
-        }else{
-            int band=Integer.parseInt(k.substring(3));
-            p.gains[band]=Math.round(clamp((mid-y)/4.2f,-10,10));p.preset=-1;p.eq=true;p.bypass=false;
+
+    private static void drawResponseCurve(Brush g, SoundProfile p, float left, float width, float mid, int acc) {
+        int lineColor = p.bypass ? 0x558c93a3 : Spring.withAlpha(acc, 0.85f);
+        int areaColor = p.bypass ? 0x00000000 : Spring.withAlpha(acc, 0.14f);
+        float stepW = width / CURVE_SAMPLES;
+        double minLog = Math.log(25.0);
+        double spanLog = Math.log(18000.0) - minLog;
+        for (int s = 0; s < CURVE_SAMPLES; s++) {
+            float t = (s + 0.5f) / CURVE_SAMPLES;
+            float hz = (float) Math.exp(minLog + spanLog * t);
+            float db = Spring.clamp(p.response(hz), -11f, 11f);
+            float cy = mid - db * EQ_STEP;
+            float cx = left + s * stepW;
+            if (!p.bypass && Math.abs(mid - cy) > 0.8f) {
+                g.fill(cx, Math.min(mid, cy), Math.max(1f, stepW - 0.6f), Math.abs(mid - cy), 0, areaColor);
+            }
+            g.fill(cx, cy - 1.1f, Math.max(1.5f, stepW + 0.4f), 2.2f, 1.1f, lineColor);
         }
     }
-    static void apply(SoundProfile p,String key,int n){
-        switch(key){
-            case "preset":p.choose(n);p.bypass=false;break;
+
+    private static String safe(String s, String fallback) {
+        return s == null || s.trim().isEmpty() ? fallback : s.trim();
+    }
+
+    void drag(SoundProfile p, String k, float x, float y) {
+        if (k.equals("crossfade")) {
+            p.crossfade = Overlap.seconds(Math.round(12 * (x - fadeLeft) / Math.max(1, fadeRight - fadeLeft)));
+        } else if (k.equals("crossfeed")) {
+            p.crossfeed = Math.round(clamp(100 * (x - feedLeft) / Math.max(1, feedRight - feedLeft), 0, 100));
+            if (p.crossfeed < 4) p.crossfeed = 0;
+        } else if (k.equals("balance")) {
+            p.balance = Math.round(clamp((x - left) / Math.max(1, right - left) * 200 - 100, -100, 100));
+            if (Math.abs(p.balance) < 5) p.balance = 0;
+        } else {
+            int band = Integer.parseInt(k.substring(3));
+            p.gains[band] = Math.round(clamp((mid - y) / EQ_STEP, -10, 10));
+            p.preset = -1;
+            p.eq = true;
+            p.bypass = false;
+        }
+    }
+
+    static void apply(SoundProfile p, String key, int n) {
+        switch (key) {
+            case "preset": p.choose(n); p.bypass = false; break;
             case "peak":
-                int d=n%2==0?-1:1;
-                if(n/2==0)p.peakHz=Math.round(clamp((float)(p.peakHz*Math.pow(2,d/3.0)),30,16000));
-                if(n/2==1)p.peakDb=(int)clamp(p.peakDb+d,-10,10);
-                if(n/2==2)p.q10=(int)clamp(p.q10+2*d,2,60);
-                p.eq=true;p.preset=-1;p.bypass=false;break;
-            case "audioBypass":p.bypass=!p.bypass;break;
-            case "audioHeadroom":p.headroom=!p.headroom;break;
-            case "clearAutoEq":p.clearAutoEq();break;
-            case "audioReset":p.choose(0);p.peakHz=1000;p.q10=10;p.balance=0;p.crossfeed=0;p.bypass=false;break;
-            case "audioLevel":p.autoLevel=!p.autoLevel;break;
-            case "audioGap":p.gapless=!p.gapless;break;
-            case "audioSkip":p.skip=!p.skip;break;
-            case "audioMotion":p.reduceMotion=!p.reduceMotion;break;
-            case "audioVinyl":p.vinyl=!p.vinyl;break;
-            case "audioFade":p.fade=!p.fade;break;
+                int d = n % 2 == 0 ? -1 : 1;
+                if (n / 2 == 0) p.peakHz = Math.round(clamp((float) (p.peakHz * Math.pow(2, d / 3.0)), 30, 16000));
+                if (n / 2 == 1) p.peakDb = (int) clamp(p.peakDb + d, -10, 10);
+                if (n / 2 == 2) p.q10 = (int) clamp(p.q10 + 2 * d, 2, 60);
+                p.eq = true; p.preset = -1; p.bypass = false; break;
+            case "audioBypass": p.bypass = !p.bypass; break;
+            case "audioHeadroom": p.headroom = !p.headroom; break;
+            case "clearAutoEq": p.clearAutoEq(); break;
+            case "audioReset": p.choose(0); p.peakHz = 1000; p.q10 = 10; p.balance = 0; p.crossfeed = 0; p.bypass = false; break;
+            case "audioLevel": p.autoLevel = !p.autoLevel; break;
+            case "audioGap": p.gapless = !p.gapless; break;
+            case "audioSkip": p.skip = !p.skip; break;
+            case "audioMotion": p.reduceMotion = !p.reduceMotion; break;
+            case "audioVinyl": p.vinyl = !p.vinyl; break;
+            case "audioFade": p.fade = !p.fade; break;
         }
     }
 }
