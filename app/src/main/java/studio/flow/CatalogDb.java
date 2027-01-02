@@ -64,7 +64,8 @@ final class CatalogDb extends SQLiteOpenHelper {
             return fallback;
         }
     }
-    void save(Library l,boolean structure){
+    void save(Library l,boolean structure){save(l,structure,null);}
+    void save(Library l,boolean structure,Runnable committed){
         if(readOnly)return;
         boolean all=retryAll.getAndSet(false);
         try{
@@ -100,6 +101,7 @@ final class CatalogDb extends SQLiteOpenHelper {
                             d.execSQL("INSERT OR REPLACE INTO sections VALUES(?,?)",new Object[]{e.getKey(),e.getValue()});
                         d.setTransactionSuccessful();
                     }finally{d.endTransaction();}
+                    if(committed!=null)committed.run();
                 }catch(Exception e){retryAll.set(true);Log.e("Flow","Will retry collection write",e);}
             });
         }catch(Exception e){retryAll.set(true);Log.e("Flow","Invalid collection state",e);}

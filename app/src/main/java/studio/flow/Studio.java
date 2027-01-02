@@ -938,7 +938,7 @@ final class Studio {
         // 2-up 快捷操作栏（取代单调单列）
         float bw = (w - 50) / 2f;
         bentoTile(20, y, bw, 98, MUSIC, "继续添加", "本地音频 · 可多选", 0x22ffffff, "audio", true);
-        bentoTile(30 + bw, y, bw, 98, PLUS, "下载歌单", "本地转换与复制", 0x1cffffff, "exportPlaylist", false);
+        bentoTile(30 + bw, y, bw, 98, PLUS, "导出本地音频", "转换与复制", 0x1cffffff, "exportPlaylist", false);
         y += 114;
         if (!items.isEmpty()) {
             left("可传输曲目", 24, y + 12, 12.5f, true, Theme.TEXT_SECONDARY, w - 130);
@@ -1023,7 +1023,7 @@ final class Studio {
         }
         if (downloads) {
             right("下载歌单",w-74,y+46,14,true,accent(),82);
-            hit(w-160,y+21,94,48,"exportPlaylist","下载歌单");
+            hit(w-160,y+21,94,48,"playlist","下载歌单");
         }
         if (custom) {
             right("＋ 本地", w - 68, y + 46, 13.5f, true, accent(), 72);

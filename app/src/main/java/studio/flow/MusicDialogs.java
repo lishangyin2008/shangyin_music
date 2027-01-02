@@ -361,7 +361,7 @@ final class MusicDialogs {
         cookie.setTextColor(Studio.WHITE);cookie.setHintTextColor(Studio.SECOND);
         box.addView(cookie);
 
-        TextView qLabel=new TextView(host);qLabel.setText("下载音质（最高可用档，无权限自动向下回退）");
+        TextView qLabel=new TextView(host);qLabel.setText("申请音质（仅下载平台明确授权的免费文件）");
         qLabel.setTextSize(13);qLabel.setTextColor(Studio.SECOND);qLabel.setPadding(0,(int)(12*d),0,(int)(2*d));
         box.addView(qLabel);
         Spinner qualitySpinner=new Spinner(host);

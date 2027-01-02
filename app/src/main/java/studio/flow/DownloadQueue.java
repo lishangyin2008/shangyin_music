@@ -15,7 +15,7 @@ final class DownloadQueue {
     static final int FAILED = 4;
     static final int CANCELLED = 5;
 
-    private static final int MAX_ITEMS = 400;
+    private static final int MAX_ITEMS = 5000;
 
     static final class Task {
         final String id;

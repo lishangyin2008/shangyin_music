@@ -586,11 +586,32 @@ final class Netease {
         throw new IOException(trialSeen.get() ? "仅提供试听片段（需要登录或会员）" : "没有可下载的完整音源（可能已下架或无版权）");
     }
 
+    // Playback URLs and the streaming cache are never export grants.
+    static Source downloadGrant(long id,String cookie,DownloadOptions.Quality q)throws IOException{
+        NetworkGate.check();
+        int br=q==DownloadOptions.Quality.STANDARD?128000:q==DownloadOptions.Quality.EXHIGH?320000:
+            q==DownloadOptions.Quality.LOSSLESS?999000:1999000;
+        JSONObject response=json(BASE+"/api/song/enhance/download/url?id="+id+"&br="+br,PlaylistLink.cookie(cookie));
+        JSONObject item=response.optJSONObject("data");
+        if(response.optInt("code")!=200||item==null||item.optInt("code")!=200||item.optLong("id")!=id
+            ||item.optInt("fee",-1)!=0||!item.isNull("freeTrialInfo")||item.optBoolean("trial")
+            ||!item.optString("type").matches("(?i)mp3|flac|m4a|wav|ogg")||item.optLong("size")<=0)return null;
+        Source src=new Source();
+        src.url=item.optString("url").replaceFirst("^http://","https://");
+        if(!src.url.startsWith("https://"))return null;
+        src.br=item.optInt("br");src.size=item.optLong("size");src.level=item.optString("level",q.apiLevel);
+        src.fellBack=!src.level.equals(q.apiLevel);return src;
+    }
+
     static long download(String url, String cookie, File destination) throws IOException {
         return download(url, cookie, destination, null);
     }
 
     static long download(String url, String cookie, File destination, AtomicBoolean cancelled) throws IOException {
+        return download(url,cookie,destination,cancelled,null);
+    }
+    interface Progress {void bytes(long total)throws IOException;}
+    static long download(String url,String cookie,File destination,AtomicBoolean cancelled,Progress progress)throws IOException{
         if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) throw new IOException("音频地址无效");
         if (url.startsWith("http://")) url = "https://" + url.substring(7);
         HttpURLConnection connection = null;
@@ -609,6 +630,7 @@ final class Netease {
                     NetworkGate.check();total += n;
                     if (total > MAX_AUDIO) throw new IOException("音频文件过大");
                     out.write(buffer, 0, n);
+                    if(progress!=null)progress.bytes(total);
                 }
             }
             if (total == 0) throw new IOException("音频内容为空");

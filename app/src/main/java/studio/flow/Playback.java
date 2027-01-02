@@ -282,7 +282,7 @@ public final class Playback extends Service {
         if(!lib.now().playable())return;
         if(offline()&&online){pendingSeek=pos();requested=isPlaying();handoff.cancel();releasePlayer();}
         if(!ready&&!requested&&StreamCache.get(lib.now())==null&&QualityPlan.options(lib,lib.now(),Prefs.get(this).globalSourceOrder).isEmpty()){
-            handoff.cancel();activeSourceLabel="未找到可用的本地文件";actualDetails="";refresh();return;
+            handoff.cancel();activeSourceLabel="文件已移动或读取权限失效，请重新选择音频";actualDetails="";refresh();return;
         }
         handoff.begin(ready&&player!=null);refresh();
     }
@@ -338,7 +338,7 @@ public final class Playback extends Service {
         }
         actualDetails="";actualTier=0;
         String detail=handoff.lastError;
-        activeSourceLabel=offline()?"未找到可用的本地文件":(detail==null||detail.isEmpty()?"暂无可用音源":detail);
+        activeSourceLabel=offline()?"文件已移动或读取权限失效，请重新选择音频":(detail==null||detail.isEmpty()?"暂无可用音源":detail);
         pause();Toast.makeText(this,activeSourceLabel,Toast.LENGTH_LONG).show();refresh();
     }
     void adopt(MediaPlayer mp,QualityPlan.Choice c,String label,String details,int tier,boolean hot,boolean gapless){

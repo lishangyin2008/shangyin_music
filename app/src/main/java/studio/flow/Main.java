@@ -62,7 +62,7 @@ public final class Main extends Activity {
     }};
     final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName n,IBinder binder){
-            media=((Playback.Local)binder).host();lib=media.lib;
+            media=((Playback.Local)binder).host();lib=media.lib;OfflineInbox.drain(Main.this);
             ui=new Studio(lib);ui.sound=media.rack.profile;
             try{ui.versionLabel=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
             catch(PackageManager.NameNotFoundException ignored){}
@@ -537,23 +537,25 @@ public final class Main extends Activity {
         ui.status=message;canvas.syncTargets();
         main.removeCallbacks(clearStatus);main.postDelayed(clearStatus,3000);
     }
+    private ArrayList<Long> retrySelection;
+    private DownloadQueue.Task retryTask;
+    void watchBatch(){askNotify();main.removeCallbacks(downloadTick);downloadTick.run();}
     void finishDownload(){
         if(ui==null||media==null||isDestroyed())return;
-        ArrayList<Song> done=DownloadService.takeResults();
-        for(Song s:done){
-            int j=lib.add(s);Song record=lib.songs.get(j);
-            if(!record.demo())record.art=-1-j;
-            Bitmap bm=Files.art.get(s);
-            if(bm!=null)Files.art.put(record,bm);
-        }
-        media.store();
+        OfflineInbox.drain(this);
         ui.status="";
-        if(!done.isEmpty()&&ui.tab==Navigation.MINE&&ui.filter==4)rebuildOffline();
+        if(ui.tab==Navigation.MINE&&ui.filter==4)rebuildOffline();
         canvas.syncTargets();
         String title=DownloadService.reportTitle.isEmpty()?"任务完成":DownloadService.reportTitle;
         String message=DownloadService.report.isEmpty()?"任务已结束":DownloadService.report;
-        new android.app.AlertDialog.Builder(this).setTitle(title).setMessage(message)
-            .setPositiveButton("知道了",null).show();
+        String folder=OfflineInbox.receipts(this).getString("folder","");
+        android.app.AlertDialog.Builder result=new android.app.AlertDialog.Builder(this).setTitle(title);
+        if(!folder.isEmpty()){
+            Uri tree=Uri.parse(folder);
+            message+="\n保存目录 · "+android.provider.DocumentsContract.getTreeDocumentId(tree);
+            result.setNeutralButton("打开文件所在位置",(d,i)->OfflineInbox.open(this,tree));
+        }
+        result.setMessage(message).setPositiveButton("知道了",null).show();
     }
     private void retryDownloads(String id,boolean resume){
         if(media.offline()){notice("仅本地模式已开启");return;}
@@ -572,7 +574,7 @@ public final class Main extends Activity {
         Uri folder=Uri.parse(first.directory);boolean allowed=false;
         for(UriPermission p:getContentResolver().getPersistedUriPermissions())
             if(p.isWritePermission()&&p.getUri().equals(folder))allowed=true;
-        if(!allowed){pendingPlaylist=first.playlistInput;notice("请重新选择输出目录");dialogs.playlistPrompt();return;}
+        if(!allowed){notice("目录权限失效，请重新选择保存目录");retrySelection=ids;retryTask=first;pick(6);return;}
         long[] selected=new long[ids.size()];
         for(int i=0;i<selected.length;i++)selected[i]=ids.get(i);
         if(DownloadService.startPlaylist(this,first.playlistInput,AuthManager.get(this).cookie(OnlineTrack.Platform.NETEASE),
@@ -618,7 +620,9 @@ public final class Main extends Activity {
         lastCacheRevision=StreamCache.revision;
         ui.offlineIds.clear();ui.sizes.clear();
         for(int i=0;i<lib.songs.size();i++){
-            StreamCache.Entry e=StreamCache.get(lib.songs.get(i));if(e==null)continue;
+            Song s=lib.songs.get(i);
+            if(!s.demo()&&!s.files.isEmpty()){ui.offlineIds.add(i);ui.sizes.put(i,"本机音频");continue;}
+            StreamCache.Entry e=StreamCache.get(s);if(e==null)continue;
             ui.offlineIds.add(i);ui.sizes.put(i,String.format(Locale.ROOT,"%.1f MB · %s",e.bytes/1048576.0,QualityPlan.NAMES[e.tier]));
         }
     }
@@ -857,6 +861,7 @@ public final class Main extends Activity {
             case "removeOffline":{
                 if(value<0||value>=lib.songs.size())break;
                 Song selected=lib.songs.get(value);
+                if(!selected.files.isEmpty()){notice("本机音频请在系统文件管理器中管理");break;}
                 styleGlassDialog(new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
                     .setTitle("移除离线音频？").setMessage(selected.name+" 的资料库记录和收藏会保留。")
                     .setNegativeButton("取消",null).setPositiveButton("移除",(d,i)->{
@@ -1122,7 +1127,12 @@ public final class Main extends Activity {
             case "exportPlaylist":
                 exportDialog.open(null,null);break;
             case "extDownload":
-                if(ui.activeExtPlaylist!=null)exportDialog.open(null,ui.activeExtPlaylist);
+                if(ui.activeExtPlaylist!=null){
+                    if(ui.activeExtPlaylist.platform!=OnlineTrack.Platform.NETEASE){
+                        notice("仅歌单信息 · 平台未提供下载授权，已有音频可从本地导出");break;
+                    }
+                    pendingPlaylist=String.valueOf(ui.activeExtPlaylist.id);dialogs.playlistPrompt();
+                }
                 break;
             case "oaPlay":playOnline();break;
             case "oaArtist":
@@ -1259,6 +1269,7 @@ public final class Main extends Activity {
     Runnable awaiting;
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==6&&(result!=RESULT_OK||data==null))retryTask=null;
         if(result!=RESULT_OK||data==null)return;
         Runnable r=()->receive(code,data);if(media==null)awaiting=r;else r.run();
     }
@@ -1399,14 +1410,24 @@ public final class Main extends Activity {
         }
         Uri one=intent.getData();
         if(code==6){
+            if(retryTask!=null&&one!=null){
+                keepTree(one);DownloadQueue.Task t=retryTask;retryTask=null;
+                long[] ids=new long[retrySelection.size()];
+                for(int i=0;i<ids.length;i++)ids[i]=retrySelection.get(i);
+                if(DownloadService.startPlaylist(this,t.playlistInput,AuthManager.get(this).cookie(OnlineTrack.Platform.NETEASE),one,DownloadOptions.Quality.fromKey(t.qualityKey),DownloadOptions.Format.fromKey(t.formatKey),ids))watchBatch();
+                return;
+            }
             if(one==null||pendingPlaylist.isEmpty())return;
             keepTree(one);
             String playlist=pendingPlaylist,cookie=pendingCookie;
             DownloadOptions.Quality q=pendingQuality;
             DownloadOptions.Format f=pendingFormat;
             pendingPlaylist="";pendingCookie="";
-            if(!DownloadService.startPlaylist(this,playlist,cookie,one,q,f)){notice("已有下载任务正在进行");return;}
-            askNotify();main.removeCallbacks(downloadTick);downloadTick.run();return;
+            boolean granted=false;
+            for(UriPermission p:getContentResolver().getPersistedUriPermissions())
+                if(p.getUri().equals(one)&&p.isReadPermission()&&p.isWritePermission())granted=true;
+            if(!granted){notice("目录没有持久读写权限，请重新选择");return;}
+            new BatchPicker(this,one,playlist,cookie);return;
         }
         if(code==4){exportDialog.folderChosen(one);return;}
         ArrayList<Uri> uris=collectUris(intent);

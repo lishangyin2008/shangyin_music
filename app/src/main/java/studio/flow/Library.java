@@ -354,6 +354,22 @@ final class Library {
             indexed++;
         }
     }
+    int attachOffline(Song in){
+        indexPending();
+        Integer index=byNe.get(in.neteaseId);
+        if(index==null)return add(in);
+        Song s=songs.get(index);
+        for(FileRef f:in.files)if(!byUri.containsKey(f.uri)){
+            s.files.add(f);byUri.put(f.uri,index);s.origins|=LOCAL;mark(index);
+        }
+        return index;
+    }
+    void includeOffline(int index,String source,String title){
+        String key="offline:ne:"+source;
+        Playlist p=findPlaylist(key);
+        if(p==null){p=new Playlist(key,title+" · 离线",System.currentTimeMillis());playlists.add(p);}
+        if(!p.songIds.contains(index))p.songIds.add(index);
+    }
     int add(Song in){
         indexPending();
         for(FileRef f:in.files)if(byUri.containsKey(f.uri))return byUri.get(f.uri);

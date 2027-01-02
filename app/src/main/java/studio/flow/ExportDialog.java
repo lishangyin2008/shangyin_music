@@ -165,7 +165,7 @@ final class ExportDialog {
 
     private void settings() {
         waiting=null;
-        page("下载歌单",this::close);
+        page("导出本地音频",this::close);
         LinearLayout content=scrolling();
         content.addView(text("随身听导出   /   1  设置",14,accent()));
         content.addView(text("仅复制或转换你有权使用的本地音频。平台歌单只用来选曲。",14,TEXT_SECONDARY));

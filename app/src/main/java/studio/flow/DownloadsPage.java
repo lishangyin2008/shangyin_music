@@ -83,7 +83,7 @@ final class DownloadsPage {
             u.g.fill(cx - 20f, iconY - 20f, 40f, 40f, 20f, 0x14ffffff);
             u.icon(ADD, cx, iconY, 18f, 1.8f, TEXT_SECONDARY);
             u.center("暂无下载任务", cx, base + 79f, 14.8f, true, Theme.TEXT_SECONDARY, cardW - 32f);
-            u.center("点右上角「下载歌单」导出本地音频", cx, base + 104f, 12.0f, false, Theme.TEXT_TERTIARY, cardW - 32f);
+            u.center("点右上角「下载歌单」选择授权曲目", cx, base + 104f, 12.0f, false, Theme.TEXT_TERTIARY, cardW - 32f);
         } else {
             float actionW = narrow ? 68f : 74f;
             float actionX = u.w - MARGIN - actionW - 4f;

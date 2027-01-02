@@ -8,8 +8,6 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
-import studio.flow.Library.FileRef;
-import studio.flow.Library.Song;
 
 public final class DownloadService extends Service {
     private static final String CHANNEL="flow-download";
@@ -20,7 +18,6 @@ public final class DownloadService extends Service {
     private static final String EXTRA_URL="url",EXTRA_COOKIE="cookie",EXTRA_TREE="tree",EXTRA_GEN="gen";
     private static final String EXTRA_QUALITY="quality",EXTRA_FORMAT="format";
 
-    private static final Object STATE_LOCK=new Object();
     private static final ExecutorService WORKER=Executors.newSingleThreadExecutor();
     private static final AtomicBoolean CANCEL=new AtomicBoolean(false);
     private static final AtomicBoolean PAUSE=new AtomicBoolean(false);
@@ -31,22 +28,9 @@ public final class DownloadService extends Service {
     static volatile int handled;
     static volatile int progress,progressTotal;
     static volatile String taskTitle="",status="",report="",reportTitle="";
-    private static ArrayList<Song> results=new ArrayList<>();
+
     private final Object completion=new Object();
     private NotificationManager notifications;
-
-    static ArrayList<Song> takeResults(){
-        synchronized(STATE_LOCK){
-            ArrayList<Song> copy=results;
-            results=new ArrayList<>();
-            return copy;
-        }
-    }
-
-    private static void addResult(Song song){
-        if(song==null)return;
-        synchronized(STATE_LOCK){results.add(song);}
-    }
 
     static synchronized boolean startPlaylist(Context ctx,String url,String cookie,Uri tree,
                                               DownloadOptions.Quality quality,DownloadOptions.Format format){
@@ -70,7 +54,7 @@ public final class DownloadService extends Service {
         PAUSE.set(next);paused=next;
         Prefs.get(ctx).downloadQueue.setPausedAll(next);
         Prefs.get(ctx).saveQueue();
-        status=next?"已暂停（当前曲目结束后生效）":"已继续下载…";
+        status=next?"已暂停":"已继续下载…";
     }
 
     private static void markCancelled() {
@@ -89,7 +73,7 @@ public final class DownloadService extends Service {
     }
 
     private static void begin(String title){
-        synchronized(STATE_LOCK){results=new ArrayList<>();}
+
         running=true;progress=0;progressTotal=0;taskTitle=title;status="准备中…";report="";reportTitle=title;
     }
 
@@ -182,7 +166,20 @@ public final class DownloadService extends Service {
         Set<Long> subset=new HashSet<>();
         if(requested!=null)for(long k:requested)subset.add(k);
         update(gen,"正在读取歌单…",0,0);
-        Netease.Playlist playlist=Netease.playlist(url,cookie);
+        Netease.Playlist playlist=new Netease.Playlist();
+        Map<Long,org.json.JSONObject> memberships=new LinkedHashMap<>();
+        for(String link:url.split(",")){
+            if(CANCEL.get()||gen!=generation)return;
+            Netease.Playlist part=Netease.playlist(link,cookie);
+            playlist.name+=(playlist.name.isEmpty()?"":"、")+part.name;
+            for(Netease.Track tr:part.tracks){
+                if(requested!=null&&!subset.contains(tr.id))continue;
+                if(!memberships.containsKey(tr.id)){
+                    memberships.put(tr.id,new org.json.JSONObject());playlist.tracks.add(tr);
+                }
+                memberships.get(tr.id).put(""+part.id,part.name);
+            }
+        }
         int count=playlist.tracks.size();
         Prefs prefs=Prefs.get(this);
         DownloadQueue dq=prefs.downloadQueue;
@@ -192,13 +189,18 @@ public final class DownloadService extends Service {
             dq.destination(task,tree.toString());
         }
         prefs.saveQueue();
-        Files.Tree folder=new Files.Tree(getContentResolver(),tree);
+        OfflineInbox.receipts(this).edit().putString("folder",tree.toString()).apply();
+        Files.Tree folder;
+        try{folder=new Files.Tree(getContentResolver(),tree);}
+        catch(Exception e){throw new IOException("保存目录失效，请重新授予读写权限");}
 
         int ok=0,exists=0,failed=0,canceled=0,convertedCount=0,fallbackCount=0,lossyKeptCount=0;
         ArrayList<String> failures=new ArrayList<>();
         ArrayList<String> samples=new ArrayList<>();
 
+        int attempts=0;long previous=-1;
         for(int i=0;i<count;i++){
+            if(previous!=playlist.tracks.get(i).id){attempts=0;previous=playlist.tracks.get(i).id;}
             if(requested!=null&&!subset.remove(playlist.tracks.get(i).id))continue;
             if(prefs.globalSourceOrder==3){canceled=count-i;break;}
             while(PAUSE.get()&&!CANCEL.get()&&gen==generation){
@@ -213,7 +215,7 @@ public final class DownloadService extends Service {
             prefs.saveQueue();
             update(gen,"下载中 "+(i+1)+"/"+count+" · "+shortName(track.name),i,count);
 
-            String base=Files.safeName(String.format(Locale.ROOT,"%04d %s",i+1,(track.artist.isEmpty()?"":track.artist+" - ")+track.name),110);
+            String base=Files.safeName(String.format(Locale.ROOT,"NE%d %s",track.id,(track.artist.isEmpty()?"":track.artist+" - ")+track.name),110);
             boolean fileExists=targetFormat==DownloadOptions.Format.ORIGINAL
                 ?folder.containsBase(base)
                 :folder.contains(base+"."+targetFormat.ext);
@@ -225,12 +227,29 @@ public final class DownloadService extends Service {
 
             File temp=null,converted=null;
             try{
-                Netease.Source source=Netease.resolve(track,cookie,targetQuality,targetFormat);
+                Netease.Source source=Netease.downloadGrant(track.id,cookie,targetQuality);
+                if(source==null){
+                    exists++;dq.update(taskId,DownloadQueue.CANCELLED,0,"下载授权失效，已跳过");continue;
+                }
                 if(source.fellBack)fallbackCount++;
                 if(CANCEL.get()){canceled=count-i;dq.update(taskId,DownloadQueue.CANCELLED,0,"已取消");break;}
                 dq.update(taskId,DownloadQueue.RUNNING,40,"下载中");
                 temp=File.createTempFile("flow-dl-",".part",getCacheDir());
-                Netease.download(source.url,"",temp,CANCEL);
+                final int index=i,completed=ok,skipped=exists,errors=failed;
+                long[] meter={SystemClock.elapsedRealtime(),0};
+                long bytes=Netease.download(source.url,"",temp,CANCEL,total->{
+                    if(gen!=generation||CANCEL.get())throw new IOException("任务已停止");
+                    while(PAUSE.get()&&!CANCEL.get()&&gen==generation)SystemClock.sleep(200);
+                    long now=SystemClock.elapsedRealtime(),dt=now-meter[0];
+                    if(dt<700&&total!=source.size)return;
+                    int percent=(int)Math.min(99,total*100/source.size);
+                    String speed=((total-meter[1])*1000/Math.max(dt,1)/1024)+" KB/s";
+                    meter[0]=now;meter[1]=total;
+                    dq.update(taskId,DownloadQueue.RUNNING,percent,speed);
+                    update(gen,(index+1)+"/"+count+" "+shortName(track.name)+" · "+speed+
+                        " · 完成 "+completed+" 跳过 "+skipped+" 失败 "+errors,index,count);
+                });
+                if(bytes!=source.size)throw new IOException("下载长度不匹配");
                 File audio=temp;
                 String ext=MediaKind.sniff(audio);
                 if(ext.isEmpty())throw new IOException("下载内容不是可识别的音频");
@@ -261,8 +280,9 @@ public final class DownloadService extends Service {
                     dq.update(taskId,DownloadQueue.DONE,100,"已存在");
                     continue;
                 }
+                if(CANCEL.get()||gen!=generation)throw new IOException("已取消");
                 Uri out=folder.write(name,MediaKind.mime(finalExt),audio);
-                addResult(saved(out,track.name,track.artist,track.album,track.durationMs,Library.NETEASE,finalExt));
+                OfflineInbox.save(this,out,tree,track,finalExt,memberships.get(track.id));
 
 
                 dq.update(taskId,DownloadQueue.DONE,100,finalExt.toUpperCase(Locale.ROOT));
@@ -279,6 +299,12 @@ public final class DownloadService extends Service {
                 }
             }catch(Exception e){
                 if(CANCEL.get()){canceled=count-i;dq.update(taskId,DownloadQueue.CANCELLED,0,"已取消");break;}
+                if((e instanceof java.net.SocketException||e instanceof java.net.UnknownHostException||
+                        e instanceof java.net.SocketTimeoutException||e instanceof EOFException)&&attempts++<5){
+                    status="网络中断，等待恢复 · "+shortName(track.name);
+                    for(int k=0;k<Math.min(120,5<<attempts)&&!CANCEL.get()&&gen==generation;k++)SystemClock.sleep(200);
+                    subset.add(track.id);i--;continue;
+                }
                 Diagnostics.PROCESS.failure(Diagnostics.Site.QUEUE, e);
                 String em=friendly(e);
                 dq.update(taskId,DownloadQueue.FAILED,0,em);
@@ -300,22 +326,6 @@ public final class DownloadService extends Service {
     }
 
 
-    private Song saved(Uri out,String title,String artist,String album,int durationMs,int origin,String ext){
-        Song song=null;
-        try{song=Files.read(this,out);}catch(Exception ignored){}
-        if(song==null){
-            song=new Song(title,artist,album,durationMs,-1,origin|Library.LOCAL);
-            song.files.add(new FileRef(out.toString(),MediaKind.mime(ext),0,0,0));
-        }else{
-            if(title!=null&&!title.isEmpty())song.name=title;
-            if(artist!=null&&!artist.isEmpty())song.artist=artist;
-            if(album!=null&&!album.isEmpty())song.album=album;
-            if(durationMs>0)song.time=durationMs;
-            song.origins|=origin|Library.LOCAL;
-        }
-        return song;
-    }
-
     private static String summary(String subject,int ok,int exists,int failed,int canceled,
                                   int convertedCount,int fallbackCount,int lossyKeptCount,
                                   ArrayList<String> samples,ArrayList<String> failures){
@@ -324,10 +334,10 @@ public final class DownloadService extends Service {
         if(convertedCount>0)b.append("，格式转换 ").append(convertedCount).append(" 首");
         if(fallbackCount>0)b.append("，音质回退 ").append(fallbackCount).append(" 首");
         if(lossyKeptCount>0)b.append("，保留有损未伪升 ").append(lossyKeptCount).append(" 首");
-        if(exists>0)b.append("，已存在 ").append(exists).append(" 首");
+        if(exists>0)b.append("，跳过 ").append(exists).append(" 首");
         if(failed>0)b.append("，失败 ").append(failed).append(" 首");
         if(canceled>0)b.append("，未处理 ").append(canceled).append(" 首");
-        b.append("。\n文件已保存到所选文件夹并加入资料库。");
+        b.append("。");
         if(!samples.isEmpty()){
             b.append("\n\n输出示例：\n");
             for(String s:samples)b.append("· ").append(s).append('\n');
