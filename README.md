@@ -1,13 +1,19 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.18.1.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.18.1.apk)
+## [下载安卓安装包 · Flow-0.20.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.20.0.apk)
 
-Android 9 及以上　·　8.6 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.18.1.apk)
-<!-- SHA-256 79f61185eb819b45f3c27b0ef6c452144d6254788e09b7e0c301de172daebda4 -->
+Android 9 及以上　·　8.7 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.20.0.apk)
+<!-- SHA-256 dc7b9c57e79edeabe66cd08b171ba2944920685692e60e2bf67c82f68a0401cd -->
 <!-- flow-apk:end -->
 
-**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0、0.13.1、0.14.3、0.14.5、0.14.6、0.14.7、0.16.0 、0.17.0 或 0.18.0 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 40`）。
+**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0、0.13.1、0.14.3、0.14.5、0.14.6、0.14.7、0.16.0 、0.17.0、0.18.0 或 0.18.1 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 41`）。
+
+### 0.20.0 · 平台轮播与交互更新
+
+- 在「我的 → 歌单」左右切换平台，返回时恢复本次浏览位置。
+- 更新歌单操作区、搜索分类、设置、音效面板与下载队列。补齐按压高光和调音刻度反馈。
+- 酷狗、汽水适配模块尚未配置，暂未开放登录、歌单同步和播放。
 
 ### 0.18.1 · 桌面音乐日历与原生媒体面板
 

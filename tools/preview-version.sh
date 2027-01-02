@@ -1,3 +1,3 @@
-preview_package=studio.flow.music.preview01811
-preview_name=0.18.1-dev1
-preview_code=40
+preview_package=studio.flow.music.preview0200
+preview_name=0.20.0-preview
+preview_code=41
