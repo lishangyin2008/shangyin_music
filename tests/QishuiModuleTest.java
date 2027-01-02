@@ -10,8 +10,6 @@ import studio.flow.provider.PlatformModule;
 import studio.flow.provider.PlatformModule.Account;
 import studio.flow.provider.PlatformModule.Favorites;
 import studio.flow.provider.PlatformModule.Id;
-import studio.flow.provider.PlatformModule.Lyrics;
-import studio.flow.provider.PlatformModule.Playback;
 import studio.flow.provider.PlatformModule.Playlist;
 import studio.flow.provider.PlatformModule.Qr;
 import studio.flow.provider.PlatformModule.Search;
@@ -57,7 +55,7 @@ public final class QishuiModuleTest {
         check(baseReg.find(Id.QISHUI, Search.class) == null, "unconfigured hides search");
         check(baseReg.find(Id.QISHUI, Qr.class) == null, "unconfigured hides qr");
         check(baseReg.find(Id.QISHUI, Sms.class) == null, "unconfigured hides sms");
-        check(baseReg.find(Id.QISHUI, Playback.class) == null, "unconfigured hides playback");
+        check(baseReg.find(Id.QISHUI, PlatformModule.Playback.class) == null, "unconfigured hides playback");
 
         // 2. HTTPS 强校验与脱敏
         try {
@@ -83,8 +81,8 @@ public final class QishuiModuleTest {
         Search search = reg.find(Id.QISHUI, Search.class);
         PlatformModule.Library lib = reg.find(Id.QISHUI, PlatformModule.Library.class);
         Favorites fav = reg.find(Id.QISHUI, Favorites.class);
-        Lyrics lyrics = reg.find(Id.QISHUI, Lyrics.class);
-        Playback playback = reg.find(Id.QISHUI, Playback.class);
+        PlatformModule.Lyrics lyrics = reg.find(Id.QISHUI, PlatformModule.Lyrics.class);
+        PlatformModule.Playback playback = reg.find(Id.QISHUI, PlatformModule.Playback.class);
 
         check(qr.accountName() == null, "initially signed out");
         try {

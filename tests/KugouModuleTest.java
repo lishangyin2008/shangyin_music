@@ -10,8 +10,6 @@ import studio.flow.provider.PlatformModule;
 import studio.flow.provider.PlatformModule.Account;
 import studio.flow.provider.PlatformModule.Favorites;
 import studio.flow.provider.PlatformModule.Id;
-import studio.flow.provider.PlatformModule.Lyrics;
-import studio.flow.provider.PlatformModule.Playback;
 import studio.flow.provider.PlatformModule.Playlist;
 import studio.flow.provider.PlatformModule.Qr;
 import studio.flow.provider.PlatformModule.Search;
@@ -71,8 +69,8 @@ public final class KugouModuleTest {
         check(baseReg.find(Id.KUGOU, Qr.class) == null, "unconfigured hides qr");
         check(baseReg.find(Id.KUGOU, Sms.class) == null, "unconfigured hides sms");
         check(baseReg.find(Id.KUGOU, Favorites.class) == null, "unconfigured hides favorites");
-        check(baseReg.find(Id.KUGOU, Lyrics.class) == null, "unconfigured hides lyrics");
-        check(baseReg.find(Id.KUGOU, Playback.class) == null, "unconfigured hides playback");
+        check(baseReg.find(Id.KUGOU, PlatformModule.Lyrics.class) == null, "unconfigured hides lyrics");
+        check(baseReg.find(Id.KUGOU, PlatformModule.Playback.class) == null, "unconfigured hides playback");
 
         // 2. 强制 HTTPS 配置校验与脱敏 toString
         try {
@@ -94,7 +92,7 @@ public final class KugouModuleTest {
         PlatformRegistry noPbReg = new PlatformRegistry(noPb);
         check(noPbReg.find(Id.KUGOU, Qr.class) != null, "qr enabled");
         check(noPbReg.find(Id.KUGOU, Sms.class) != null, "sms enabled");
-        check(noPbReg.find(Id.KUGOU, Playback.class) == null, "playback remains disabled without explicit grant");
+        check(noPbReg.find(Id.KUGOU, PlatformModule.Playback.class) == null, "playback remains disabled without explicit grant");
 
         // 4. 完整授权模块：构造不发网、未登录拦截、空结果、重复 ID 与前导零保留
         AtomicLong now = new AtomicLong(10_000L);
@@ -108,8 +106,8 @@ public final class KugouModuleTest {
         Search search = reg.find(Id.KUGOU, Search.class);
         PlatformModule.Library lib = reg.find(Id.KUGOU, PlatformModule.Library.class);
         Favorites fav = reg.find(Id.KUGOU, Favorites.class);
-        Lyrics lyrics = reg.find(Id.KUGOU, Lyrics.class);
-        Playback playback = reg.find(Id.KUGOU, Playback.class);
+        PlatformModule.Lyrics lyrics = reg.find(Id.KUGOU, PlatformModule.Lyrics.class);
+        PlatformModule.Playback playback = reg.find(Id.KUGOU, PlatformModule.Playback.class);
 
         check(qr.accountName() == null, "initially signed out");
         try {

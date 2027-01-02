@@ -50,8 +50,8 @@ public final class PlatformModuleTest {
             assert installed.find(pid,Qr.class)==null;
             assert installed.find(pid,Sms.class)==null;
             assert installed.find(pid,Favorites.class)==null;
-            assert installed.find(pid,Lyrics.class)==null;
-            assert installed.find(pid,Playback.class)==null;
+            assert installed.find(pid,PlatformModule.Lyrics.class)==null;
+            assert installed.find(pid,PlatformModule.Playback.class)==null;
         }
         System.out.println("PlatformModuleTest OK");
     }
