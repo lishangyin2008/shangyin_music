@@ -24,7 +24,9 @@ class CheckFavorite {
 
     public static void main(String[] args) throws Exception {
         if (args.length == 2) {
-            boolean patch = "--after-0201".equals(args[1]);
+            boolean desktop = "--after-0210".equals(args[1]);
+            boolean seed42 = desktop || "--seed-0201".equals(args[1]);
+            boolean patch = seed42 || "--after-0201".equals(args[1]);
             boolean seed41 = patch || "--seed-0200".equals(args[1]);
             boolean updated = seed41 || "--after-0200".equals(args[1]);
             boolean seed40 = updated || "--seed-0181".equals(args[1]);
@@ -100,6 +102,10 @@ class CheckFavorite {
                     || !liked(new File(args[0], "v0201Restart.png")))) {
                 throw new AssertionError("favorite lost after 0.20.1 upgrade or restart");
             }
+            if (seed42 && (liked(new File(args[0], "v0201Off.png")) || !liked(new File(args[0], "v0201Seed.png"))))
+                throw new AssertionError("0.20.1 favorite write failed");
+            if (desktop && (!liked(new File(args[0], "v0210.png")) || !liked(new File(args[0], "v0210Restart.png"))))
+                throw new AssertionError("favorite lost after 0.21.0 upgrade or restart");
             System.out.println(after ? "PASS candidate favorite retained across restart"
                 : "PASS 0.14.5 fixture written and verified after restart");
             return;

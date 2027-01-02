@@ -15,7 +15,12 @@ next_release=""
 system_release=""
 ui_release=""
 patch_release=""
-if [[ $# == 2 && "$1" == --upgrade-0201 && -n "$2" ]] || [[ $# == 0 && "$version" == 0.20.1 ]]; then
+desktop_release=""
+if [[ $# == 0 && "$version" == 0.21.0 ]]; then
+    desktop_release=downloads/Flow-0.21.0.apk
+    patch_release=downloads/Flow-0.20.1.apk
+    ui_release=downloads/Flow-0.20.0.apk
+elif [[ $# == 2 && "$1" == --upgrade-0201 && -n "$2" ]] || [[ $# == 0 && "$version" == 0.20.1 ]]; then
     patch_release=$(realpath -m "${2:-downloads/Flow-0.20.1.apk}")
     ui_release=downloads/Flow-0.20.0.apk
 elif [[ $# == 2 && "$1" == --upgrade-0200 && -n "$2" ]] || [[ $# == 0 && "$version" == 0.20.0 ]]; then
@@ -110,6 +115,11 @@ if [[ -n "$latest" ]]; then
                     ui_args=("${system_args[@]}" --release-0200 "$ui_release")
                     if [[ -n "$patch_release" ]]; then
                         patch_args=("${ui_args[@]}" --release-0201 "$patch_release" --against out/android/unsigned.apk)
+                        if [[ -n "$desktop_release" ]]; then
+                            desktop_args=("${patch_args[@]}" --release-0210 "$desktop_release")
+                            "${verify[@]}" "${desktop_args[@]}"
+                            patch_args=("${ui_args[@]}" --release-0201 "$patch_release" --published-0201)
+                        fi
                         "${verify[@]}" "${patch_args[@]}"
                         ui_args+=(--published-0200)
                     else
@@ -345,6 +355,10 @@ if [[ -n "$ui_release" ]]; then
 fi
 if [[ -n "$patch_release" ]]; then
     upgrade_release 0200 0201 "$patch_release" "${patch_args[@]}"
+fi
+if [[ -n "$desktop_release" ]]; then
+    upgrade_release 0201 0210 "$desktop_release" "${desktop_args[@]}"
+    echo "PASS signed 0.20.1 -> 0.21.0 upgrade and restart"
 fi
 capture upgraded
 java -Djava.awt.headless=true tools/CheckFavorite.java out/api28
