@@ -66,6 +66,8 @@
    - 签名：临时预览密钥 `CN=Flow Preview`，SHA-256 `b8ba220d0a5ac1d24439d6b96a016fc59d5f4d0f0d4830511a630cc13663d867`
    - 本次本地 `Flow.apk` SHA-256：`ceee2f3b865b5022394c3e1ba13ec54c109081b912623d19c65acd118bcb1b0d`
    - 本地产物：`out/android/Flow.apk`（gitignored）；未替换 `downloads/Flow-0.20.1.apk`，未签发正式版。
+   - GitHub Actions 手动云构建 [Run 53313260481](https://github.com/lishangyin2008/shangyin_music/actions/runs/53313260481)（`workflow_dispatch`，代码提交 `e81dea7ba3a02eb3eb56814872f5b72678d6f57d`）：`build` 成功（包含全量 `render.sh` 套件与独立预览包）、Android 15 `glass` 成功；Android 9 `upgrade` 停在 `Signed payload differs from current source build`，与本分支未改动正式 `downloads/Flow-0.20.1.apk`、未执行原证书签发一致，是当前实验源码与正式包载荷不同的预期结果。`flow-build` 产物（Artifact ID `18472195512`）中的 `Flow.apk` SHA-256 为 `de39a74ae8bcb0cb1d425160db72883a55978fe75a520a6c27a52439d7426627`，已复制为 `out/Flow-deepseek-platform-auth-0.20.1-exp.deepseek.1.apk`；其签名同样为临时预览证书。
+   - CI 的 `build` 在 Linux 跑完所有套件（包括 `SegmentCacheTest`）并通过，因此第 3 条的唯一失败限于本机 Windows 文件系统行为。
 5. **未执行**：没有真机或本机 ADB/模拟器，未在系统分享面板做人工点选；更重要的是，没有可用的官方账号授权链路，所以**未验证真实账号资料、本人云端歌单读取、退出登录与重新绑定**。分享导入的真实联网与解析已验证，但“从酷狗 App 分享到商隐音乐”这一步的端到端 Android UI 仍待有设备时复核。
 
 ## 五、阻断收敛与下一步
