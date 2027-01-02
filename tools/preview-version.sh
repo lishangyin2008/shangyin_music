@@ -1,3 +1,3 @@
-preview_package=studio.flow.music.preview0200
-preview_name=0.20.0-preview
-preview_code=41
+preview_package=studio.flow.music.preview0201
+preview_name=0.20.1-preview
+preview_code=42

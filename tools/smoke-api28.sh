@@ -14,7 +14,11 @@ latest=""
 next_release=""
 system_release=""
 ui_release=""
-if [[ $# == 2 && "$1" == --upgrade-0200 && -n "$2" ]] || [[ $# == 0 && "$version" == 0.20.0 ]]; then
+patch_release=""
+if [[ $# == 2 && "$1" == --upgrade-0201 && -n "$2" ]] || [[ $# == 0 && "$version" == 0.20.1 ]]; then
+    patch_release=$(realpath -m "${2:-downloads/Flow-0.20.1.apk}")
+    ui_release=downloads/Flow-0.20.0.apk
+elif [[ $# == 2 && "$1" == --upgrade-0200 && -n "$2" ]] || [[ $# == 0 && "$version" == 0.20.0 ]]; then
     ui_release=$(realpath -m "${2:-downloads/Flow-0.20.0.apk}")
 fi
 if [[ -n "$ui_release" ]]; then
@@ -46,7 +50,7 @@ elif [[ $# == 2 && "$1" == --upgrade-0160 && -n "$2" ]]; then
 elif [[ $# == 2 && "$1" == --upgrade-0147 && -n "$2" ]]; then
     candidate=$(realpath -m "$2")
 elif [[ $# != 0 ]]; then
-    echo "usage: bash tools/smoke-api28.sh [--upgrade-0147 signed.apk | --upgrade-0160 signed.apk | --upgrade-0170 signed.apk | --upgrade-0180 signed.apk | --upgrade-0181 signed.apk | --upgrade-0200 signed.apk]" >&2
+    echo "usage: bash tools/smoke-api28.sh [--upgrade-0147 signed.apk | --upgrade-0160 signed.apk | --upgrade-0170 signed.apk | --upgrade-0180 signed.apk | --upgrade-0181 signed.apk | --upgrade-0200 signed.apk | --upgrade-0201 signed.apk]" >&2
     exit 2
 elif [[ "$version" == 0.16.0 ]]; then
     release=downloads/Flow-0.16.0.apk
@@ -103,7 +107,14 @@ if [[ -n "$latest" ]]; then
                     mkdir -p out
                     curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.37.0/ecj-3.37.0.jar -o out/ecj-3.37.0.jar
                     FLOW_ECJ_0200="$PWD/out/ecj-3.37.0.jar" bash tools/build.sh --unsigned
-                    ui_args=("${system_args[@]}" --release-0200 "$ui_release" --against out/android/unsigned.apk)
+                    ui_args=("${system_args[@]}" --release-0200 "$ui_release")
+                    if [[ -n "$patch_release" ]]; then
+                        patch_args=("${ui_args[@]}" --release-0201 "$patch_release" --against out/android/unsigned.apk)
+                        "${verify[@]}" "${patch_args[@]}"
+                        ui_args+=(--published-0200)
+                    else
+                        ui_args+=(--against out/android/unsigned.apk)
+                    fi
                     "${verify[@]}" "${ui_args[@]}"
                     system_args+=(--published-0181)
                 else
@@ -332,6 +343,9 @@ fi
 if [[ -n "$ui_release" ]]; then
     upgrade_release 0181 0200 "$ui_release" "${ui_args[@]}"
 fi
+if [[ -n "$patch_release" ]]; then
+    upgrade_release 0200 0201 "$patch_release" "${patch_args[@]}"
+fi
 capture upgraded
 java -Djava.awt.headless=true tools/CheckFavorite.java out/api28
 adb shell input tap 180 245
@@ -384,7 +398,9 @@ capture calendar
 adb shell pidof "$pkg"
 adb logcat -b crash -d >out/api28/crash.txt
 if grep -F "$pkg" out/api28/crash.txt; then exit 1; fi
-if [[ -n "$ui_release" ]]; then
+if [[ -n "$patch_release" ]]; then
+    echo "PASS signed 0.20.0 / 41 -> 0.20.1 / 42, same identity, favorite after restart and second track playing"
+elif [[ -n "$ui_release" ]]; then
     echo "PASS signed 0.18.1 / 40 -> 0.20.0 / 41, same identity, favorite after restart and second track playing"
 elif [[ -n "$system_release" ]]; then
     echo "PASS signed 0.18.0 / 39 -> 0.18.1 / 40, same identity, favorite after restart and second track playing"

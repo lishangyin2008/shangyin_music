@@ -1,13 +1,18 @@
 # ShangyinMusic（商隐音乐 · 原 Flow）
 
 <!-- flow-apk:start -->
-## [下载安卓安装包 · Flow-0.20.0.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.20.0.apk)
+## [下载安卓安装包 · Flow-0.20.1.apk](https://github.com/lishangyin2008/shangyin_music/raw/refs/heads/main/downloads/Flow-0.20.1.apk)
 
-Android 9 及以上　·　8.7 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.20.0.apk)
-<!-- SHA-256 dc7b9c57e79edeabe66cd08b171ba2944920685692e60e2bf67c82f68a0401cd -->
+Android 9 及以上　·　8.7 MiB　·　正式签名版　·　[打开文件页](downloads/Flow-0.20.1.apk)
+<!-- SHA-256 699de1a2f8d8fa75caa5d5b6f339f6fcfba523bb621a48e4d0b85d3f20ab5e8b -->
 <!-- flow-apk:end -->
 
-**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0、0.13.1、0.14.3、0.14.5、0.14.6、0.14.7、0.16.0 、0.17.0、0.18.0 或 0.18.1 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 41`）。
+**已装 0.8 系列、0.9.0、0.9.2、0.9.6、0.9.6.1、0.9.7、0.9.8、0.12.0、0.13.0、0.13.1、0.14.3、0.14.5、0.14.6、0.14.7、0.16.0 、0.17.0、0.18.0、0.18.1 或 0.20.0 同签名正式版的用户请直接覆盖安装，不要卸载。** 本版沿用原包名 `studio.flow.music` 与正式发布证书（`versionCode 42`）。
+
+### 0.20.1 · 调音曲线与 QQ 歌单计数
+
+- 均衡器改用连续曲线连接十个频段，修复大幅调节时曲线断开的现象。音频处理参数保持不变。
+- QQ 音乐歌单补充歌曲数量，分页加载时区分已加载数量和总数。平台未提供总数时，打开歌单加载后可更新计数。
 
 ### 0.20.0 · 平台轮播与交互更新
 
