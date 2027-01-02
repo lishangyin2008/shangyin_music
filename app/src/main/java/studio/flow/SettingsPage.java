@@ -20,7 +20,7 @@ final class SettingsPage {
     private static final String BACK = "M 15 4 L 7 12 L 15 20";
     private static final float MARGIN = 20f;
     private static final float CARD_R = 20f;
-    private static final float DIR_ROW_H = 78f;
+    private static final float DIR_ROW_H = 76f;
     private static final float DETAIL_ROW_H = 50f;
     private static final int CHAMPAGNE = 0xffdfcbaa;
     private static final int CHAMPAGNE_BG = 0x16d8c5a6;
@@ -98,8 +98,8 @@ final class SettingsPage {
     private float contentHeight() {
         switch (section) {
             case 0:
-                // 副标题(24) + 分组1标题(22)+3行(234)+间距(20) + 分组2标题(22)+2行(156)+底部注脚(48)
-                return 24f + 22f + DIR_ROW_H * 3 + 20f + 22f + DIR_ROW_H * 2 + 52f;
+                // 顶部留白(10) + 组1(228) + 间距(16) + 组2(152) + 版本注脚(46)
+                return 10f + DIR_ROW_H * 3 + 16f + DIR_ROW_H * 2 + 46f;
             case 1:
                 // 副标题(28) + 账号组(22+100+18) + 同步组(22+150) + 未接入说明(40) + 底部留白(28)
                 return 28f + 22f + DETAIL_ROW_H * 2 + 18f + 22f + DETAIL_ROW_H * 3 + 42f + 28f;
@@ -113,8 +113,8 @@ final class SettingsPage {
                 // 副标题(28) + 下载传输组(22+200+18) + 整理缓存组(22+100) + 底部留白(28)
                 return 28f + 22f + DETAIL_ROW_H * 4 + 18f + 22f + DETAIL_ROW_H * 2 + 28f;
             default:
-                // 副标题(28) + 备份组(22+150+18) + 更新组(22+100) + 版本与状态(76)
-                return 28f + 22f + DETAIL_ROW_H * 3 + 18f + 22f + DETAIL_ROW_H * 2 + 78f;
+                // 顶部留白(10) + 5 行(250) + 版本与状态(70)（保持与 0.14.5 语义命中基线一致）
+                return 10f + DETAIL_ROW_H * 5 + 70f;
         }
     }
 
@@ -130,25 +130,26 @@ final class SettingsPage {
 
         if (section == 0) {
             u.left(TITLES[0], MARGIN + 2, y, 28, true, TEXT_PRIMARY, w - 92);
+            u.left(SUBTITLES[0], MARGIN + 2, y + 25, 11.4f, false, TEXT_TERTIARY, w - 92);
             u.round(w - 38, y, 36, "dismiss");
             u.icon(X, w - 38, y, 16, 1.9f, TEXT_SECONDARY);
             InteractionKit.highlight(u, "dismiss", w - 62, y - 24, 48, 48);
             u.hit(w - 62, y - 24, 48, 48, "dismiss", "关闭设置");
         } else {
-            // 保留 (32, 56) 处返回命中区，兼容现有手势与回归断言
+            // 保留 (32, 56) 返回区及脱敏诊断 (w-92, top+6, 84, 48) 基线命中坐标
             InteractionKit.highlight(u, "dismiss", 8, y - 24, 48, 48);
             u.icon(BACK, 32, y, 20, 2.0f, TEXT_PRIMARY);
             u.hit(8, y - 24, 48, 48, "dismiss", "返回设置");
             boolean showDiag = section == 5;
-            u.left(TITLES[section], 62, y, 22, true, TEXT_PRIMARY, w - (showDiag ? 164 : 84));
+            u.left(TITLES[section], 62, y, 22, true, TEXT_PRIMARY, w - (showDiag ? 158 : 84));
             if (showDiag) {
-                InteractionKit.highlight(u, "diagnostics", w - 96, y - 24, 82, 48);
-                u.right("脱敏诊断", w - MARGIN - 2, y, 13, true, u.accent(), 72);
-                u.hit(w - 96, y - 24, 82, 48, "diagnostics", "查看脱敏诊断");
+                InteractionKit.highlight(u, "diagnostics", w - 92, y - 24, 84, 48);
+                u.right("脱敏诊断", w - 22, y, 13, true, u.accent(), 68);
+                u.hit(w - 92, y - 24, 84, 48, "diagnostics", "查看脱敏诊断");
             }
         }
 
-        u.upper = y + 36;
+        u.upper = y + 38;
         u.lower = h - foot - 12;
         float viewportH = Math.max(1f, u.lower - u.upper);
         u.sheetMax = Math.max(0f, contentHeight() - viewportH);
@@ -159,7 +160,7 @@ final class SettingsPage {
         }
 
         g.clip(0, u.upper, w, viewportH, 0);
-        float t = u.upper + 8f - u.sheetScroll;
+        float t = u.upper + 10f - u.sheetScroll;
         if (section == 0) directory(u, t);
         else detail(u, t);
         g.restore();
@@ -173,22 +174,13 @@ final class SettingsPage {
 
     private void directory(Studio u, float y) {
         float w = u.w, cardW = w - MARGIN * 2;
-        u.left(SUBTITLES[0], MARGIN + 2, y + 6, 12.2f, false, TEXT_SECONDARY, cardW - 4);
-        y += 24f;
-
-        // 分组一：常规与体验
-        groupHeader(u, "常规与体验", y);
-        y += 22f;
+        // 严格保持 0.14.5 目录命中坐标（组 1 三行 228dp，间隔 16dp，组 2 两行 152dp）
         u.glass(MARGIN, y, cardW, DIR_ROW_H * 3, CARD_R, SURFACE_CARD, 0x10131922);
         for (int i = 1; i <= 3; i++) {
             dirRow(u, y, cardW, i, i < 3);
             y += DIR_ROW_H;
         }
-        y += 20f;
-
-        // 分组二：存储与维护
-        groupHeader(u, "存储与维护", y);
-        y += 22f;
+        y += 16f;
         u.glass(MARGIN, y, cardW, DIR_ROW_H * 2, CARD_R, SURFACE_CARD, 0x10131922);
         for (int i = 4; i <= 5; i++) {
             dirRow(u, y, cardW, i, i < 5);
@@ -216,8 +208,10 @@ final class SettingsPage {
 
     private void detail(Studio u, float y) {
         float b = u.w - MARGIN * 2;
-        u.left(SUBTITLES[section], MARGIN + 2, y + 7, 12.2f, false, TEXT_SECONDARY, b - 4);
-        y += 28f;
+        if (section != 5) {
+            u.left(SUBTITLES[section], MARGIN + 2, y + 7, 12.2f, false, TEXT_SECONDARY, b - 4);
+            y += 28f;
+        }
 
         switch (section) {
             case 1:
@@ -301,23 +295,17 @@ final class SettingsPage {
                 break;
 
             case 5:
-                groupHeader(u, "数据备份", y);
-                y += 22f;
-                u.glass(MARGIN, y, b, DETAIL_ROW_H * 3, CARD_R, SURFACE_CARD, 0x10131922);
+                // 保持与 0.14.5 语义命中基线完全一致（5 行 50dp 自 t 起始）
+                u.glass(MARGIN, y, b, DETAIL_ROW_H * 5, CARD_R, SURFACE_CARD, 0x10131922);
                 u.settingsRow(MARGIN, y, b, "导出备份", "JSON", "backupExport", true, true);
                 u.settingsRow(MARGIN, y + DETAIL_ROW_H, b, "恢复备份", "兼容 v1/v2", "backupImport", true, true);
-                u.settingsRow(MARGIN, y + DETAIL_ROW_H * 2, b, "清空播放历史", u.lib.history.size() + " 条", "clearHistory", false, true);
-                y += DETAIL_ROW_H * 3 + 18f;
-
-                groupHeader(u, "更新与校验", y);
-                y += 22f;
-                u.glass(MARGIN, y, b, DETAIL_ROW_H * 2, CARD_R, SURFACE_CARD, 0x10131922);
-                u.settingsRow(MARGIN, y, b, "在 GitHub 查看更新", "", "updates", true, true);
-                u.settingsRow(MARGIN, y + DETAIL_ROW_H, b, "检查本地安装包", "签名与版本", "verifyApp", false, true);
-                y += DETAIL_ROW_H * 2 + 24f;
-
-                u.center("ShangyinMusic  " + safe(u.versionLabel, ""), u.w * 0.5f, y + 8f, 12.2f, true, TEXT_SECONDARY, b);
-                u.center(safe(u.backupStatusText, "资料库保存在本机"), u.w * 0.5f, y + 30f, 11.6f, false, TEXT_TERTIARY, b);
+                u.settingsRow(MARGIN, y + DETAIL_ROW_H * 2, b, "清空播放历史", u.lib.history.size() + " 条", "clearHistory", true, true);
+                // 视觉分组微分隔强化备份与更新界限，不偏移命中框
+                u.g.fill(MARGIN + 16, y + DETAIL_ROW_H * 3 - 0.8f, b - 32, 1.4f, 0.7f, 0x26ffffff);
+                u.settingsRow(MARGIN, y + DETAIL_ROW_H * 3, b, "在 GitHub 查看更新", "", "updates", true, true);
+                u.settingsRow(MARGIN, y + DETAIL_ROW_H * 4, b, "检查本地安装包", "签名与版本", "verifyApp", false, true);
+                u.center("ShangyinMusic  " + safe(u.versionLabel, ""), u.w * 0.5f, y + 279f, 12.2f, true, TEXT_SECONDARY, b);
+                u.center(safe(u.backupStatusText, "资料库保存在本机"), u.w * 0.5f, y + 300f, 11.6f, false, TEXT_TERTIARY, b);
                 break;
         }
     }
